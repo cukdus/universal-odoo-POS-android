@@ -37,6 +37,7 @@ class CartAdapter(
 
     private class Holder(
         val name: TextView,
+        val variant: TextView,
         val amount: TextView,
         val qty: TextView,
         val minus: Button,
@@ -49,6 +50,7 @@ class CartAdapter(
         val view = convertView ?: inflater.inflate(R.layout.item_cart_line, parent, false)
         val holder = (view.tag as? Holder) ?: Holder(
             view.findViewById(R.id.line_name),
+            view.findViewById(R.id.line_variant),
             view.findViewById(R.id.line_amount),
             view.findViewById(R.id.line_qty),
             view.findViewById(R.id.btn_minus),
@@ -59,6 +61,12 @@ class CartAdapter(
 
         val line = lines[position]
         holder.name.text = line.product.name
+        if (line.product.variantLabel.isNotEmpty()) {
+            holder.variant.text = line.product.variantLabel
+            holder.variant.visibility = View.VISIBLE
+        } else {
+            holder.variant.visibility = View.GONE
+        }
         holder.amount.text = Money.formatRupiah(line.amount())
         holder.qty.text = Receipt.formatQty(line.qty)
         holder.discount.text = "Disc ${Receipt.formatQty(line.discount)}%"

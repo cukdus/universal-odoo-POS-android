@@ -43,6 +43,52 @@ object CategoryFilter {
         categoryId == null || templateCategoryIds.contains(categoryId)
 }
 
+/**
+ * One pos.category row, with its parent (null = root category).
+ * This Odoo has a real hierarchy: 4 roots (Events, Accessories,
+ * Fashion, Lifesyle) and 15 sub-categories (e.g. T-Shirt, Hoodie
+ * and Jacket under Fashion; Bag, Cap, Hat under Accessories).
+ */
+data class CategoryNode(val id: Long, val name: String, val parentId: Long?)
+
+/**
+ * Two-level category navigation (v0.4.1). Pure Kotlin — covered by
+ * LogicTests.kt. The bar shows root categories; tapping a root
+ * shows its children in a second row. Selecting a parent matches a
+ * product whose template is in that parent OR any of its
+ * descendants (like Odoo web POS); selecting a child matches only
+ * that child. Null selection means "Semua".
+ */
+object CategoryTree {
+
+    fun roots(cats: List<CategoryNode>): List<CategoryNode> =
+        cats.filter { it.parentId == null }
+
+    fun children(cats: List<CategoryNode>, parentId: Long): List<CategoryNode> =
+        cats.filter { it.parentId == parentId }
+
+    /** The id itself plus every descendant id, depth-first. */
+    fun descendantIds(cats: List<CategoryNode>, parentId: Long): Set<Long> {
+        val out = LinkedHashSet<Long>()
+        fun walk(id: Long) {
+            out.add(id)
+            for (child in children(cats, id)) walk(child.id)
+        }
+        walk(parentId)
+        return out
+    }
+
+    fun matches(
+        templateCategoryIds: List<Long>,
+        selectedId: Long?,
+        cats: List<CategoryNode>
+    ): Boolean {
+        if (selectedId == null) return true
+        val accepted = descendantIds(cats, selectedId)
+        return templateCategoryIds.any { it in accepted }
+    }
+}
+
 /** A product's searchable codes, for barcode / code lookup. */
 data class ProductCode(val barcode: String?, val defaultCode: String?)
 

@@ -477,3 +477,77 @@ diskon, daftar order sesi, barcode, info sesi.
   lihat atas).
 - Belum diuji di perangkat: tampilan grid/kategori di tablet,
   penjualan nyata end-to-end dengan gambar + diskon + pelanggan.
+
+## 2026-12-06 — v0.4.1: hierarki kategori + pemilih varian (rencana Superpowers)
+
+### Brainstorm — masalah dari uji pemilik (v0.4.0 di tablet)
+1. Kategori: bar menampilkan 19 chip datar ("Semua" + semua kategori).
+   Pemilik mengharapkan sub-category. BUKAN bug data: riset read-only
+   membuktikan `pos.category` punya hierarki nyata — 19 kategori,
+   4 induk (Events 1, Accessories 2, Fashion 3, Lifesyle 14 — typo
+   "Lifesyle" memang begitu di Odoo) + 15 anak (Bag/Cap/Flag/Hat/
+   Scarf di bawah Accessories; Jersey/Polo/Shorts/T-Shirt/Hoodie/
+   Jacket/Pants/Shoes di bawah Fashion; Other/Perfume di bawah
+   Lifesyle). Penyebabnya kode: v0.4.0 memuat hanya id+name (tanpa
+   parent_id) dan merender semua chip dalam satu baris.
+2. Varian: grid menampilkan satu tile per `product.product` (varian)
+   — 12 tile "NS Kempol" yang identik, tanpa info varian. Pemilik
+   tidak bisa memilih lengan/warna. Data varian terverifikasi: NS
+   Kempol (template 174) punya 4 atribut — Brand (1 nilai, No
+   Surrender), Size M/L/XL, Lengan Panjang (+Rp15.000) / Pendek,
+   Color Doreng / Army Green — 12 varian product.product dengan
+   `product_template_attribute_value_ids`, lst_price per varian
+   (Panjang Rp170.000, Pendek Rp155.000), barcode per varian
+   (BR000338 dst). Produk dimuat sebagai variant rows; info varian
+   hilang karena `product.template.attribute.value` tidak pernah
+   dibaca.
+
+### Plan
+- Kategori: muat parent_id; baris 1 = "Semua" + induk; baris 2 =
+  anak dari induk terpilih (sembunyi bila tidak ada); filter: induk
+  = cocok bila template termasuk induk ATAU keturunannya; anak =
+  cocok persis. Logika murni di CategoryTree + tes.
+- Varian: kelompokkan variant rows per template → 1 tile per
+  template (harga tunggal atau rentang "Rp155.000 – Rp170.000",
+  badge jumlah varian). Ketuk template 1 varian = tambah langsung;
+  >1 varian = dialog pemilih: tiap atribut multi-nilai (Brand yang
+  1 nilai disembunyikan) sebagai tombol pilihan; harga + jumlah
+  cocok diperbarui live; tombol Tambah aktif hanya bila tepat 1
+  varian cocok; varian terpilih masuk keranjang dengan label
+  ("Panjang, Doreng, M") yang tampil di baris keranjang, struk,
+  dan full_product_name order Odoo (product_id tetap id varian).
+  Barcode tetap menambah varian persis secara langsung.
+- TDD: tes logika murni dulu (CategoryTree, VariantSelection),
+  jalankan SEBELUM menyambungkan UI.
+- Verifikasi: badging sdkVersion 26 / targetSdkVersion 34,
+  apksigner verify; tidak ada order produksi yang dibuat saat
+  pengembangan (riset read-only saja).
+
+### Hasil build v0.4.1
+- Tes logika JVM: 117 assert hijau (24 baru: 11 CategoryTree +
+  13 VariantSelection) — dijalankan SEBELUM UI disambungkan.
+- Build manual berhasil; APK `app/build/outputs/apk/debug/app-debug.apk`:
+  versionName 0.4.1, versionCode 5, 3.671.571 byte, SHA-256
+  `12c7c77c7613955f32bbbf27eaa9cbac4ae6f7fc712afc397f91426f336f1649`.
+  Badging terverifikasi: `sdkVersion:'26'`, `targetSdkVersion:'34'`;
+  `apksigner verify` lolos. Class baru (VariantSelection,
+  CategoryTree, CategoryNode, PtavInfo, ShopVariant,
+  showVariantDialog) terkonfirmasi ada di classes.dex.
+- Dua error kompilasi selama pengembangan (keduanya forward
+  reference local fun di Kotlin — `refreshPicker` di dialog varian
+  dan `refreshSubcategoryBar` di bar kategori): diperbaiki dengan
+  mendeklarasikan fungsi lokal SEBELUM dipakai. Pelajaran: di
+  Kotlin, local fun tidak bisa dipanggil sebelum deklarasinya,
+  termasuk dari dalam lambda.
+- Tidak ada order/payment/session yang dibuat di Odoo produksi
+  (riset read-only saja). Tidak ada GitHub release v0.4.1 —
+  pemilik menunda ("nanti saja").
+
+### Yang masih belum ada (vs POS web Odoo)
+- Diskon global per order; multi-pembayaran dalam satu order;
+  edit/refund order yang sudah dibayar; Customer Account/piutang;
+  stok per produk di tile; scan barcode via kamera; kasir offline
+  penuh; absensi dan dashboard pendapatan harian (masih placeholder).
+- Atribut di dialog varian diurutkan menurut id atribut (Size,
+  Lengan, Color) — bukan urutan baris atribut Odoo; urutan ini
+  deterministik dan sama untuk semua produk di toko ini.

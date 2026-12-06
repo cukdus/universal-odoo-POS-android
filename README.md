@@ -60,13 +60,14 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.4.0** (6 Des 2026) — kasir ala POS web Odoo: grid produk
-bergambar + kategori, keranjang dengan tombol − / + / Diskon / Hapus,
-pelanggan, diskon per baris, barcode (Enter), daftar + detail pesanan
-sesi, info sesi; bayar, struk, antrean offline, dan setting printer
-tetap seperti v0.3.0. Yang masih placeholder: absensi dan dashboard
-pendapatan harian. Tutup sesi TIDAK dilakukan dari aplikasi (harus
-dari POS web Odoo) — lihat BUILD_LOG.md v0.4.0.
+ditulis: **v0.4.1** (6 Des 2026) — hierarki kategori dua baris
+(induk → sub-kategori) dan pemilih varian: satu tile per template,
+ketuk produk bervarian membuka dialog pilihan atribut (Lengan,
+Warna, Size) dengan harga varian yang terpilih; varian terpilih
+masuk keranjang dengan label dan diteruskan ke order Odoo + struk.
+Yang masih placeholder: absensi dan dashboard pendapatan harian.
+Tutup sesi TIDAK dilakukan dari aplikasi (harus dari POS web Odoo)
+— lihat BUILD_LOG.md v0.4.0.
 
 File APK hasil build dicatat per versi di CHANGELOG.md (nama file,
 ukuran, SHA-256). APK adalah build debug (signed dengan debug keystore
@@ -113,7 +114,7 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (88 assert di v0.4.0)
+  tests/LogicTests.kt   # tes logika JVM (117 assert di v0.4.1)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

@@ -12,7 +12,9 @@ data class CartProduct(
     val name: String,
     val price: Double,
     val taxIds: List<Long>,
-    val uomId: Long
+    val uomId: Long,
+    /** Variant description, e.g. "Panjang, Doreng, M" ("" = no variant choice). */
+    val variantLabel: String = ""
 )
 
 data class CartLine(val product: CartProduct, val qty: Double, val discount: Double = 0.0) {

@@ -65,8 +65,8 @@ data class CompanyWithPos(val id: Long, val name: String, val configs: List<PosC
 /** A POS payment method that can be used from the app (cash / bank). */
 data class PaymentMethod(val id: Long, val name: String, val isCash: Boolean)
 
-/** A POS category (pos.category) for the filter bar. */
-data class PosCategory(val id: Long, val name: String)
+/** A POS category (pos.category) for the filter bar. [parentId] null = root category. */
+data class PosCategory(val id: Long, val name: String, val parentId: Long? = null)
 
 /** One order of the current session, for the read-only orders list. */
 data class SessionOrder(
@@ -96,6 +96,8 @@ class MainActivity : Activity() {
     private var products: List<CartProduct> = emptyList()
     private var categories: List<PosCategory> = emptyList()
     private var selectedCategoryId: Long? = null
+    /** Root category whose children the second bar shows (null = "Semua"). */
+    private var selectedParentId: Long? = null
     private var selectedPartnerId: Long = -1
     private var selectedPartnerName: String = ""
     private var paymentMethods: List<PaymentMethod> = emptyList()
@@ -588,6 +590,8 @@ class MainActivity : Activity() {
         val customerText = view.findViewById<TextView>(R.id.customer_text)
         val searchBox = view.findViewById<EditText>(R.id.search_box)
         val categoryBar = view.findViewById<LinearLayout>(R.id.category_bar)
+        val subcategoryScroll = view.findViewById<View>(R.id.subcategory_scroll)
+        val subcategoryBar = view.findViewById<LinearLayout>(R.id.subcategory_bar)
         val gridView = view.findViewById<GridView>(R.id.grid_products)
         val cartListView = view.findViewById<ListView>(R.id.list_cart)
         val discountText = view.findViewById<TextView>(R.id.discount_text)
@@ -656,62 +660,102 @@ class MainActivity : Activity() {
 
         fun applyFilter(query: String) {
             val q = query.trim().lowercase()
+            val nodes = categories.map { CategoryNode(it.id, it.name, it.parentId) }
             filteredProducts = shopProducts.filter { shop ->
-                CategoryFilter.matches(shop.categoryIds, selectedCategoryId) &&
+                CategoryTree.matches(shop.categoryIds, selectedCategoryId, nodes) &&
                     (q.isEmpty() ||
-                        shop.product.name.lowercase().contains(q) ||
+                        shop.name.lowercase().contains(q) ||
                         shop.searchText.lowercase().contains(q))
             }
             refreshProductList()
         }
 
-        fun refreshCategoryBar() {
-            categoryBar.removeAllViews()
-            val all = listOf(PosCategory(-1, "Semua")) + categories
-            for (category in all) {
-                val selected = if (category.id < 0) selectedCategoryId == null
-                else selectedCategoryId == category.id
-                val chip = Button(this).apply {
-                    text = category.name
-                    textSize = 13f
-                    setTextColor(
-                        if (selected) android.graphics.Color.WHITE
-                        else resources.getColor(R.color.pos_chip_text, theme)
-                    )
-                    setBackgroundColor(
-                        if (selected) resources.getColor(R.color.pos_accent, theme)
-                        else resources.getColor(R.color.pos_chip_bg, theme)
-                    )
-                    val params = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { setMargins(0, 0, 12, 0) }
-                    layoutParams = params
-                    setOnClickListener {
-                        selectedCategoryId = if (category.id < 0) null else category.id
-                        refreshCategoryBar()
-                        applyFilter(searchBox.text.toString())
-                    }
-                }
-                categoryBar.addView(chip)
+        /** One filter chip (parent or sub-category row). */
+        fun chipFor(name: String, selected: Boolean, onClick: () -> Unit): Button {
+            return Button(this).apply {
+                text = name
+                textSize = 13f
+                setTextColor(
+                    if (selected) android.graphics.Color.WHITE
+                    else resources.getColor(R.color.pos_chip_text, theme)
+                )
+                setBackgroundColor(
+                    if (selected) resources.getColor(R.color.pos_accent, theme)
+                    else resources.getColor(R.color.pos_chip_bg, theme)
+                )
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 0, 12, 0) }
+                layoutParams = params
+                setOnClickListener { onClick() }
             }
         }
 
-        /** Exact barcode / internal-reference match; adds the product and clears the box. */
-        fun tryBarcode(code: String): Boolean {
-            val found = BarcodeLookup.findByCode(
-                shopProducts.map { ProductCode(it.barcode, it.defaultCode) },
-                code
-            ) ?: return false
-            val index = shopProducts.indexOfFirst {
-                it.barcode == found.barcode && it.defaultCode == found.defaultCode
+        /** Row 2: children of the selected root; hidden otherwise.
+         * Declared before refreshCategoryBar, which calls it. */
+        fun refreshSubcategoryBar() {
+            subcategoryBar.removeAllViews()
+            val parentId = selectedParentId
+            val nodes = categories.map { CategoryNode(it.id, it.name, it.parentId) }
+            val children = if (parentId == null) emptyList()
+            else CategoryTree.children(nodes, parentId)
+            if (children.isEmpty()) {
+                subcategoryScroll.visibility = View.GONE
+                return
             }
-            val shop = shopProducts.getOrNull(index) ?: return false
-            cart.add(shop.product)
-            searchBox.setText("")
-            refreshCartView()
-            status.text = "Ditambahkan: ${shop.product.name}"
-            return true
+            subcategoryScroll.visibility = View.VISIBLE
+            for (child in children) {
+                subcategoryBar.addView(chipFor(child.name, selectedCategoryId == child.id) {
+                    selectedCategoryId = child.id
+                    refreshSubcategoryBar()
+                    applyFilter(searchBox.text.toString())
+                })
+            }
+        }
+
+        /** Row 1: "Semua" + root categories. */
+        fun refreshCategoryBar() {
+            categoryBar.removeAllViews()
+            val roots = CategoryTree.roots(
+                categories.map { CategoryNode(it.id, it.name, it.parentId) }
+            )
+            categoryBar.addView(chipFor("Semua", selectedParentId == null) {
+                selectedParentId = null
+                selectedCategoryId = null
+                refreshCategoryBar()
+                refreshSubcategoryBar()
+                applyFilter(searchBox.text.toString())
+            })
+            for (root in roots) {
+                categoryBar.addView(chipFor(root.name, selectedParentId == root.id) {
+                    selectedParentId = root.id
+                    selectedCategoryId = root.id
+                    refreshCategoryBar()
+                    refreshSubcategoryBar()
+                    applyFilter(searchBox.text.toString())
+                })
+            }
+        }
+
+        /** Exact barcode / internal-reference match; adds that exact variant. */
+        fun tryBarcode(code: String): Boolean {
+            val q = code.trim().lowercase()
+            if (q.isEmpty()) return false
+            for (shop in shopProducts) {
+                for (variant in shop.variants) {
+                    if (variant.barcode?.trim()?.lowercase() == q ||
+                        variant.defaultCode?.trim()?.lowercase() == q
+                    ) {
+                        val added = addVariantToCart(shop, variant)
+                        searchBox.setText("")
+                        refreshCartView()
+                        status.text = "Ditambahkan: ${displayName(added)}"
+                        return true
+                    }
+                }
+            }
+            return false
         }
 
         fun loadData() {
@@ -746,12 +790,15 @@ class MainActivity : Activity() {
                     openSessionId = -1
                     openSessionName = null
                 }
-                // Saleable products for this POS, with images.
+                // Saleable variant rows for this POS, with images.
+                // One product.product row = one variant (e.g. NS Kempol
+                // has 12 rows); they are grouped by template below.
                 val productRows = client.searchRead(
                     db, uid, password, "product.product",
                     listOf(
                         "id", "name", "lst_price", "default_code", "barcode",
-                        "taxes_id", "uom_id", "image_128", "product_tmpl_id"
+                        "taxes_id", "uom_id", "image_128", "product_tmpl_id",
+                        "product_template_attribute_value_ids"
                     ),
                     odooDomain(
                         Triple("sale_ok", "=", true),
@@ -781,7 +828,73 @@ class MainActivity : Activity() {
                         categoryByTemplate[row.getLong("id")] = ids
                     }
                 }
-                val loaded = ArrayList<ShopProduct>()
+                // Variant attribute values for all loaded templates, in bulk
+                // (product.template.attribute.value), plus clean value names
+                // (product.attribute.value — the many2one display name is
+                // "Attribute: Value", so the bare name is read separately).
+                val ptavsByTemplate = mutableMapOf<Long, MutableList<PtavInfo>>()
+                if (templateIds.isNotEmpty()) {
+                    val idArray = JSONArray()
+                    for (id in templateIds) idArray.put(id)
+                    val ptavRows = client.searchRead(
+                        db, uid, password, "product.template.attribute.value",
+                        listOf(
+                            "id", "product_tmpl_id", "attribute_id",
+                            "product_attribute_value_id"
+                        ),
+                        odooDomain(Triple("product_tmpl_id", "in", idArray)),
+                        limit = 1000
+                    )
+                    val valueIds = LinkedHashSet<Long>()
+                    for (i in 0 until ptavRows.length()) {
+                        val row = ptavRows.getJSONObject(i)
+                        val valueRef = row.optJSONArray("product_attribute_value_id")
+                        if (valueRef != null && valueRef.length() > 0) {
+                            valueIds.add(valueRef.getLong(0))
+                        }
+                    }
+                    val valueNames = mutableMapOf<Long, String>()
+                    if (valueIds.isNotEmpty()) {
+                        val valueArray = JSONArray()
+                        for (id in valueIds) valueArray.put(id)
+                        val valueRows = client.searchRead(
+                            db, uid, password, "product.attribute.value",
+                            listOf("id", "name"),
+                            odooDomain(Triple("id", "in", valueArray)), limit = 500
+                        )
+                        for (i in 0 until valueRows.length()) {
+                            val row = valueRows.getJSONObject(i)
+                            valueNames[row.getLong("id")] = row.optString("name")
+                        }
+                    }
+                    for (i in 0 until ptavRows.length()) {
+                        val row = ptavRows.getJSONObject(i)
+                        val tmplRef = row.optJSONArray("product_tmpl_id")
+                        val attrRef = row.optJSONArray("attribute_id")
+                        val valueRef = row.optJSONArray("product_attribute_value_id")
+                        if (tmplRef == null || attrRef == null || valueRef == null) continue
+                        if (tmplRef.length() == 0 || attrRef.length() == 0 ||
+                            valueRef.length() == 0
+                        ) continue
+                        val valueId = valueRef.getLong(0)
+                        val displayName = valueRef.optString(1)
+                        val cleanName = valueNames[valueId]
+                            ?: displayName.substringAfter(": ", displayName)
+                        ptavsByTemplate.getOrPut(tmplRef.getLong(0)) { ArrayList() }.add(
+                            PtavInfo(
+                                ptavId = row.getLong("id"),
+                                attributeId = attrRef.getLong(0),
+                                attributeName = attrRef.optString(1),
+                                valueId = valueId,
+                                valueName = cleanName
+                            )
+                        )
+                    }
+                }
+                // Group variant rows by template: one grid tile per template.
+                val variantsByTemplate = LinkedHashMap<Long, MutableList<ShopVariant>>()
+                val templateName = mutableMapOf<Long, String>()
+                val templateImage = mutableMapOf<Long, String?>()
                 for (i in 0 until productRows.length()) {
                     val row = productRows.getJSONObject(i)
                     val taxIds = ArrayList<Long>()
@@ -792,9 +905,13 @@ class MainActivity : Activity() {
                     val barcode = row.optString("barcode")
                     val tmplRef = row.optJSONArray("product_tmpl_id")
                     val tmplId = if (tmplRef != null && tmplRef.length() > 0) tmplRef.getLong(0) else -1L
+                    val ptavSet = LinkedHashSet<Long>()
+                    val ptavArray = row.optJSONArray("product_template_attribute_value_ids")
+                        ?: JSONArray()
+                    for (k in 0 until ptavArray.length()) ptavSet.add(ptavArray.getLong(k))
                     val image = row.optString("image_128").ifEmpty { null }
-                    loaded.add(
-                        ShopProduct(
+                    variantsByTemplate.getOrPut(tmplId) { ArrayList() }.add(
+                        ShopVariant(
                             product = CartProduct(
                                 id = row.getLong("id"),
                                 name = row.optString("name"),
@@ -802,25 +919,60 @@ class MainActivity : Activity() {
                                 taxIds = taxIds,
                                 uomId = uomId
                             ),
-                            searchText = listOf(code, barcode).filter { it.isNotEmpty() }
-                                .joinToString(" "),
-                            imageBase64 = image,
-                            categoryIds = categoryByTemplate[tmplId] ?: emptyList(),
+                            ptavIds = ptavSet,
                             barcode = barcode.ifEmpty { null },
                             defaultCode = code.ifEmpty { null }
                         )
                     )
+                    templateName[tmplId] = row.optString("name")
+                    if (templateImage[tmplId] == null) templateImage[tmplId] = image
                 }
-                loaded.sortBy { it.product.name.lowercase() }
-                // POS categories for the filter bar.
+                val loaded = ArrayList<ShopProduct>()
+                for ((tmplId, variants) in variantsByTemplate) {
+                    val ptavs = ptavsByTemplate[tmplId] ?: emptyList()
+                    val groups = VariantSelection.attributeGroups(ptavs)
+                    val labels = variants.map { v ->
+                        VariantSelection.label(
+                            ProductVariant(v.product.id, v.ptavIds, v.product.price),
+                            ptavs, groups
+                        )
+                    }
+                    val searchText = (
+                        listOf(templateName[tmplId] ?: "") +
+                            variants.map { it.barcode ?: "" } +
+                            variants.map { it.defaultCode ?: "" } +
+                            labels
+                        ).filter { it.isNotEmpty() }.joinToString(" ")
+                    loaded.add(
+                        ShopProduct(
+                            templateId = tmplId,
+                            name = templateName[tmplId] ?: "",
+                            imageBase64 = templateImage[tmplId],
+                            categoryIds = categoryByTemplate[tmplId] ?: emptyList(),
+                            variants = variants.sortedBy { it.product.price },
+                            ptavs = ptavs,
+                            searchText = searchText
+                        )
+                    )
+                }
+                loaded.sortBy { it.name.lowercase() }
+                // POS categories for the filter bar, with parents (v0.4.1).
                 val categoryRows = client.searchRead(
                     db, uid, password, "pos.category",
-                    listOf("id", "name"), JSONArray(), limit = 50
+                    listOf("id", "name", "parent_id"), JSONArray(), limit = 100
                 )
                 val loadedCategories = ArrayList<PosCategory>()
                 for (i in 0 until categoryRows.length()) {
                     val row = categoryRows.getJSONObject(i)
-                    loadedCategories.add(PosCategory(row.getLong("id"), row.optString("name")))
+                    val parentRef = row.optJSONArray("parent_id")
+                    val parentId = if (parentRef != null && parentRef.length() > 0) {
+                        parentRef.getLong(0)
+                    } else {
+                        null
+                    }
+                    loadedCategories.add(
+                        PosCategory(row.getLong("id"), row.optString("name"), parentId)
+                    )
                 }
                 loadedCategories.sortBy { it.name.lowercase() }
                 // Payment methods of this POS config (cash / bank only).
@@ -866,6 +1018,7 @@ class MainActivity : Activity() {
                     categories = loadedCategories
                     paymentMethods = methods
                     refreshCategoryBar()
+                    refreshSubcategoryBar()
                     applyFilter(searchBox.text.toString())
                     methodSpinner.adapter = ArrayAdapter(
                         this, android.R.layout.simple_spinner_item,
@@ -934,8 +1087,12 @@ class MainActivity : Activity() {
 
         gridView.setOnItemClickListener { _, _, position, _ ->
             val shop = filteredProducts.getOrNull(position) ?: return@setOnItemClickListener
-            cart.add(shop.product)
-            refreshCartView()
+            if (shop.variants.size == 1) {
+                addVariantToCart(shop, shop.variants[0])
+                refreshCartView()
+            } else {
+                showVariantDialog(shop) { refreshCartView() }
+            }
         }
 
         view.findViewById<Button>(R.id.btn_customer).setOnClickListener {
@@ -1045,7 +1202,7 @@ class MainActivity : Activity() {
                 lines = cart.lines().map { line ->
                     PendingLine(
                         productId = line.product.id,
-                        name = line.product.name,
+                        name = displayName(line.product),
                         qty = line.qty,
                         price = line.product.price,
                         taxIds = line.product.taxIds,
@@ -1247,8 +1404,146 @@ class MainActivity : Activity() {
         refreshPendingView()
         refreshCustomerView()
         refreshCategoryBar()
+        refreshSubcategoryBar()
         container.addView(view)
         loadData()
+    }
+
+    /** Cart line display name: "NS Kempol (Panjang, Doreng, M)". */
+    private fun displayName(product: CartProduct): String =
+        if (product.variantLabel.isEmpty()) product.name
+        else "${product.name} (${product.variantLabel})"
+
+    /**
+     * Adds one exact variant to the cart (labelled, so the cart line,
+     * the receipt and the Odoo order all show which variant it is).
+     * Returns the cart product that was added.
+     */
+    private fun addVariantToCart(shop: ShopProduct, variant: ShopVariant): CartProduct {
+        val labelled = variant.product.copy(variantLabel = shop.variantLabel(variant))
+        cart.add(labelled)
+        return labelled
+    }
+
+    /**
+     * Variant picker (v0.4.1): one choice per multi-value attribute
+     * (Lengan, Warna, Size). The info line shows how many variants
+     * still match and the price; "Tambah" is enabled only when
+     * exactly one variant matches. Single-variant templates never
+     * reach this dialog — they are added directly.
+     */
+    private fun showVariantDialog(shop: ShopProduct, onAdded: () -> Unit) {
+        val groups = shop.attributeGroups
+        if (groups.isEmpty()) {
+            val first = shop.variants.firstOrNull() ?: return
+            addVariantToCart(shop, first)
+            onAdded()
+            return
+        }
+        val selections = mutableMapOf<Long, Long>()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 8)
+        }
+        val info = TextView(this).apply { textSize = 14f }
+        layout.addView(info)
+        val valueButtons = mutableMapOf<Long, Button>()
+        val addButton = Button(this).apply {
+            text = "Tambah ke Keranjang"
+            textSize = 14f
+            isEnabled = false
+        }
+
+        fun variantsForSelection(): List<ProductVariant> =
+            VariantSelection.matching(
+                shop.variants.map {
+                    ProductVariant(it.product.id, it.ptavIds, it.product.price)
+                },
+                selections
+            )
+
+        fun refreshPicker() {
+            for ((ptavId, button) in valueButtons) {
+                val selected = selections.values.contains(ptavId)
+                button.setTextColor(
+                    if (selected) android.graphics.Color.WHITE
+                    else resources.getColor(R.color.pos_chip_text, theme)
+                )
+                button.setBackgroundColor(
+                    if (selected) resources.getColor(R.color.pos_accent, theme)
+                    else resources.getColor(R.color.pos_chip_bg, theme)
+                )
+            }
+            val matched = variantsForSelection()
+            val unpicked = groups.filter { !selections.containsKey(it.attributeId) }
+            info.text = when {
+                matched.isEmpty() -> "Kombinasi ini tidak tersedia."
+                matched.size == 1 -> "Harga: ${Money.formatRupiah(matched[0].price)}"
+                unpicked.isEmpty() -> "${matched.size} varian cocok."
+                else -> "${matched.size} varian cocok — pilih ${unpicked.joinToString(", ") { it.name }}."
+            }
+            addButton.isEnabled = matched.size == 1
+        }
+
+        for (group in groups) {
+            val label = TextView(this).apply {
+                text = group.name
+                textSize = 14f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, 20, 0, 4)
+            }
+            layout.addView(label)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            for (value in group.values) {
+                val button = Button(this).apply {
+                    text = value.name
+                    textSize = 13f
+                }
+                button.setOnClickListener {
+                    if (selections[group.attributeId] == value.ptavId) {
+                        selections.remove(group.attributeId)
+                    } else {
+                        selections[group.attributeId] = value.ptavId
+                    }
+                    refreshPicker()
+                }
+                valueButtons[value.ptavId] = button
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 0, 12, 0) }
+                button.layoutParams = params
+                row.addView(button)
+            }
+            layout.addView(row)
+        }
+        val addParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = 24 }
+        addButton.layoutParams = addParams
+        layout.addView(addButton)
+
+        lateinit var dialog: AlertDialog
+        addButton.setOnClickListener {
+            val matched = variantsForSelection()
+            if (matched.size != 1) return@setOnClickListener
+            val variant = shop.variants.firstOrNull {
+                it.product.id == matched[0].productId
+            } ?: return@setOnClickListener
+            addVariantToCart(shop, variant)
+            dialog.dismiss()
+            onAdded()
+        }
+        dialog = AlertDialog.Builder(this)
+            .setTitle(shop.name)
+            .setView(layout)
+            .setNegativeButton("Batal", null)
+            .create()
+        dialog.show()
+        refreshPicker()
     }
 
     /** Per-line discount dialog: 0–100%, saved to the cart line. */

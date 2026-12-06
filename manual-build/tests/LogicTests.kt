@@ -229,6 +229,76 @@ fun main() {
     check("receipt shows line discount", receiptDiscText.contains("Diskon 10%") && receiptDiscText.contains("-Rp27.000"))
     check("receipt shows discount total", receiptDiscText.contains("Diskon"))
 
+    // ---- CategoryTree (v0.4.1) ----
+    // Real hierarchy from this Odoo (pos.category): 4 roots + children.
+    val cats = listOf(
+        CategoryNode(1L, "Events", null),
+        CategoryNode(2L, "Accessories", null),
+        CategoryNode(10L, "Bag", 2L),
+        CategoryNode(3L, "Fashion", null),
+        CategoryNode(4L, "T-Shirt", 3L),
+        CategoryNode(19L, "Hoodie", 3L),
+        CategoryNode(14L, "Lifesyle", null),
+        CategoryNode(15L, "Other", 14L)
+    )
+    check("tree roots", CategoryTree.roots(cats).map { it.id }.toSet() == setOf(1L, 2L, 3L, 14L))
+    check("tree children fashion", CategoryTree.children(cats, 3L).map { it.id }.toSet() == setOf(4L, 19L))
+    check("tree children none", CategoryTree.children(cats, 1L).isEmpty())
+    check("tree descendants fashion", CategoryTree.descendantIds(cats, 3L) == setOf(3L, 4L, 19L))
+    check("tree descendants leaf", CategoryTree.descendantIds(cats, 4L) == setOf(4L))
+    check("tree match all", CategoryTree.matches(listOf(4L), null, cats))
+    check("tree match parent hits child product", CategoryTree.matches(listOf(4L), 3L, cats))
+    check("tree match child exact", CategoryTree.matches(listOf(4L), 4L, cats))
+    check("tree match other child misses", !CategoryTree.matches(listOf(4L), 19L, cats))
+    check("tree match other root misses", !CategoryTree.matches(listOf(10L), 3L, cats))
+    check("tree match empty list", !CategoryTree.matches(emptyList(), 4L, cats))
+
+    // ---- VariantSelection (v0.4.1) ----
+    // NS Kempol (template 174): Brand 1 nilai; Size M/L/XL;
+    // Lengan Panjang (+15.000) / Pendek; Color Doreng / Army Green.
+    val kempolPtavs = listOf(
+        PtavInfo(587L, 1L, "Brand", 11L, "No Surrender"),
+        PtavInfo(588L, 2L, "Size", 19L, "M"),
+        PtavInfo(589L, 2L, "Size", 20L, "L"),
+        PtavInfo(590L, 2L, "Size", 21L, "XL"),
+        PtavInfo(591L, 3L, "Lengan", 26L, "Panjang"),
+        PtavInfo(592L, 3L, "Lengan", 27L, "Pendek"),
+        PtavInfo(593L, 5L, "Color", 29L, "Doreng"),
+        PtavInfo(594L, 5L, "Color", 30L, "Army Green")
+    )
+    val kempolVariants = ArrayList<ProductVariant>()
+    var vid = 651L
+    for (size in listOf(588L, 589L, 590L)) {
+        for (lengan in listOf(591L, 592L)) {
+            for (color in listOf(593L, 594L)) {
+                val price = if (lengan == 591L) 170000.0 else 155000.0
+                kempolVariants.add(
+                    ProductVariant(vid++, setOf(587L, size, lengan, color), price)
+                )
+            }
+        }
+    }
+    val groups = VariantSelection.attributeGroups(kempolPtavs)
+    check("variant groups hide single-value Brand", groups.map { it.name } == listOf("Size", "Lengan", "Color"))
+    check("variant group Size values", groups[0].values.map { it.name } == listOf("M", "L", "XL"))
+    check("variant group Lengan values", groups[1].values.map { it.name } == listOf("Panjang", "Pendek"))
+    check("variant group Color values", groups[2].values.map { it.name } == listOf("Doreng", "Army Green"))
+    check("variant match none selected", VariantSelection.matching(kempolVariants, emptyMap()).size == 12)
+    check("variant match Lengan Panjang", VariantSelection.matching(kempolVariants, mapOf(3L to 591L)).size == 6)
+    check("variant match Panjang+Doreng", VariantSelection.matching(kempolVariants, mapOf(3L to 591L, 5L to 593L)).size == 3)
+    val fullPick = mapOf(2L to 588L, 3L to 591L, 5L to 593L)
+    val matched = VariantSelection.matching(kempolVariants, fullPick)
+    check("variant match full pick is one", matched.size == 1 && matched[0].productId == 651L && matched[0].price == 170000.0)
+    check(
+        "variant label",
+        VariantSelection.label(matched[0], kempolPtavs, groups) == "M, Panjang, Doreng"
+    )
+    check("variant price single", VariantSelection.priceText(listOf(kempolVariants[0])) == "Rp170.000")
+    check("variant price range", VariantSelection.priceText(kempolVariants) == "Rp155.000 – Rp170.000")
+    val singleVariant = listOf(ProductVariant(900L, setOf(587L), 135000.0))
+    check("variant single groups empty", VariantSelection.attributeGroups(listOf(kempolPtavs[0])).isEmpty())
+    check("variant single price text", VariantSelection.priceText(singleVariant) == "Rp135.000")
+
     println()
     if (failures == 0) {
         println("ALL TESTS PASSED")

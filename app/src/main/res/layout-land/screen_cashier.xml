@@ -112,6 +112,24 @@
 
         </HorizontalScrollView>
 
+        <!-- Sub-categories of the selected parent category (v0.4.1);
+             hidden when "Semua" is selected or the parent has no children. -->
+        <HorizontalScrollView
+            android:id="@+id/subcategory_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/subcategory_bar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+
+        </HorizontalScrollView>
+
         <GridView
             android:id="@+id/grid_products"
             android:layout_width="match_parent"

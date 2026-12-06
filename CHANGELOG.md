@@ -3,6 +3,36 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.4.1 — 6 Desember 2026
+
+- **Kategori berhirarki (dua baris):** baris 1 = "Semua" + kategori
+  induk (Events, Accessories, Fashion, Lifesyle — 4 induk dari 19
+  kategori `pos.category`); memilih induk menampilkan baris 2 berisi
+  sub-kategorinya (mis. T-Shirt, Hoodie, Jacket di bawah Fashion).
+  Filter: induk cocok bila produk termasuk induk ATAU keturunannya;
+  sub-kategori cocok persis.
+- **Pemilih varian:** satu tile per template produk (bukan per
+  varian) — harga tunggal, atau rentang bila varian beda harga
+  ("Rp155.000 – Rp170.000"), plus badge jumlah varian. Ketuk produk
+  bervarian membuka dialog pilihan per atribut multi-nilai (Lengan,
+  Warna, Size; atribut 1 nilai seperti Brand disembunyikan): harga
+  dan jumlah varian yang cocok diperbarui live, tombol Tambah aktif
+  hanya bila tepat 1 varian cocok. Varian terpilih masuk keranjang
+  dengan label ("Panjang, Doreng, M") yang tampil di baris keranjang,
+  struk, dan `full_product_name` order Odoo; `product_id` order tetap
+  id varian (`product.product`). Produk 1 varian tetap tambah
+  langsung; barcode tetap menambah varian persis secara langsung.
+- Tes logika JVM: 117 assert hijau (93 lama + 24 baru: CategoryTree,
+  VariantSelection).
+
+APK (debug, signed dengan debug keystore):
+
+- File: `app-debug.apk` (build `app/build/outputs/apk/debug/`)
+- versionName `0.4.1`, versionCode `5`
+- Ukuran: **3.671.571 byte (±3,6 MB)**
+- SHA-256:
+  `12c7c77c7613955f32bbbf27eaa9cbac4ae6f7fc712afc397f91426f336f1649`
+
 ## v0.4.0 — 6 Desember 2026
 
 - **Kasir ala POS web Odoo:** grid produk bergambar (foto
