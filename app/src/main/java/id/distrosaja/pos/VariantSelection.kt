@@ -143,11 +143,11 @@ object VariantSelection {
         return totalQty(matching(variants, withValue))
     }
 
-    /** "sisa 3" / "Habis" / "" (unknown) — text after a picker chip (v0.10.0). */
+    /** "3" / "0" / "" (unknown) — number only after a picker chip (v0.12.0, revisi 6). */
     fun qtyText(qty: Double?): String = when {
         qty == null -> ""
-        qty <= 0.0 -> "Habis"
-        else -> "sisa ${Receipt.formatQty(qty)}"
+        qty <= 0.0 -> "0"
+        else -> Receipt.formatQty(qty)
     }
 
     /** Tile badge text (v0.10.0): "Stok 12", "Habis", or null (unknown — hidden). */

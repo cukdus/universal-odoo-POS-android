@@ -3,6 +3,94 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.12.0 — 7 Desember 2026
+
+Sembilan revisi dari pemilik setelah menguji v0.11.0 di tablet
+(7 Des 2026 01:54 WIB): tidak ada lagi jeda muat ulang saat
+rotasi/pindah halaman, kolom keranjang landscape tidak lagi
+bergulir utuh, ada saklar barang habis, bayar lewat modal,
+header satu baris berlogo, stok varian angka saja, tombol hapus
+jadi ikon, sheet keranjang portrait bisa ditarik sampai 2/3
+layar, dan tombol × di pencarian.
+
+- **(1) Muat sekali, pakai berkali-kali:** produk, kategori,
+  metode bayar, dan header sesi dimuat SATU kali per sesi
+  aplikasi dan disimpan di memori (`ShopDataStore.kt`, kunci
+  server|database|POS). Rotasi maupun kembali dari halaman lain
+  memakai data memori itu — TANPA panggilan server, tanpa jeda.
+  Server hanya dipanggil saat muat pertama setelah login, saat
+  \"Muat Ulang\" ditekan, atau saat tidak ada data memori dan
+  tidak ada cache. Cache disk `pos_cache.json` (v0.10.0) tetap
+  jadi fallback offline. Query pencarian dan filter kategori
+  ikut tersimpan saat rotasi (onSaveInstanceState). Keranjang
+  tetap utuh saat rotasi seperti sebelumnya.
+- **(2) Keranjang landscape: hanya daftar barang yang
+  bergulir.** Panel keranjang di layout landscape (HP + tablet)
+  direstruktur: header (Total + diskon) dan baris aksi bawah
+  FIXED, hanya ListView baris keranjang yang bergulir.
+  **BAYAR dan BERSIHKAN KERANJANG kini satu baris:**
+  tombol BAYAR (lebar penuh, hijau) + tombol ikon tong sampah
+  48dp di sampingnya. Ketuk ikon tong sampah → dialog
+  konfirmasi \"Hapus semua barang di keranjang?\" (Hapus/Batal)
+  sebelum keranjang dikosongkan. Bottom sheet portrait memakai
+  struktur yang sama (baris bergulir, baris aksi fixed).
+- **(3) Saklar \"Tampilkan barang habis\":** di bawah kotak
+  pencarian di keempat layout kasir. ON (default — perilaku
+  lama): produk yang total stoknya 0 di semua varian tetap
+  tampil dengan badge \"Habis\"; OFF: produk itu disembunyikan
+  dari grid. Status saklar tersimpan di Prefs (tahan rotasi,
+  pindah halaman, dan restart aplikasi). Logika murni di
+  `ProductFilter.kt` (produk dengan stok tak diketahui tidak
+  pernah disembunyikan).
+- **(4) Bayar lewat modal:** panel keranjang TIDAK lagi
+  menampilkan spinner metode bayar + kolom uang diterima.
+  Ketuk BAYAR → modal `dialog_payment.xml`: Total, pilihan
+  metode Tunai/Bank (tombol tersegmentasi), kolom uang diterima
+  (hanya Tunai) dengan pratinjau kembalian langsung, dan tombol
+  **\"Bayar & Cetak Struk\"**. Konfirmasi melakukan pembayaran
+  (alur `pos.order.sync_from_ui` yang sama, antrean offline
+  tidak berubah) DAN mencetak struk otomatis dalam satu
+  langkah. Validasi di dalam modal (`PaymentValidation.kt`):
+  uang tunai kurang / kosong menampilkan pesan kesalahan di
+  modal tanpa menutupnya. Isi struk dan cetak ulang dari
+  halaman Pesanan tidak berubah.
+- **(5) Header satu baris berlogo:** keempat layout kasir kini
+  punya satu baris header: logo aplikasi \"SAJA\" (40dp, ikut
+  ikon launcher/logo kustom yang dipilih di Settings) +
+  \"Sesi: Distro SaJa/xxxxxx\" (ellipsis bila sempit) + lonceng
+  + menu ☰. Kolom produk di bawahnya kini benar-benar penuh
+  dan tidak terbelah baris menu/sesi. Header besar lama di
+  layar kasir disembunyikan (GONE) — layar lain (Absensi,
+  Pendapatan, Settings) tetap memakai header seperti biasa.
+- **(6) Stok varian angka saja:** chip pemilih varian kini
+  \"M — 3\", bukan \"M — sisa 3\" (kata \"sisa\" dihapus). Varian
+  stok 0 tampil \"0\", tetap abu-abu dan tidak bisa dipilih.
+- **(7) Hapus baris keranjang jadi ikon:** tombol teks
+  \"Hapus\" di tiap baris keranjang diganti tombol ikon tong
+  sampah (`ic_trash.xml`, vector — BUKAN emoji). Ketuk
+  langsung menghapus satu baris itu tanpa konfirmasi
+  (konfirmasi hanya untuk mengosongkan seluruh keranjang,
+  revisi 2).
+- **(8) Sheet keranjang portrait bisa ditarik:** tidak ada
+  BottomSheetDialog di proyek (tanpa material library), jadi
+  dipakai drag kustom pada Dialog biasa: gagang (handle abu
+  `sheet_handle.xml`) di atas sheet — seret ke atas sampai
+  **2/3 tinggi layar** (tidak pernah menutupi layar penuh),
+  lepas untuk snap ke ujung terdekat, ketuk gagang untuk
+  beralih peek/terbuka. Peek awal 360dp. Berlaku untuk HP dan
+  tablet portrait.
+- **(9) Tombol × di pencarian:** tombol × (`ic_close.xml`)
+  di dalam kotak pencarian, hanya muncul bila ada teks;
+  diketuk → teks terhapus dan daftar produk penuh kembali
+  (sama seperti pencarian kosong).
+- Tes JVM: **435 assert lolos, 0 gagal** — bagian baru:
+  ShopDataStore (simpan/ambil/kunci salah/bersih/dari cache),
+  ProductFilter (saklar ON/OFF + pencarian + kategori induk),
+  PaymentValidation (tunai/bank, uang kurang/kosong, hitung
+  kembalian), label chip varian angka saja.
+- APK: `app-debug.apk`, 4.040.466 byte, SHA-256
+  `d16838fdf4a4ef4d3dae96e2e60bfacbfa5b9d26b9e04e6fdf8311e0ae63f7ac`.
+
 ## v0.11.0 — 7 Desember 2026
 
 Notifikasi pesanan web di aplikasi (permintaan pemilik 7 Des 2026

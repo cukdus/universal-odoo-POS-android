@@ -6,7 +6,12 @@
     android:orientation="vertical"
     android:padding="24dp">
 
+    <!-- v0.12.0 (revisi 5): hidden on the cashier screen — the
+         logo + session text + bell + ☰ menu sit on ONE line inside
+         the cashier layout instead, so the product column is full
+         height. Shown on every other screen. -->
     <LinearLayout
+        android:id="@+id/app_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"

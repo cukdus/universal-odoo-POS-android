@@ -40,12 +40,19 @@ kali aplikasi dibuka.
    dari menu Setting.
 5. **Kasir (ala POS web Odoo)** — grid produk bergambar (foto dari
    Odoo, placeholder huruf awal bila kosong), bar kategori POS,
-   keranjang dengan tombol − / + / Diskon / Hapus, pelanggan,
+   keranjang dengan tombol − / + / Diskon / Hapus (ikon), pelanggan,
    diskon per baris, barcode (ketik/scan lalu Enter), daftar
-   pesanan sesi + detailnya, bayar Tunai/Bank, hitung kembalian,
-   cetak struk otomatis (ESC/POS) + cetak ulang. Layout
-   menyesuaikan orientasi: landscape = grid kiri + keranjang
-   kanan, portrait = grid atas + keranjang bawah.
+   pesanan sesi + detailnya, bayar Tunai/Bank lewat **modal
+   pembayaran** (total, pilihan Tunai/Bank, uang diterima +
+   pratinjau kembalian, tombol "Bayar & Cetak Struk"), cetak
+   struk otomatis (ESC/POS) + cetak ulang. Layout menyesuaikan
+   orientasi: landscape = grid kiri + keranjang kanan (hanya
+   daftar barang yang bergulir), portrait = grid atas + sheet
+   keranjang bawah yang bisa ditarik sampai 2/3 layar. Produk
+   dimuat sekali per sesi aplikasi dan dipakai ulang saat rotasi
+   atau kembali dari halaman lain (tanpa muat ulang dari server);
+   saklar "Tampilkan barang habis" menyembunyikan produk yang
+   stoknya 0 di semua varian; kotak pencarian punya tombol ×.
 6. **Absensi** — penjaga toko absen masuk/pulang dari aplikasi yang
    sama, memakai modul absensi bawaan Odoo (`hr.attendance`).
 7. **Pendapatan hari ini** — total penjualan hari itu dari sesi POS
@@ -84,7 +91,14 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.11.0** (7 Des 2026) — notifikasi pesanan web: ikon
+ditulis: **v0.12.0** (7 Des 2026) — sembilan revisi pemilik dari uji
+v0.11.0: muat produk sekali per sesi aplikasi (rotasi/pindah halaman
+tanpa muat ulang), keranjang landscape hanya daftar barang yang
+bergulir + BAYAR dan hapus-keranjang satu baris, saklar "Tampilkan
+barang habis", bayar lewat modal ("Bayar & Cetak Struk"), header satu
+baris berlogo, stok varian angka saja, hapus baris jadi ikon, sheet
+keranjang portrait bisa ditarik sampai 2/3 layar, dan tombol × di
+pencarian. Sebelumnya v0.11.0: notifikasi pesanan web: ikon
 lonceng + badge di header kasir, tab "Pesanan Web" di halaman
 Pesanan, detail pesanan web dengan data pelanggan, dan cetak slip
 pengepakan (bukan struk POS). Sebelumnya v0.10.0: tujuh revisi
@@ -183,11 +197,14 @@ app/src/main/java/id/distrosaja/pos/
   Revenue.kt            # agregasi pendapatan per metode bayar
   WebOrder.kt           # pesanan web (sale.order): badge, grouping, status pill, alamat pelanggan (v0.11.0)
   DataCache.kt          # cache lokal pos_cache.json (produk, kategori, metode, sesi, pesanan, pesanan web)
+  ShopDataStore.kt      # simpan data toko di memori per sesi aplikasi — rotasi/pindah halaman tanpa muat ulang (v0.12.0)
+  ProductFilter.kt      # filter grid: kategori + pencarian + saklar barang habis (v0.12.0)
+  PaymentValidation.kt  # validasi modal bayar: tunai butuh uang ≥ total (v0.12.0)
   CashierMenu.kt        # item menu hamburger kasir
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (415 assert di v0.11.0)
+  tests/LogicTests.kt   # tes logika JVM (435 assert di v0.12.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

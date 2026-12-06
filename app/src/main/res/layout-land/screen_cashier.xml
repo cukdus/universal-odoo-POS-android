@@ -30,11 +30,26 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
+            <!-- v0.12.0 (revisi 5): the app logo sits on the SAME
+                 line as the session text, bell and ☰ menu — the
+                 activity header is hidden on the cashier screen,
+                 so the product column is full height and not
+                 split by a menu row. -->
+            <ImageView
+                android:id="@+id/header_logo"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="Logo aplikasi"
+                android:src="@mipmap/ic_launcher" />
+
             <TextView
                 android:id="@+id/session_text"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="Sesi: —"
                 android:textStyle="bold" />
 
@@ -146,16 +161,66 @@
 
         </LinearLayout>
 
-        <EditText
-            android:id="@+id/search_box"
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp">
+
+            <EditText
+                android:id="@+id/search_box"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/input_bg"
+                android:hint="Cari produk / barcode… (Enter untuk barcode)"
+                android:inputType="text"
+                android:imeOptions="actionSearch"
+                android:padding="10dp"
+                android:paddingEnd="44dp" />
+
+            <!-- v0.12.0 (revisi 9): × clears the search text
+                 (and restores the full list); visible only
+                 while there is search text. -->
+            <ImageButton
+                android:id="@+id/btn_clear_search"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="4dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="Hapus pencarian"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_close"
+                android:tint="@color/pos_text_secondary"
+                android:visibility="gone" />
+
+        </FrameLayout>
+
+        <!-- v0.12.0 (revisi 3): switch "Tampilkan barang habis"
+             — OFF hides products whose total stock is 0 in every
+             variant; ON (default) shows them with the "Habis"
+             badge. State kept in Prefs. -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:background="@drawable/input_bg"
-            android:hint="Cari produk / barcode… (Enter untuk barcode)"
-            android:inputType="text"
-            android:imeOptions="actionSearch"
-            android:padding="10dp" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Tampilkan barang habis"
+                android:textSize="14sp" />
+
+            <Switch
+                android:id="@+id/switch_show_out_of_stock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true" />
+
+        </LinearLayout>
 
         <HorizontalScrollView
             android:layout_width="match_parent"
@@ -203,94 +268,80 @@
 
     </LinearLayout>
 
-    <ScrollView
+    <!-- v0.12.0 (revisi 2): the cart column does NOT scroll as a
+         whole — only the cart-lines list scrolls. Fixed title,
+         scrollable lines (weight 1), fixed discount/total, fixed
+         bottom row [Bayar | trash icon]. v0.12.0 (revisi 4): the
+         payment method + tendered amount moved to the payment
+         modal (dialog_payment.xml) — no spinner/input here. -->
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:layout_marginStart="12dp"
         android:background="@drawable/card_bg"
-        android:elevation="2dp">
+        android:elevation="2dp"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Keranjang:"
+            android:textStyle="bold" />
+
+        <ListView
+            android:id="@+id/list_cart"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:id="@+id/discount_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text=""
+            android:textColor="@color/pos_danger" />
+
+        <TextView
+            android:id="@+id/total_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Total: Rp0"
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="12dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Keranjang:"
-                android:textStyle="bold" />
-
-            <ListView
-                android:id="@+id/list_cart"
-                android:layout_width="match_parent"
-                android:layout_height="220dp"
-                android:layout_marginTop="4dp" />
-
-            <TextView
-                android:id="@+id/discount_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text=""
-                android:textColor="@color/pos_danger" />
-
-            <TextView
-                android:id="@+id/total_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Total: Rp0"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Metode bayar:" />
-
-            <Spinner
-                android:id="@+id/method_spinner"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-
-            <EditText
-                android:id="@+id/tendered_input"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/input_bg"
-                android:hint="Uang diterima (Rp)"
-                android:inputType="number"
-                android:padding="10dp" />
-
-            <TextView
-                android:id="@+id/change_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Kembalian: —" />
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
             <Button
                 android:id="@+id/btn_pay"
                 style="@style/PosButtonSuccess"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_weight="1"
                 android:text="Bayar" />
 
-            <Button
+            <ImageButton
                 android:id="@+id/btn_clear"
-                style="@style/PosButtonSecondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Bersihkan Keranjang" />
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/btn_secondary"
+                android:contentDescription="Bersihkan keranjang"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_trash"
+                android:tint="@color/pos_danger" />
 
         </LinearLayout>
-    </ScrollView>
+    </LinearLayout>
 
 </LinearLayout>

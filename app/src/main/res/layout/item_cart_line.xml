@@ -78,15 +78,19 @@
             android:text="Disc 0%"
             android:textSize="12sp" />
 
-        <Button
-        style="@style/PosButtonSecondary"
+        <!-- v0.12.0 (revisi 7): the per-line delete is a trash icon
+             only (no text) — tapping it removes that one line. -->
+        <ImageButton
             android:id="@+id/btn_remove"
-            android:layout_width="wrap_content"
+            android:layout_width="36dp"
             android:layout_height="36dp"
             android:layout_marginStart="8dp"
-            android:text="Hapus"
-            android:textColor="@color/pos_danger"
-            android:textSize="12sp" />
+            android:background="@android:color/transparent"
+            android:contentDescription="Hapus baris"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_trash"
+            android:tint="@color/pos_danger" />
 
     </LinearLayout>
 

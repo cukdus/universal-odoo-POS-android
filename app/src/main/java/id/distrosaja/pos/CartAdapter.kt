@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.TextView
 
 /**
@@ -43,7 +44,8 @@ class CartAdapter(
         val minus: Button,
         val plus: Button,
         val discount: Button,
-        val remove: Button
+        /** v0.12.0 (revisi 7): trash icon only, no text. */
+        val remove: ImageButton
     )
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {

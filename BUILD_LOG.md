@@ -1806,3 +1806,113 @@ validasi delivery dari aplikasi.
   di badge (tindak lanjut pembayaran = tim WhatsApp). (3) Baris
   pengiriman Rp0 ("Pengiriman standar") ikut tampil di detail
   dan slip — itu baris order_line Odoo yang sebenarnya.
+
+## v0.12.0 — Sembilan revisi pemilik dari uji v0.11.0 di tablet (plan, Superpowers, 7 Des 2026)
+
+### Brainstorm
+Pemilik menguji v0.11.0 di tablet dan meminta 9 revisi (7 Des
+2026 01:54 WIB): (1) rotasi landscape→portrait memuat ulang
+produk dari server sehingga pelanggan menunggu lama; buka halaman
+lain lalu kembali juga memuat ulang. (2) Di landscape, kolom
+keranjang bergulir naik-turun seluruhnya — seharusnya hanya
+daftar barang ("catatan keranjang") yang bergulir. (3) Saklar
+untuk menampilkan/menyembunyikan produk yang habis di semua
+varian. (4) Metode bayar di modal, lalu konfirmasi bayar &
+cetak struk bersamaan. (5) Menu ☰ dan teks sesi "Sesi: Distro
+SaJa/xxxxxx" SATU baris dengan logo aplikasi, supaya kolom produk
+benar-benar penuh. (6) Stok di pemilih varian ditulis angka saja
+("M — 3"). (7) Tombol hapus baris keranjang jadi ikon. (8) Di
+portrait, sheet keranjang bisa ditarik sampai 2/3 layar.
+(9) Kotak pencarian punya tombol × untuk menghapus teks.
+
+### Plan (TDD)
+Logika murni baru (diuji JVM dulu, merah→hijau): ShopDataStore
+(simpan data toko di memori per server|database|POS, survives
+rotasi karena process-level, BUKAN process restart), ProductFilter
+(kategori + pencarian + saklar barang habis), PaymentValidation
+(validasi modal bayar: tunai butuh uang ≥ total, bank tidak butuh
+apa-apa; pesan kesalahan Bahasa Indonesia). VariantSelection.qtyText
+diubah jadi angka saja. Prefs.showOutOfStock (default true, TIDAK
+dihapus clearAllSetup — ini preferensi tampilan).
+Layout: header satu baris (logo + sesi + lonceng + ☰) di 4 varian
+screen_cashier; kotak pencarian dibungkus FrameLayout + tombol ×
++ baris saklar; panel keranjang landscape direstruktur (ListView
+weight=1, baris bawah [BAYAR | ikon tong sampah]); dialog_cart
+ditulis ulang (gagang + ListView weight 1 + baris bawah sama);
+dialog_payment baru (total, Tunai/Bank, uang diterima, kembalian,
+error, "Bayar & Cetak Struk", "Batal"); item_cart_line: tombol
+hapus jadi ImageButton ikon. Drawable baru: ic_trash, ic_close,
+sheet_handle (semua vector buatan tangan — tanpa material library,
+jadi TIDAK ada BottomSheetDialog/BottomSheetBehavior; drag sheet
+diimplementasi kustom pada Dialog biasa).
+MainActivity: showCashier menyembunyikan app_header di layar
+kasir; loadCashierData() memakai ShopDataStore dulu, baru
+loadData(); loadData menyimpan hasil ke ShopDataStore (DENGAN
+gambar — cache disk tetap tanpa gambar); onSaveInstanceState
+menyimpan kategori + pencarian; submitPayment() diekstrak dari
+handler btn_pay lama; openPaymentModal() baru; btn_clear jadi
+ImageButton + AlertDialog konfirmasi.
+
+### Hasil implementasi (7 Des 2026)
+- Perbaikan saat implementasi: (1) `loadCashierData()` pertama
+  diletakkan SEBELUM `loadData()` dan kompilasi gagal
+  ("unresolved reference 'loadData'") — fungsi lokal Kotlin
+  harus dideklarasikan sebelum dipakai; dipindah ke sesudah
+  `loadData()`. (2) Handler btn_clear lama masih memanggil
+  `tenderedInput.setText("")` — dihapus bersama spinner/input
+  lama. (3) `outOfStockSwitch.isChecked` di-set SEBELUM
+  listener dipasang, supaya tidak memicu filter ganda saat bind.
+- Tes JVM: **435 assert lolos, 0 gagal** (415 lama + 20 baru:
+  ShopDataStore, ProductFilter, PaymentValidation, qtyText).
+- Build: ./manual-build/build.sh sukses. Jejak stack R8
+  ("Should never be called") muncul di tengah log seperti
+  v0.9.0–v0.11.0 — peringatan internal d8/R8 yang tidak fatal,
+  build lanjut sampai DONE.
+- Verifikasi: badging package id.distrosaja.pos versionCode 16
+  versionName 0.12.0 sdkVersion 26 targetSdkVersion 34;
+  apksigner verify: 1 signer, Verified; aapt2 dump resources:
+  4 varian layout/screen_cashier (default, land,
+  sw600dp-port-v13, sw600dp-land-v13), layout/dialog_payment,
+  layout/dialog_cart, drawable/ic_trash, ic_close, sheet_handle;
+  xmltree (id dicek lewat nilai heksanya): keempat layout kasir
+  berisi header_logo (0x7f03003b) + session_text (0x7f030054)
+  + btn_bell (0x7f030004) + btn_menu (0x7f030013); layout
+  landscape berisi btn_pay (0x7f030018) + btn_clear (0x7f03000a)
+  + list_cart (0x7f030040); dialog_payment berisi pay_total_text
+  (0x7f03004d) + btn_pay_cash (0x7f03001a) + btn_pay_bank
+  (0x7f030019) + pay_tendered_input (0x7f03004c) + pay_change_text
+  (0x7f03004a) + pay_error_text (0x7f03004b) + btn_confirm_pay
+  (0x7f03000e) + btn_cancel_pay (0x7f030005); dialog_cart berisi
+  cart_sheet_handle (0x7f03002f); dex: 0 kemunculan
+  "pos.receipt.design".
+- APK: 4.040.466 byte, SHA-256
+  d16838fdf4a4ef4d3dae96e2e60bfacbfa5b9d26b9e04e6fdf8311e0ae63f7ac.
+- Perubahan per layar: Kasir (semua orientasi/ukuran) — header
+  satu baris berlogo; saklar "Tampilkan barang habis" + tombol
+  × di bawah/di dalam pencarian; landscape: keranjang hanya
+  baris yang bergulir + baris bawah [BAYAR | ikon tong sampah];
+  portrait: sheet keranjang bisa ditarik ke 2/3 layar. Modal
+  bayar baru (portrait + landscape, bisa digulir bila perlu).
+  Pemilih varian: "M — 3" / "L — 0". Baris keranjang: hapus
+  jadi ikon tong sampah. Struk tercetak TIDAK berubah isinya.
+- Masih belum bisa diverifikasi dari VM (hanya pemilik di
+  perangkat): kecepatan rotasi (harus instan, tanpa muat ulang),
+  kembali dari halaman lain tanpa muat ulang, gulir keranjang
+  landscape, dialog konfirmasi hapus keranjang, saklar barang
+  habis, modal bayar + cetak struk bersamaan, header satu baris
+  di tablet/HP, chip varian angka saja, ikon hapus baris, tarik
+  sheet sampai 2/3, tombol × pencarian.
+- Keputusan yang perlu diketahui pemilik: (1) saklar barang
+  habis default ON (perilaku lama dipertahankan); produk dengan
+  stok tak diketahui TIDAK PERNAH disembunyikan. (2) Varian stok
+  0 tetap tidak bisa dipilih (satu baris kode bila pemilik mau
+  varian habis bisa dijual, mis. pre-order). (3) Modal bayar
+  hanya menampilkan SATU metode Tunai + SATU Bank pertama —
+  bila satu POS punya dua metode Bank, yang kedua tidak tampil
+  di modal (Distro SaJa hanya punya satu Tunai + satu Bank).
+  (4) Sheet keranjang memakai drag kustom (bukan
+  BottomSheetBehavior — tidak ada material library di proyek);
+  perilaku snap/gagang perlu diuji pemilik di tablet. (5) "Muat
+  Ulang" tetap memuat dari server seperti biasa; data memori
+  tidak bertahan bila aplikasi ditutup total (proses mati) —
+  saat dibuka lagi, cache disk yang dipakai bila offline.

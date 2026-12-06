@@ -18,6 +18,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
@@ -147,6 +148,17 @@ class MainActivity : Activity() {
     /** Current screen route, for rotation restore (v0.10.0). */
     private var currentRoute: String = Routes.LOGIN
 
+    /**
+     * Cashier filter state, kept across rotation (v0.12.0, revisi
+     * 1): the search text and the selected category are restored
+     * in onCreate so a rotation does not reset the grid the
+     * cashier is looking at. [currentSearchQuery] is updated by
+     * the search box's TextWatcher; [pendingSearchQuery] holds
+     * the restored value until showCashier puts it back.
+     */
+    private var currentSearchQuery: String = ""
+    private var pendingSearchQuery: String? = null
+
     /** Last successfully loaded session orders, for the offline cache (v0.10.0, revisi 6). */
     private var cachedOrders: List<SessionOrder> = emptyList()
 
@@ -166,6 +178,10 @@ class MainActivity : Activity() {
 
     /** Local data cache file (v0.10.0, revisi 6): filesDir/pos_cache.json. */
     private fun cacheFile(): File = File(filesDir, "pos_cache.json")
+
+    /** Key for the in-memory shop data store (v0.12.0, revisi 1). */
+    private fun shopDataKey(): String =
+        "${prefs.serverUrl}|${prefs.database}|${prefs.posConfigId}"
 
     /**
      * Writes [data] to the cache file. Best-effort: a failed write
@@ -228,6 +244,13 @@ class MainActivity : Activity() {
             selectedPartnerPhone = savedInstanceState.getString(KEY_SAVED_PARTNER_PHONE, "") ?: ""
             selectedPartnerAddress = savedInstanceState.getString(KEY_SAVED_PARTNER_ADDRESS, "") ?: ""
             selectedPartnerVat = savedInstanceState.getString(KEY_SAVED_PARTNER_VAT, "") ?: ""
+            // v0.12.0 (revisi 1): restore the grid filter too, so
+            // a rotation does not reset the search / category.
+            selectedCategoryId = savedInstanceState.getLong(KEY_SAVED_CATEGORY_ID, -1L)
+                .let { if (it < 0) null else it }
+            selectedParentId = savedInstanceState.getLong(KEY_SAVED_PARENT_ID, -1L)
+                .let { if (it < 0) null else it }
+            pendingSearchQuery = savedInstanceState.getString(KEY_SAVED_SEARCH, null)
             savedInstanceState.getString(KEY_SAVED_ROUTE, null)
         } else {
             null
@@ -263,6 +286,10 @@ class MainActivity : Activity() {
         outState.putString(KEY_SAVED_PARTNER_PHONE, selectedPartnerPhone)
         outState.putString(KEY_SAVED_PARTNER_ADDRESS, selectedPartnerAddress)
         outState.putString(KEY_SAVED_PARTNER_VAT, selectedPartnerVat)
+        // v0.12.0 (revisi 1): the grid filter survives rotation.
+        outState.putLong(KEY_SAVED_CATEGORY_ID, selectedCategoryId ?: -1L)
+        outState.putLong(KEY_SAVED_PARENT_ID, selectedParentId ?: -1L)
+        outState.putString(KEY_SAVED_SEARCH, currentSearchQuery)
     }
 
     override fun onDestroy() {
@@ -317,6 +344,10 @@ class MainActivity : Activity() {
         private const val KEY_SAVED_PARTNER_PHONE = "saved_partner_phone"
         private const val KEY_SAVED_PARTNER_ADDRESS = "saved_partner_address"
         private const val KEY_SAVED_PARTNER_VAT = "saved_partner_vat"
+        /** Grid filter keys (v0.12.0, revisi 1). */
+        private const val KEY_SAVED_CATEGORY_ID = "saved_category_id"
+        private const val KEY_SAVED_PARENT_ID = "saved_parent_id"
+        private const val KEY_SAVED_SEARCH = "saved_search_query"
 
         /** Launcher icon choices (see AndroidManifest aliases). */
         const val ICON_DEFAULT = "default"
@@ -358,6 +389,13 @@ class MainActivity : Activity() {
         currentRoute = route
         bluetoothPrinter.stopDiscovery()
         pendingPrinterRefresh = null
+        // v0.12.0 (revisi 5): on the cashier screen the activity
+        // header (logo + title) is hidden — the logo + session
+        // text + bell + ☰ menu sit on ONE line inside the cashier
+        // layout, so the product column is full height and not
+        // split by a menu row. Every other screen keeps the header.
+        findViewById<View>(R.id.app_header)?.visibility =
+            if (route == Routes.CASHIER) View.GONE else View.VISIBLE
         // The bell badge belongs to the cashier screen being left.
         bellBadgeView = null
         container.removeAllViews()
@@ -870,6 +908,16 @@ class MainActivity : Activity() {
     /** Header logo: the custom image when set, else the current launcher icon. */
     private fun refreshHeaderLogo() {
         val logoView = findViewById<ImageView>(R.id.app_logo) ?: return
+        setLogoImage(logoView)
+    }
+
+    /**
+     * Puts the app logo (custom image when set, else the current
+     * launcher icon) into any ImageView — the activity header
+     * (refreshHeaderLogo) and the cashier header row (v0.12.0,
+     * revisi 5, which sits on one line with the session text).
+     */
+    private fun setLogoImage(logoView: ImageView) {
         val customFile = customLogoFile()
         if (prefs.customLogo && customFile.exists()) {
             val bitmap = BitmapFactory.decodeFile(customFile.absolutePath)
@@ -1481,9 +1529,16 @@ class MainActivity : Activity() {
         val cartListView = cartPanel.findViewById<ListView>(R.id.list_cart)
         val discountText = cartPanel.findViewById<TextView>(R.id.discount_text)
         val totalText = cartPanel.findViewById<TextView>(R.id.total_text)
-        val methodSpinner = cartPanel.findViewById<Spinner>(R.id.method_spinner)
-        val tenderedInput = cartPanel.findViewById<EditText>(R.id.tendered_input)
-        val changeText = cartPanel.findViewById<TextView>(R.id.change_text)
+        // v0.12.0 (revisi 4): the payment method + tendered amount
+        // no longer live in the cart panel — they moved to the
+        // payment modal (dialog_payment.xml, openPaymentModal).
+        // v0.12.0 (revisi 5): the app logo in the header row, on
+        // one line with the session text, bell and ☰ menu.
+        view.findViewById<ImageView>(R.id.header_logo)?.let { setLogoImage(it) }
+        // v0.12.0 (revisi 9): the search clear (×) button.
+        val clearSearchButton = view.findViewById<ImageButton>(R.id.btn_clear_search)
+        // v0.12.0 (revisi 3): the "show out of stock" switch.
+        val outOfStockSwitch = view.findViewById<Switch>(R.id.switch_show_out_of_stock)
         // Phone portrait only: the cart bar at the bottom of the screen.
         val cartBarTextView = view.findViewById<TextView>(R.id.cart_bar_text)
         val cartBarPayButton = view.findViewById<Button>(R.id.cart_bar_pay)
@@ -1492,9 +1547,18 @@ class MainActivity : Activity() {
         var filteredProducts: List<ShopProduct> = emptyList()
         var selectedMethod: PaymentMethod? = null
 
-        // The bottom-sheet dialog (phone portrait only), created on
-        // first open so the sheet view keeps its state between opens.
+        // The bottom-sheet dialog (phone/tablet portrait only),
+        // created on first open so the sheet view keeps its state
+        // between opens. v0.12.0 (revisi 8): the sheet is draggable
+        // — the drag handle (cart_sheet_handle) slides it between
+        // a compact peek height and 2/3 of the screen height, and
+        // it never covers the full screen. Tapping the handle
+        // toggles peek / expanded.
         var cartDialog: Dialog? = null
+        val sheetMetrics = resources.displayMetrics
+        val sheetPeekPx = (360 * sheetMetrics.density).toInt()
+        val sheetMaxPx = sheetMetrics.heightPixels * 2 / 3
+        var sheetHeightPx = sheetPeekPx
         fun openCartSheet() {
             val sheet = cartSheetView ?: return
             if (cartDialog == null) {
@@ -1502,12 +1566,56 @@ class MainActivity : Activity() {
                     setContentView(sheet)
                     setCancelable(true)
                     window?.setGravity(Gravity.BOTTOM)
-                    window?.setLayout(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
+                }
+                val handle = sheet.findViewById<View>(R.id.cart_sheet_handle)
+                var dragStartY = 0f
+                var dragStartH = 0
+                var dragging = false
+                handle?.setOnTouchListener { _, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            dragStartY = event.rawY
+                            dragStartH = sheetHeightPx
+                            dragging = false
+                            true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val dy = (dragStartY - event.rawY).toInt()
+                            if (kotlin.math.abs(dy) > 8) dragging = true
+                            if (dragging) {
+                                sheetHeightPx = (dragStartH + dy)
+                                    .coerceIn(sheetPeekPx, sheetMaxPx)
+                                cartDialog?.window?.setLayout(
+                                    ViewGroup.LayoutParams.MATCH_PARENT, sheetHeightPx
+                                )
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            if (dragging) {
+                                // Snap to the nearer end.
+                                sheetHeightPx =
+                                    if (sheetHeightPx > (sheetPeekPx + sheetMaxPx) / 2) sheetMaxPx
+                                    else sheetPeekPx
+                            } else {
+                                // Tap the handle: toggle peek / expanded.
+                                sheetHeightPx =
+                                    if (sheetHeightPx >= sheetMaxPx) sheetPeekPx else sheetMaxPx
+                            }
+                            cartDialog?.window?.setLayout(
+                                ViewGroup.LayoutParams.MATCH_PARENT, sheetHeightPx
+                            )
+                            true
+                        }
+                        else -> false
+                    }
                 }
             }
+            // A fresh open always starts at the compact peek height.
+            sheetHeightPx = sheetPeekPx
+            cartDialog?.window?.setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT, sheetHeightPx
+            )
             cartDialog?.show()
         }
 
@@ -1520,20 +1628,6 @@ class MainActivity : Activity() {
             gridAdapter.updateItems(filteredProducts)
         }
 
-        fun updateChangeText() {
-            val method = selectedMethod
-            if (method == null || !method.isCash) {
-                changeText.text = "Kembalian: —"
-                return
-            }
-            val tendered = Money.parseRupiah(tenderedInput.text.toString())
-            changeText.text = if (tendered == null) {
-                "Kembalian: —"
-            } else {
-                "Kembalian: ${Money.formatRupiah(Money.change(tendered, cart.total()))}"
-            }
-        }
-
         fun refreshCartView() {
             cartAdapter.updateLines(cart.lines())
             discountText.text = if (cart.discountAmount() > 0) {
@@ -1542,7 +1636,6 @@ class MainActivity : Activity() {
                 ""
             }
             totalText.text = "Total: ${Money.formatRupiah(cart.total())}"
-            updateChangeText()
             // Phone portrait: the cart bar mirrors count + total.
             cartBarTextView?.text = Cart.cartBarText(cart)
             cartBarPayButton?.text = Cart.cartBarPayLabel(cart)
@@ -1569,14 +1662,13 @@ class MainActivity : Activity() {
         }
 
         fun applyFilter(query: String) {
-            val q = query.trim().lowercase()
-            val nodes = categories.map { CategoryNode(it.id, it.name, it.parentId) }
-            filteredProducts = shopProducts.filter { shop ->
-                CategoryTree.matches(shop.categoryIds, selectedCategoryId, nodes) &&
-                    (q.isEmpty() ||
-                        shop.name.lowercase().contains(q) ||
-                        shop.searchText.lowercase().contains(q))
-            }
+            // v0.12.0 (revisi 3): category + search + the
+            // "Tampilkan barang habis" switch, as pure logic in
+            // ProductFilter (see LogicTests.kt).
+            filteredProducts = ProductFilter.filter(
+                shopProducts, categories, selectedCategoryId,
+                query, prefs.showOutOfStock
+            )
             refreshProductList()
         }
 
@@ -1682,48 +1774,61 @@ class MainActivity : Activity() {
         }
 
         /**
-         * Fills the cashier from cached data + shows the offline banner.
-         * (Declared BEFORE loadFromCacheOrError — Kotlin local funs
-         * must be declared before they are called.)
+         * Binds the cashier UI from already-loaded data — in-memory
+         * (v0.12.0, revisi 1) or disk cache (v0.10.0, revisi 6).
+         * [fromCache] shows the offline banner + "(dari cache)"
+         * status; online data hides the banner. (Declared BEFORE
+         * loadFromCacheOrError — Kotlin local funs must be declared
+         * before they are called.)
          */
-        fun applyCachedData(cached: CachedShopData) {
+        fun applyShopData(data: CachedShopData, fromCache: Boolean) {
             receiptLogoRaster = buildReceiptLogoRaster()
-            shopProducts = cached.products
-            categories = cached.categories
-            paymentMethods = cached.methods
-            openSessionId = cached.sessionId
-            openSessionName = cached.sessionName
-            cachedOrders = cached.orders
+            shopProducts = data.products
+            categories = data.categories
+            paymentMethods = data.methods
+            openSessionId = data.sessionId
+            openSessionName = data.sessionName
+            cachedOrders = data.orders
             // v0.11.0: web orders from the cache — the bell works
             // offline too (badge from the last known list).
-            webOrders = cached.webOrders
+            webOrders = data.webOrders
             webOrdersError = null
             refreshBell()
             refreshCategoryBar()
             refreshSubcategoryBar()
             applyFilter(searchBox.text.toString())
-            methodSpinner.adapter = ArrayAdapter(
-                this, android.R.layout.simple_spinner_item,
-                cached.methods.map { it.name }
-            ).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            selectedMethod = cached.methods.firstOrNull()
-            sessionText.text = if (cached.sessionId > 0) {
-                "Sesi: ${cached.sessionName ?: ""}"
+            selectedMethod = data.methods.firstOrNull()
+            sessionText.text = if (data.sessionId > 0) {
+                "Sesi: ${data.sessionName ?: ""}"
             } else {
                 "Sesi: belum ada sesi terbuka"
             }
-            offlineText.text = DataCache.offlineBannerText(cached.cachedAt)
-            offlineText.visibility = View.VISIBLE
-            status.text = if (cached.sessionId > 0) {
-                "${cached.products.size} produk, ${cached.methods.size} metode bayar (dari cache)."
+            if (fromCache) {
+                offlineText.text = DataCache.offlineBannerText(data.cachedAt)
+                offlineText.visibility = View.VISIBLE
             } else {
-                "Tidak ada sesi POS yang terbuka (data dari cache)."
+                offlineText.visibility = View.GONE
+            }
+            status.text = if (data.sessionId > 0) {
+                "${data.products.size} produk, ${data.methods.size} metode bayar." +
+                    if (fromCache) " (dari cache)." else ""
+            } else {
+                if (fromCache) {
+                    "Tidak ada sesi POS yang terbuka (data dari cache)."
+                } else {
+                    "Tidak ada sesi POS yang terbuka untuk ${prefs.posConfigName ?: "POS ini"}. " +
+                        "Buka dulu sesinya di POS web Odoo, lalu ketuk Muat Ulang."
+                }
             }
             refreshCartView()
             refreshPendingView()
             refreshCustomerView()
+        }
+
+        /** Fills the cashier from the disk cache + remembers it in memory. */
+        fun applyCachedData(cached: CachedShopData) {
+            ShopDataStore.put(shopDataKey(), cached, fromCache = true)
+            applyShopData(cached, fromCache = true)
         }
 
         /**
@@ -2174,6 +2279,23 @@ class MainActivity : Activity() {
                         cachedAt = System.currentTimeMillis()
                     )
                 )
+                // v0.12.0 (revisi 1): remember this load in memory
+                // (WITH images — the disk cache strips them) so a
+                // rotation / return reuses it with no server call.
+                ShopDataStore.put(
+                    shopDataKey(),
+                    CachedShopData(
+                        products = loaded,
+                        categories = loadedCategories,
+                        methods = methods,
+                        sessionId = openSessionId,
+                        sessionName = openSessionName,
+                        orders = cachedOrders,
+                        webOrders = loadedWebOrders,
+                        cachedAt = System.currentTimeMillis()
+                    ),
+                    fromCache = false
+                )
                 runOnUiThread {
                     // Cache the receipt header/footer + company details
                     // so printing (and reprint) works from saved data.
@@ -2197,12 +2319,8 @@ class MainActivity : Activity() {
                     refreshCategoryBar()
                     refreshSubcategoryBar()
                     applyFilter(searchBox.text.toString())
-                    methodSpinner.adapter = ArrayAdapter(
-                        this, android.R.layout.simple_spinner_item,
-                        methods.map { it.name }
-                    ).apply {
-                        setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-                    }
+                    // v0.12.0 (revisi 4): no method spinner anymore —
+                    // the method is chosen in the payment modal.
                     selectedMethod = methods.firstOrNull()
                     sessionText.text = if (openSessionId > 0) {
                         "Sesi: ${openSessionName ?: ""}"
@@ -2225,6 +2343,27 @@ class MainActivity : Activity() {
                     refreshCustomerView()
                 }
             }
+        }
+
+        /**
+         * The cashier's data entry point (v0.12.0, revisi 1):
+         * reuse the in-memory data when this (server, database,
+         * POS) was already loaded in this app session — a rotation
+         * or a return from another screen then costs NO server
+         * call and NO delay for the customer waiting at the till.
+         * A server load happens only when there is no in-memory
+         * data (first load after login, or after the POS changed);
+         * loadData's own error path still falls back to the disk
+         * cache as before. Declared AFTER loadData: Kotlin local
+         * functions must be declared before they are called.
+         */
+        fun loadCashierData() {
+            val stored = ShopDataStore.get(shopDataKey())
+            if (stored != null) {
+                applyShopData(stored.data, stored.fromCache)
+                return
+            }
+            loadData()
         }
 
         gridAdapter = ProductGridAdapter(this, emptyList())
@@ -2253,9 +2392,30 @@ class MainActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                applyFilter(s?.toString() ?: "")
+                val text = s?.toString() ?: ""
+                // v0.12.0 (revisi 1): the query survives rotation;
+                // (revisi 9): the × button shows only with text.
+                currentSearchQuery = text
+                clearSearchButton.visibility =
+                    if (text.isEmpty()) View.GONE else View.VISIBLE
+                applyFilter(text)
             }
         })
+
+        // v0.12.0 (revisi 9): × clears the search (the watcher
+        // above restores the full list) and hides itself again.
+        clearSearchButton.setOnClickListener {
+            searchBox.setText("")
+        }
+
+        // v0.12.0 (revisi 3): the "Tampilkan barang habis" switch
+        // — state in Prefs, so it survives rotation, navigation
+        // and app restarts; re-filter the grid on every change.
+        outOfStockSwitch.isChecked = prefs.showOutOfStock
+        outOfStockSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showOutOfStock = isChecked
+            applyFilter(searchBox.text.toString())
+        }
 
         searchBox.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
@@ -2368,66 +2528,34 @@ class MainActivity : Activity() {
             popup.show()
         }
 
-        methodSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(
-                parent: AdapterView<*>?, view: View?, position: Int, id: Long
-            ) {
-                selectedMethod = paymentMethods.getOrNull(position)
-                val cash = selectedMethod?.isCash == true
-                tenderedInput.visibility = if (cash) View.VISIBLE else View.GONE
-                updateChangeText()
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
-
-        tenderedInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                updateChangeText()
-            }
-        })
-
-        cartPanel.findViewById<Button>(R.id.btn_pay).setOnClickListener {
+        // v0.12.0 (revisi 4): the payment method + tendered amount
+        // moved to the payment modal (openPaymentModal) — there is
+        // no spinner/input in the cart panel anymore.
+        /**
+         * Sends the cart to Odoo and auto-prints the receipt in the
+         * same step (v0.12.0, revisi 4: called from the payment
+         * modal's "Bayar & Cetak Struk" — the tendered amount is
+         * already validated there). Receipt content, the offline
+         * queue and the retry behaviour are unchanged from v0.11.0.
+         */
+        fun submitPayment(method: PaymentMethod, tendered: Double) {
             val url = prefs.serverUrl
             val db = prefs.database
             val uid = prefs.uid
             val password = sessionPassword
             if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 || password.isNullOrBlank()) {
                 status.text = "Sesi login tidak lengkap — silakan login ulang."
-                return@setOnClickListener
+                return
             }
             if (cart.isEmpty()) {
                 status.text = "Keranjang masih kosong — ketuk produk untuk menambah."
-                return@setOnClickListener
+                return
             }
             if (openSessionId <= 0) {
                 status.text = "Tidak ada sesi POS yang terbuka — buka dulu sesinya di POS web Odoo."
-                return@setOnClickListener
-            }
-            val method = selectedMethod
-            if (method == null) {
-                status.text = "Tidak ada metode bayar untuk POS ini."
-                return@setOnClickListener
+                return
             }
             val total = cart.total()
-            val tendered: Double
-            if (method.isCash) {
-                val parsed = Money.parseRupiah(tenderedInput.text.toString())
-                if (parsed == null) {
-                    status.text = "Isi dulu uang yang diterima pembeli."
-                    return@setOnClickListener
-                }
-                if (parsed < total) {
-                    status.text = "Uang diterima (${Money.formatRupiah(parsed)}) " +
-                        "kurang dari total (${Money.formatRupiah(total)})."
-                    return@setOnClickListener
-                }
-                tendered = parsed
-            } else {
-                tendered = total
-            }
             val change = Money.change(tendered, total)
             val pending = PendingOrder(
                 uuid = PosOrderDict.newUuid(),
@@ -2483,7 +2611,6 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         cartDialog?.dismiss()
                         cart.clear()
-                        tenderedInput.setText("")
                         selectedPartnerId = -1
                         selectedPartnerName = ""
                         selectedPartnerPhone = ""
@@ -2512,7 +2639,6 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     cartDialog?.dismiss()
                     cart.clear()
-                    tenderedInput.setText("")
                     selectedPartnerId = -1
                     selectedPartnerName = ""
                     selectedPartnerPhone = ""
@@ -2531,6 +2657,121 @@ class MainActivity : Activity() {
                         else " Struk GAGAL dicetak: $printError. Cetak ulang dari halaman Pesanan (menu ☰)."
                 }
             }
+        }
+
+        /**
+         * Payment modal (v0.12.0, revisi 4): total, method choice
+         * (Tunai/Bank segmented buttons), amount tendered with a
+         * live change preview (cash only), and "Bayar & Cetak
+         * Struk" — confirming sends the order to Odoo AND prints
+         * the receipt in the same step (see submitPayment).
+         * Validation errors show inside the modal, which stays open.
+         */
+        fun openPaymentModal() {
+            if (cart.isEmpty()) {
+                status.text = "Keranjang masih kosong — ketuk produk untuk menambah."
+                return
+            }
+            if (openSessionId <= 0) {
+                status.text = "Tidak ada sesi POS yang terbuka — buka dulu sesinya di POS web Odoo."
+                return
+            }
+            if (paymentMethods.isEmpty()) {
+                status.text = "Tidak ada metode bayar untuk POS ini."
+                return
+            }
+            // The POS has at most one cash + one bank method
+            // (the load filters to those two types); a missing
+            // type hides its button instead of crashing.
+            val cashMethod = paymentMethods.firstOrNull { it.isCash }
+            val bankMethod = paymentMethods.firstOrNull { !it.isCash }
+            val modalView = inflater.inflate(R.layout.dialog_payment, null)
+            val totalTextView = modalView.findViewById<TextView>(R.id.pay_total_text)
+            val cashButton = modalView.findViewById<Button>(R.id.btn_pay_cash)
+            val bankButton = modalView.findViewById<Button>(R.id.btn_pay_bank)
+            val tenderedInput = modalView.findViewById<EditText>(R.id.pay_tendered_input)
+            val changeText = modalView.findViewById<TextView>(R.id.pay_change_text)
+            val errorText = modalView.findViewById<TextView>(R.id.pay_error_text)
+            val total = cart.total()
+            totalTextView.text = "Total: ${Money.formatRupiah(total)}"
+            var modalMethod = selectedMethod ?: cashMethod ?: bankMethod ?: paymentMethods.first()
+            if (cashMethod == null) cashButton.visibility = View.GONE
+            if (bankMethod == null) bankButton.visibility = View.GONE
+            fun styleMethodButton(button: Button, active: Boolean) {
+                button.setBackgroundResource(
+                    if (active) R.drawable.chip_selected else R.drawable.chip_unselected
+                )
+                button.setTextColor(
+                    if (active) android.graphics.Color.WHITE
+                    else resources.getColor(R.color.pos_chip_text, theme)
+                )
+            }
+            fun updateChangePreview() {
+                if (!modalMethod.isCash) {
+                    changeText.text = "Kembalian: —"
+                    return
+                }
+                val tendered = Money.parseRupiah(tenderedInput.text.toString())
+                changeText.text = if (tendered == null) {
+                    "Kembalian: —"
+                } else {
+                    "Kembalian: ${Money.formatRupiah(Money.change(tendered, total))}"
+                }
+            }
+            fun refreshMethodButtons() {
+                styleMethodButton(cashButton, modalMethod.isCash)
+                styleMethodButton(bankButton, !modalMethod.isCash)
+                tenderedInput.visibility =
+                    if (modalMethod.isCash) View.VISIBLE else View.GONE
+                updateChangePreview()
+            }
+            cashButton.setOnClickListener {
+                val method = cashMethod ?: return@setOnClickListener
+                modalMethod = method
+                refreshMethodButtons()
+            }
+            bankButton.setOnClickListener {
+                val method = bankMethod ?: return@setOnClickListener
+                modalMethod = method
+                refreshMethodButtons()
+            }
+            tenderedInput.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    updateChangePreview()
+                }
+            })
+            val paymentDialog = Dialog(this)
+            paymentDialog.setContentView(modalView)
+            paymentDialog.setCancelable(true)
+            modalView.findViewById<Button>(R.id.btn_confirm_pay).setOnClickListener {
+                val tendered = if (modalMethod.isCash) {
+                    Money.parseRupiah(tenderedInput.text.toString())
+                } else {
+                    total
+                }
+                val error = PaymentValidation.validate(modalMethod.isCash, tendered, total)
+                if (error != null) {
+                    errorText.text = error
+                    errorText.visibility = View.VISIBLE
+                    return@setOnClickListener
+                }
+                selectedMethod = modalMethod
+                paymentDialog.dismiss()
+                // Safe: validate() only returns null when a cash
+                // tendered exists (or the method is bank = total).
+                submitPayment(modalMethod, tendered!!)
+            }
+            modalView.findViewById<Button>(R.id.btn_cancel_pay).setOnClickListener {
+                paymentDialog.dismiss()
+            }
+            refreshMethodButtons()
+            paymentDialog.show()
+        }
+
+        cartPanel.findViewById<Button>(R.id.btn_pay).setOnClickListener {
+            openPaymentModal()
         }
 
         retryButton.setOnClickListener {
@@ -2606,11 +2847,21 @@ class MainActivity : Activity() {
         // v0.10.0 (revisi 2): the "Cetak Ulang Struk Terakhir"
         // button is GONE — reprint lives on the Pesanan page, one
         // "Cetak Ulang" per order row (see reprintOrder).
-        cartPanel.findViewById<Button>(R.id.btn_clear).setOnClickListener {
-            cart.clear()
-            tenderedInput.setText("")
-            refreshCartView()
-            status.text = "Keranjang dibersihkan."
+        // v0.12.0 (revisi 2): BERSIHKAN KERANJANG is an icon-only
+        // trash button next to BAYAR — tapping it asks for
+        // confirmation before the whole cart is cleared.
+        cartPanel.findViewById<ImageButton>(R.id.btn_clear).setOnClickListener {
+            if (cart.isEmpty()) return@setOnClickListener
+            AlertDialog.Builder(this)
+                .setTitle("Hapus semua barang di keranjang?")
+                .setMessage("Keranjang akan dikosongkan. Tindakan ini tidak bisa dibatalkan.")
+                .setPositiveButton("Hapus") { _, _ ->
+                    cart.clear()
+                    refreshCartView()
+                    status.text = "Keranjang dibersihkan."
+                }
+                .setNegativeButton("Batal", null)
+                .show()
         }
 
         // Phone portrait only: the cart bar opens the cart sheet.
@@ -2624,8 +2875,15 @@ class MainActivity : Activity() {
         refreshCustomerView()
         refreshCategoryBar()
         refreshSubcategoryBar()
+        // v0.12.0 (revisi 1): restore the grid filter from a
+        // rotation before the data binds, so the filter applies
+        // to the loaded products (the watcher re-filters).
+        pendingSearchQuery?.let {
+            searchBox.setText(it)
+            pendingSearchQuery = null
+        }
         container.addView(view)
-        loadData()
+        loadCashierData()
     }
 
     /** Cart line display name: "NS Kempol (Panjang, Doreng, M)". */
@@ -2651,10 +2909,10 @@ class MainActivity : Activity() {
      * exactly one variant matches. Single-variant templates never
      * reach this dialog — they are added directly.
      * v0.10.0 (revisi 4): each chip shows the remaining stock of
-     * its value ("M — sisa 3", "L — Habis"); a 0-stock value is
-     * greyed out and cannot be picked, and "Tambah" stays disabled
-     * for an out-of-stock single match.
-     */
+     * its value ("M — 3", "L — 0"); a 0-stock value is greyed out
+     * and cannot be picked — standard POS behaviour. Unknown stock
+     * shows no suffix and stays pickable.
+     * v0.12.0 (revisi 6): the number only, no "sisa" word. */
     private fun showVariantDialog(shop: ShopProduct, onAdded: () -> Unit) {
         val groups = shop.attributeGroups
         if (groups.isEmpty()) {
@@ -2691,10 +2949,11 @@ class MainActivity : Activity() {
             VariantSelection.matching(allVariants(), selections)
 
         fun refreshPicker() {
-            // v0.10.0 (revisi 4): each chip shows the remaining
-            // stock of the variants carrying that value (given the
-            // OTHER current selections): "M — sisa 3", "L — Habis".
-            // A value with 0 stock is greyed out and cannot be
+            // v0.10.0 (revisi 4) + v0.12.0 (revisi 6): each chip
+            // shows the remaining stock of the variants carrying
+            // that value (given the OTHER current selections):
+            // "M — 3", "L — 0" (number only, no "sisa" word). A
+            // value with 0 stock is greyed out and cannot be
             // picked — standard POS behaviour. Unknown stock shows
             // no suffix and stays pickable.
             for ((ptavId, button) in valueButtons) {

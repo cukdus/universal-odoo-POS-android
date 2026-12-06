@@ -34,11 +34,26 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
+                <!-- v0.12.0 (revisi 5): the app logo sits on the SAME
+                     line as the session text, bell and ☰ menu — the
+                     activity header is hidden on the cashier screen,
+                     so the product column is full height and not
+                     split by a menu row. -->
+                <ImageView
+                    android:id="@+id/header_logo"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:contentDescription="Logo aplikasi"
+                    android:src="@mipmap/ic_launcher" />
+
                 <TextView
                     android:id="@+id/session_text"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="Sesi: —"
                     android:textStyle="bold" />
 
@@ -150,16 +165,66 @@
 
             </LinearLayout>
 
-            <EditText
-                android:id="@+id/search_box"
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp">
+
+                <EditText
+                    android:id="@+id/search_box"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/input_bg"
+                    android:hint="Cari produk / barcode… (Enter untuk barcode)"
+                    android:inputType="text"
+                    android:imeOptions="actionSearch"
+                    android:padding="10dp"
+                    android:paddingEnd="44dp" />
+
+                <!-- v0.12.0 (revisi 9): × clears the search text
+                     (and restores the full list); visible only
+                     while there is search text. -->
+                <ImageButton
+                    android:id="@+id/btn_clear_search"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:layout_marginEnd="4dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="Hapus pencarian"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_close"
+                    android:tint="@color/pos_text_secondary"
+                    android:visibility="gone" />
+
+            </FrameLayout>
+
+            <!-- v0.12.0 (revisi 3): switch "Tampilkan barang habis"
+                 — OFF hides products whose total stock is 0 in every
+                 variant; ON (default) shows them with the "Habis"
+                 badge. State kept in Prefs. -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:background="@drawable/input_bg"
-                android:hint="Cari produk / barcode… (Enter untuk barcode)"
-                android:inputType="text"
-                android:imeOptions="actionSearch"
-                android:padding="10dp" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Tampilkan barang habis"
+                    android:textSize="14sp" />
+
+                <Switch
+                    android:id="@+id/switch_show_out_of_stock"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true" />
+
+            </LinearLayout>
 
             <HorizontalScrollView
                 android:layout_width="match_parent"

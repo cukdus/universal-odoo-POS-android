@@ -27,6 +27,9 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/DataCache.kt \
  *     app/src/main/java/id/distrosaja/pos/CashierMenu.kt \
  *     app/src/main/java/id/distrosaja/pos/WebOrder.kt \
+ *     app/src/main/java/id/distrosaja/pos/ShopDataStore.kt \
+ *     app/src/main/java/id/distrosaja/pos/ProductFilter.kt \
+ *     app/src/main/java/id/distrosaja/pos/PaymentValidation.kt \
  *     manual-build/tests/LogicTests.kt
  *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
  *     id.distrosaja.pos.LogicTestsKt
@@ -1032,10 +1035,10 @@ fun main() {
         "qty value null when any unknown",
         VariantSelection.availableQtyForValue(qtyVariants, emptyMap(), 3L, 591L) == null
     )
-    check("qty text sisa", VariantSelection.qtyText(3.0) == "sisa 3")
-    check("qty text habis", VariantSelection.qtyText(0.0) == "Habis")
+    check("qty text number only", VariantSelection.qtyText(3.0) == "3")
+    check("qty text zero is 0", VariantSelection.qtyText(0.0) == "0")
     check("qty text unknown empty", VariantSelection.qtyText(null) == "")
-    check("qty text fractional", VariantSelection.qtyText(2.5) == "sisa 2.5")
+    check("qty text fractional", VariantSelection.qtyText(2.5) == "2.5")
     check("qty badge stok", VariantSelection.stockBadgeText(8.0) == "Stok 8")
     check("qty badge habis", VariantSelection.stockBadgeText(0.0) == "Habis")
     check("qty badge unknown null", VariantSelection.stockBadgeText(null) == null)
@@ -1267,6 +1270,74 @@ fun main() {
     check("web slip no payment block", slipText.none { it.contains("Bayar (") })
     check("web slip marks not a sales receipt", slipText.any { it.contains("bukan struk penjualan") })
     check("web slip no QR", slipLines.none { it is ReceiptLine.Qr })
+
+    // ---- v0.12.0: in-memory shop data store (revisi 1) ----
+    // Rotasi / pindah halaman TIDAK boleh memuat ulang dari server:
+    // data terakhir disimpan di memori per (server, database, POS)
+    // dan dipakai lagi tanpa network sampai Muat Ulang / ganti POS.
+    ShopDataStore.clear()
+    check("store empty before put", ShopDataStore.get("k1") == null)
+    ShopDataStore.put("k1", cacheData, fromCache = false)
+    val stored1 = ShopDataStore.get("k1")
+    check("store get returns data", stored1?.data == cacheData)
+    check("store fromCache false", stored1?.fromCache == false)
+    check("store key mismatch null", ShopDataStore.get("k2") == null)
+    ShopDataStore.put("k1", cacheData, fromCache = true)
+    check("store fromCache true after re-put", ShopDataStore.get("k1")?.fromCache == true)
+    ShopDataStore.clear()
+    check("store empty after clear", ShopDataStore.get("k1") == null)
+
+    // ---- v0.12.0: product filter + switch barang habis (revisi 3) ----
+    // Switch ON (bawaan): barang habis tetap tampil; OFF: produk yang
+    // total stoknya 0 di semua varian disembunyikan dari grid. Stok
+    // yang tidak diketahui (null) selalu tampil — tidak bisa dipastikan
+    // habis. Filter kategori + pencarian tetap jalan seperti biasa.
+    val filterCats = listOf(PosCategory(3L, "Fashion", null), PosCategory(4L, "T-Shirt", 3L))
+    fun filterShop(name: String, qty: Double?, cat: Long) = ShopProduct(
+        100L + name.length, name, null, listOf(cat),
+        listOf(ShopVariant(CartProduct(900L, name, 100000.0, emptyList(), 1L), emptySet(), null, null, qty)),
+        emptyList(), name
+    )
+    val filterProducts = listOf(
+        filterShop("NS Kempol", 3.0, 4L),
+        filterShop("NS Cinos", 0.0, 4L),
+        filterShop("Tas Bally", null, 3L)
+    )
+    check(
+        "filter switch on shows all",
+        ProductFilter.filter(filterProducts, filterCats, null, "", true).size == 3
+    )
+    check(
+        "filter switch off hides out of stock",
+        ProductFilter.filter(filterProducts, filterCats, null, "", false).map { it.name } ==
+            listOf("NS Kempol", "Tas Bally")
+    )
+    check(
+        "filter switch off hides by search too",
+        ProductFilter.filter(filterProducts, filterCats, null, "cinos", false).isEmpty()
+    )
+    check(
+        "filter switch on finds by search",
+        ProductFilter.filter(filterProducts, filterCats, null, "cinos", true).map { it.name } ==
+            listOf("NS Cinos")
+    )
+    check(
+        "filter category parent matches child",
+        ProductFilter.filter(filterProducts, filterCats, 3L, "", false).map { it.name } ==
+            listOf("NS Kempol", "Tas Bally")
+    )
+    check("filter out of stock true", ProductFilter.isOutOfStock(filterProducts[1]))
+    check("filter out of stock false", !ProductFilter.isOutOfStock(filterProducts[0]))
+    check("filter unknown not out of stock", !ProductFilter.isOutOfStock(filterProducts[2]))
+
+    // ---- v0.12.0: payment modal validation (revisi 4) ----
+    // Tunai butuh uang diterima >= total; Bank tidak butuh input.
+    check("pay bank ok no tendered", PaymentValidation.validate(false, null, 135000.0) == null)
+    check("pay cash ok exact", PaymentValidation.validate(true, 135000.0, 135000.0) == null)
+    check("pay cash ok over", PaymentValidation.validate(true, 200000.0, 135000.0) == null)
+    check("pay cash missing tendered", PaymentValidation.validate(true, null, 135000.0) != null)
+    check("pay cash under total", PaymentValidation.validate(true, 100000.0, 135000.0) != null)
+    check("pay cash change math", Money.change(200000.0, 135000.0) == 65000.0)
 
     println()
     if (failures == 0) {

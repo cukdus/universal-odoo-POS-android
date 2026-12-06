@@ -187,6 +187,18 @@ class Prefs(context: Context) {
         get() = prefs.getString(KEY_RECEIPT_FOOTER, null)
         set(value) = prefs.edit().putString(KEY_RECEIPT_FOOTER, value).apply()
 
+    /**
+     * Cashier grid switch "Tampilkan barang habis" (v0.12.0,
+     * revisi 3): true (default) shows products whose total stock
+     * is 0 with the "Habis" badge; false hides them from the grid.
+     * Kept in Prefs so it survives rotation, navigation and app
+     * restarts — it is a display preference, not setup, so
+     * clearAllSetup does NOT remove it.
+     */
+    var showOutOfStock: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_OUT_OF_STOCK, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_OUT_OF_STOCK, value).apply()
+
     /** Receipt header/footer/address currently cached, for printing. */
     fun currentReceiptInfo(): ReceiptInfo = ReceiptInfo(
         street = sanitizeOdooText(companyStreet),
@@ -305,5 +317,6 @@ class Prefs(context: Context) {
         private const val KEY_COMPANY_WEBSITE = "company_website"
         private const val KEY_RECEIPT_HEADER = "receipt_header"
         private const val KEY_RECEIPT_FOOTER = "receipt_footer"
+        private const val KEY_SHOW_OUT_OF_STOCK = "show_out_of_stock"
     }
 }

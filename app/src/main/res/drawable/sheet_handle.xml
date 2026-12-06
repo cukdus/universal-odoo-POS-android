@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drag handle of the cart bottom sheet (v0.12.0, revisi 8):
+     a short rounded grey bar. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="3dp" />
+    <solid android:color="#C7C7CC" />
+</shape>
