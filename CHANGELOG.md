@@ -3,6 +3,46 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.4.0 — 6 Desember 2026
+
+- **Kasir ala POS web Odoo:** grid produk bergambar (foto
+  `image_128` dari Odoo, decode lazy + LruCache; produk tanpa gambar
+  menampilkan huruf awal), bar kategori POS (19 kategori, "Semua" +
+  filter via `product.template.pos_categ_ids`), panel keranjang di
+  kanan (landscape) / bawah (portrait).
+- **Keranjang:** tombol − / qty / + per baris, tombol Diskon per
+  baris (0–100%, tercermin di total, order Odoo, dan struk),
+  tombol Hapus per baris.
+- **Pelanggan:** pilih dari `res.partner` (cari nama/telepon),
+  tampil di keranjang dan struk, tersimpan di order Odoo
+  (`partner_id`); bisa dikosongkan kembali ke "Umum".
+- **Barcode:** ketik/scan kode di kotak cari lalu Enter — produk
+  langsung masuk keranjang (cocok persis barcode / kode internal).
+- **Pesanan sesi:** daftar order sesi yang sedang terbuka (ref,
+  total, status, pelanggan) + detail isinya (read-only).
+- **Info sesi:** nama sesi tampil di kasir; tombol "Tutup Sesi"
+  hanya menampilkan dialog penjelasan (tutup sesi dari POS web
+  Odoo) — aplikasi TIDAK menutup sesi.
+- Tetap seperti v0.3.0: bayar Tunai/Bank, order via
+  `sync_from_ui`, struk otomatis + cetak ulang, antrean offline
+  (uuid dedup), setting printer.
+- Tes logika JVM: 88 assert hijau (`manual-build/tests/LogicTests.kt`:
+  60 lama + 28 baru — diskon keranjang, filter kategori, barcode,
+  decode gambar, diskon+pelanggan di PosOrderDict/PendingOrders/
+  Receipt).
+
+APK (debug, signed dengan debug keystore):
+
+- File: `app-debug.apk` (build `app/build/outputs/apk/debug/`)
+- versionName `0.4.0`, versionCode `4`
+- Ukuran: **3.630.611 byte (±3,5 MB)**
+- SHA-256:
+  `9fb1db18255927eb280fed70ef43942bd9414fea3279f9c9805265bea4e53c23`
+- Terverifikasi: `sdkVersion:'26'` `targetSdkVersion:'34'`,
+  `apksigner verify` lolos, semua class baru ada di classes.dex
+  (ProductGridAdapter, CartAdapter, ProductImage, CategoryFilter,
+  BarcodeLookup, ShopProduct, PosCategory, SessionOrder).
+
 ## v0.3.0 — 6 Desember 2026
 
 - **Kasir (berfungsi):** produk dimuat dari Odoo (`sale_ok` +

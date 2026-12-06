@@ -36,16 +36,33 @@ object Receipt {
         esc.textLine(configName)
         esc.alignLeft()
         esc.separator()
+        if (order.partnerName.isNotEmpty()) {
+            esc.textLine("Pelanggan: ${order.partnerName}")
+        }
         esc.pair("No: $orderRef", order.dateOrder)
         esc.separator()
         for (line in order.lines) {
             esc.textLine(line.name)
+            val lineTotal = line.qty * line.price * (1.0 - line.discount / 100.0)
             esc.pair(
                 "  ${formatQty(line.qty)} x ${Money.formatRupiah(line.price)}",
-                Money.formatRupiah(line.qty * line.price)
+                Money.formatRupiah(lineTotal)
             )
+            if (line.discount > 0) {
+                val saved = line.qty * line.price * line.discount / 100.0
+                esc.pair(
+                    "  Diskon ${formatQty(line.discount)}%",
+                    "-${Money.formatRupiah(saved)}"
+                )
+            }
         }
         esc.separator()
+        val discountTotal = order.lines.sumOf {
+            it.qty * it.price * it.discount / 100.0
+        }
+        if (discountTotal > 0) {
+            esc.pair("Diskon", "-${Money.formatRupiah(discountTotal)}")
+        }
         esc.bold(true)
         esc.pair("TOTAL", Money.formatRupiah(order.total))
         esc.bold(false)

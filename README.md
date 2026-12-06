@@ -24,8 +24,14 @@ kali aplikasi dibuka.
 4. **Setting printer** — pilih perangkat Bluetooth, ukuran kertas
    **58mm / 80mm**, tes cetak. Bisa dikonfigurasi ulang kapan saja
    dari menu Setting.
-5. **Kasir** — cari produk, keranjang, bayar Tunai/Bank, hitung
-   kembalian, cetak struk otomatis (ESC/POS) + cetak ulang.
+5. **Kasir (ala POS web Odoo)** — grid produk bergambar (foto dari
+   Odoo, placeholder huruf awal bila kosong), bar kategori POS,
+   keranjang dengan tombol − / + / Diskon / Hapus, pelanggan,
+   diskon per baris, barcode (ketik/scan lalu Enter), daftar
+   pesanan sesi + detailnya, bayar Tunai/Bank, hitung kembalian,
+   cetak struk otomatis (ESC/POS) + cetak ulang. Layout
+   menyesuaikan orientasi: landscape = grid kiri + keranjang
+   kanan, portrait = grid atas + keranjang bawah.
 6. **Absensi** — penjaga toko absen masuk/pulang dari aplikasi yang
    sama, memakai modul absensi bawaan Odoo (`hr.attendance`).
 7. **Pendapatan hari ini** — total penjualan hari itu dari sesi POS
@@ -40,8 +46,10 @@ kali aplikasi dibuka.
 | --- | --- |
 | Koneksi & login | `/web/version`, `/jsonrpc` (`authenticate`) |
 | Perusahaan & POS | `res.company`, `pos.config` |
-| Produk & harga | `product.product` (`lst_price` = harga jual varian) |
-| Order & pembayaran | `pos.order`, `pos.session`, `pos.payment` |
+| Produk, gambar & harga | `product.product` (`lst_price`, `image_128`, `barcode`, `default_code`), `product.template.pos_categ_ids` |
+| Kategori POS | `pos.category` (`id`, `name`) |
+| Pelanggan | `res.partner` (cari nama/telepon; tanpa filter customer_rank — semua partner di sini rank 0) |
+| Order & pembayaran | `pos.order`, `pos.order.line`, `pos.session`, `pos.payment` |
 | Absensi | `hr.employee`, `hr.attendance` (`employee_id`, `check_in`, `check_out`) |
 | Harga konsinyasi | `product.supplierinfo` (85% harga jual, per varian bila perlu) |
 
@@ -52,11 +60,13 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.3.0** (6 Des 2026) — kasir berfungsi penuh (produk,
-keranjang, bayar Tunai/Bank, order dibuat di Odoo via `sync_from_ui`,
-struk ESC/POS via Bluetooth, antrean offline) dan setting printer
-nyata (pilih printer Bluetooth, kertas 58/80mm, tes cetak). Yang
-masih placeholder: absensi dan dashboard pendapatan harian.
+ditulis: **v0.4.0** (6 Des 2026) — kasir ala POS web Odoo: grid produk
+bergambar + kategori, keranjang dengan tombol − / + / Diskon / Hapus,
+pelanggan, diskon per baris, barcode (Enter), daftar + detail pesanan
+sesi, info sesi; bayar, struk, antrean offline, dan setting printer
+tetap seperti v0.3.0. Yang masih placeholder: absensi dan dashboard
+pendapatan harian. Tutup sesi TIDAK dilakukan dari aplikasi (harus
+dari POS web Odoo) — lihat BUILD_LOG.md v0.4.0.
 
 File APK hasil build dicatat per versi di CHANGELOG.md (nama file,
 ukuran, SHA-256). APK adalah build debug (signed dengan debug keystore
@@ -90,23 +100,42 @@ Persyaratan: JDK 17, Android SDK (platform android-34, build-tools
 
 ```
 app/src/main/java/id/distrosaja/pos/
-  MainActivity.kt   # navigasi + semua layar
-  OdooClient.kt     # client JSON-RPC Odoo (koneksi, login, search_read)
-  Prefs.kt          # penyimpanan preferensi (DataStore)
-  SecureStore.kt    # penyimpanan kredensial
-manual-build/       # skrip build manual + pom Maven untuk dependensi
-BUILD_ENV.md        # toolchain & environment build
-BUILD_LOG.md        # log pembangunan per tanggal
-CHANGELOG.md        # riwayat versi + APK
+  MainActivity.kt       # navigasi + semua layar (kasir, pelanggan, pesanan sesi)
+  OdooClient.kt         # client JSON-RPC Odoo (koneksi, login, search_read)
+  ProductGridAdapter.kt # grid produk bergambar (LruCache)
+  CartAdapter.kt        # baris keranjang (- / + / Disc / Hapus)
+  ShopProduct.kt        # produk + gambar + kategori POS
+  ProductImage.kt       # decode base64 image_128, filter kategori, barcode
+  Cart.kt               # keranjang + diskon per baris
+  PosOrderDict.kt       # dict sync_from_ui (diskon + pelanggan)
+  PendingOrders.kt      # antrean offline (diskon + pelanggan)
+  Receipt.kt            # struk ESC/POS (diskon + pelanggan)
+  Prefs.kt              # penyimpanan preferensi (SharedPreferences)
+  SecureStore.kt        # penyimpanan kredensial (Keystore)
+manual-build/           # skrip build manual + pom Maven untuk dependensi
+  tests/LogicTests.kt   # tes logika JVM (88 assert di v0.4.0)
+BUILD_ENV.md            # toolchain & environment build
+BUILD_LOG.md            # log pembangunan per tanggal
+CHANGELOG.md            # riwayat versi + APK
 ```
 
 ## Yang belum / keputusan terbuka
 
 - Identifikasi karyawan saat absen: pilih nama dari daftar, atau pakai
   PIN supaya tidak bisa absen atas nama orang lain (belum diputuskan).
-- Uji cetak di printer termal fisik (merek/model printer menentukan
-  penyesuaian ESC/POS).
-- Aplikasi belum pernah di-install di perangkat Android fisik.
+- Tutup sesi dari aplikasi: sengaja TIDAK dibuat — method penutup
+  sesi tidak bisa diverifikasi secara read-only, dan penutupan
+  mem-posting sesi ke akuntansi. Tutup sesi dari POS web Odoo.
+- Belum ada di aplikasi (ada di POS web Odoo): diskon global
+  per order (baru diskon per baris), multi-pembayaran dalam satu
+  order (baru satu metode), edit/refund order yang sudah dibayar,
+  pembayaran sebagian / piutang pelanggan (Customer Account),
+  pajak non-0% dihitung di server (aplikasi memakai taxes_id produk
+  seperti sebelumnya), stok per produk di tile, scan barcode via
+  kamera (baru ketik/manual + scanner keyboard-wedge), mode
+  kasir offline penuh (produk dimuat dari server saat buka kasir).
+- Desain tampilan: lanjut kode dulu, Figma nanti untuk polish
+  (keputusan pemilik 6 Des 2026).
 - Build Gradle normal tidak jalan di VM sandbox ini (daemon Gradle
   butuh TCP loopback yang diblokir) — lihat BUILD_LOG.md §2.
 

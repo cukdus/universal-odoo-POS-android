@@ -2,6 +2,7 @@ package id.distrosaja.pos
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +15,8 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.GridView
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.Spinner
 import android.widget.TextView
@@ -53,6 +56,7 @@ object Routes {
     const val ATTENDANCE = "attendance"
     const val DASHBOARD = "dashboard"
     const val SETTINGS = "settings"
+    const val SESSION_ORDERS = "session_orders"
 }
 
 data class PosConfig(val id: Long, val name: String)
@@ -60,6 +64,19 @@ data class CompanyWithPos(val id: Long, val name: String, val configs: List<PosC
 
 /** A POS payment method that can be used from the app (cash / bank). */
 data class PaymentMethod(val id: Long, val name: String, val isCash: Boolean)
+
+/** A POS category (pos.category) for the filter bar. */
+data class PosCategory(val id: Long, val name: String)
+
+/** One order of the current session, for the read-only orders list. */
+data class SessionOrder(
+    val id: Long,
+    val ref: String,
+    val dateOrder: String,
+    val total: Double,
+    val state: String,
+    val partnerName: String
+)
 
 class MainActivity : Activity() {
 
@@ -77,6 +94,10 @@ class MainActivity : Activity() {
     /** Cashier state, kept while the app is open. */
     private val cart = Cart()
     private var products: List<CartProduct> = emptyList()
+    private var categories: List<PosCategory> = emptyList()
+    private var selectedCategoryId: Long? = null
+    private var selectedPartnerId: Long = -1
+    private var selectedPartnerName: String = ""
     private var paymentMethods: List<PaymentMethod> = emptyList()
     private var openSessionId: Long = -1
     private var openSessionName: String? = null
@@ -183,6 +204,7 @@ class MainActivity : Activity() {
             Routes.ATTENDANCE -> showAttendance()
             Routes.DASHBOARD -> showDashboard()
             Routes.SETTINGS -> showSettings()
+            Routes.SESSION_ORDERS -> showSessionOrders()
         }
     }
 
@@ -526,9 +548,6 @@ class MainActivity : Activity() {
         loadBonded()
     }
 
-    /** A product as shown in the cashier, with its searchable codes. */
-    private data class ShopProduct(val product: CartProduct, val searchText: String)
-
     /** Prints on the calling (background) thread; null = success. */
     private fun tryPrint(mac: String, bytes: ByteArray): String? {
         return try {
@@ -562,12 +581,16 @@ class MainActivity : Activity() {
     private fun showCashier() {
         titleView.text = "Kasir"
         val view = inflater.inflate(R.layout.screen_cashier, container, false)
+        val sessionText = view.findViewById<TextView>(R.id.session_text)
         val status = view.findViewById<TextView>(R.id.status_text)
         val pendingText = view.findViewById<TextView>(R.id.pending_text)
         val retryButton = view.findViewById<Button>(R.id.btn_retry)
+        val customerText = view.findViewById<TextView>(R.id.customer_text)
         val searchBox = view.findViewById<EditText>(R.id.search_box)
-        val productListView = view.findViewById<ListView>(R.id.list_products)
+        val categoryBar = view.findViewById<LinearLayout>(R.id.category_bar)
+        val gridView = view.findViewById<GridView>(R.id.grid_products)
         val cartListView = view.findViewById<ListView>(R.id.list_cart)
+        val discountText = view.findViewById<TextView>(R.id.discount_text)
         val totalText = view.findViewById<TextView>(R.id.total_text)
         val methodSpinner = view.findViewById<Spinner>(R.id.method_spinner)
         val tenderedInput = view.findViewById<EditText>(R.id.tendered_input)
@@ -577,14 +600,13 @@ class MainActivity : Activity() {
         var filteredProducts: List<ShopProduct> = emptyList()
         var selectedMethod: PaymentMethod? = null
 
+        // Adapters are created after the local refresh functions below,
+        // so they are declared here (lateinit) to avoid forward references.
+        lateinit var gridAdapter: ProductGridAdapter
+        lateinit var cartAdapter: CartAdapter
+
         fun refreshProductList() {
-            val labels = filteredProducts.map { shop ->
-                val p = shop.product
-                "${p.name} — ${Money.formatRupiah(p.price)}"
-            }
-            productListView.adapter = ArrayAdapter(
-                this, android.R.layout.simple_list_item_1, labels
-            )
+            gridAdapter.updateItems(filteredProducts)
         }
 
         fun updateChangeText() {
@@ -602,13 +624,12 @@ class MainActivity : Activity() {
         }
 
         fun refreshCartView() {
-            val labels = cart.lines().map { line ->
-                "${Receipt.formatQty(line.qty)} x ${line.product.name} — " +
-                    Money.formatRupiah(line.amount())
+            cartAdapter.updateLines(cart.lines())
+            discountText.text = if (cart.discountAmount() > 0) {
+                "Diskon: -${Money.formatRupiah(cart.discountAmount())}"
+            } else {
+                ""
             }
-            cartListView.adapter = ArrayAdapter(
-                this, android.R.layout.simple_list_item_1, labels
-            )
             totalText.text = "Total: ${Money.formatRupiah(cart.total())}"
             updateChangeText()
         }
@@ -625,17 +646,72 @@ class MainActivity : Activity() {
             }
         }
 
+        fun refreshCustomerView() {
+            customerText.text = if (selectedPartnerId > 0) {
+                "Pelanggan: $selectedPartnerName"
+            } else {
+                "Pelanggan: Umum"
+            }
+        }
+
         fun applyFilter(query: String) {
             val q = query.trim().lowercase()
-            filteredProducts = if (q.isEmpty()) {
-                shopProducts
-            } else {
-                shopProducts.filter { shop ->
-                    shop.product.name.lowercase().contains(q) ||
-                        shop.searchText.lowercase().contains(q)
-                }
+            filteredProducts = shopProducts.filter { shop ->
+                CategoryFilter.matches(shop.categoryIds, selectedCategoryId) &&
+                    (q.isEmpty() ||
+                        shop.product.name.lowercase().contains(q) ||
+                        shop.searchText.lowercase().contains(q))
             }
             refreshProductList()
+        }
+
+        fun refreshCategoryBar() {
+            categoryBar.removeAllViews()
+            val all = listOf(PosCategory(-1, "Semua")) + categories
+            for (category in all) {
+                val selected = if (category.id < 0) selectedCategoryId == null
+                else selectedCategoryId == category.id
+                val chip = Button(this).apply {
+                    text = category.name
+                    textSize = 13f
+                    setTextColor(
+                        if (selected) android.graphics.Color.WHITE
+                        else resources.getColor(R.color.pos_chip_text, theme)
+                    )
+                    setBackgroundColor(
+                        if (selected) resources.getColor(R.color.pos_accent, theme)
+                        else resources.getColor(R.color.pos_chip_bg, theme)
+                    )
+                    val params = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(0, 0, 12, 0) }
+                    layoutParams = params
+                    setOnClickListener {
+                        selectedCategoryId = if (category.id < 0) null else category.id
+                        refreshCategoryBar()
+                        applyFilter(searchBox.text.toString())
+                    }
+                }
+                categoryBar.addView(chip)
+            }
+        }
+
+        /** Exact barcode / internal-reference match; adds the product and clears the box. */
+        fun tryBarcode(code: String): Boolean {
+            val found = BarcodeLookup.findByCode(
+                shopProducts.map { ProductCode(it.barcode, it.defaultCode) },
+                code
+            ) ?: return false
+            val index = shopProducts.indexOfFirst {
+                it.barcode == found.barcode && it.defaultCode == found.defaultCode
+            }
+            val shop = shopProducts.getOrNull(index) ?: return false
+            cart.add(shop.product)
+            searchBox.setText("")
+            refreshCartView()
+            status.text = "Ditambahkan: ${shop.product.name}"
+            return true
         }
 
         fun loadData() {
@@ -670,15 +746,41 @@ class MainActivity : Activity() {
                     openSessionId = -1
                     openSessionName = null
                 }
-                // Saleable products for this POS.
+                // Saleable products for this POS, with images.
                 val productRows = client.searchRead(
                     db, uid, password, "product.product",
-                    listOf("id", "name", "lst_price", "default_code", "barcode", "taxes_id", "uom_id"),
+                    listOf(
+                        "id", "name", "lst_price", "default_code", "barcode",
+                        "taxes_id", "uom_id", "image_128", "product_tmpl_id"
+                    ),
                     odooDomain(
                         Triple("sale_ok", "=", true),
                         Triple("available_in_pos", "=", true)
                     ), limit = 500
                 )
+                // Template -> POS categories (product.template.pos_categ_ids).
+                val templateIds = LinkedHashSet<Long>()
+                for (i in 0 until productRows.length()) {
+                    val ref = productRows.getJSONObject(i).optJSONArray("product_tmpl_id")
+                    if (ref != null && ref.length() > 0) templateIds.add(ref.getLong(0))
+                }
+                val categoryByTemplate = mutableMapOf<Long, List<Long>>()
+                if (templateIds.isNotEmpty()) {
+                    val idArray = JSONArray()
+                    for (id in templateIds) idArray.put(id)
+                    val templateRows = client.searchRead(
+                        db, uid, password, "product.template",
+                        listOf("id", "pos_categ_ids"),
+                        odooDomain(Triple("id", "in", idArray)), limit = 200
+                    )
+                    for (i in 0 until templateRows.length()) {
+                        val row = templateRows.getJSONObject(i)
+                        val ids = ArrayList<Long>()
+                        val arr = row.optJSONArray("pos_categ_ids") ?: JSONArray()
+                        for (k in 0 until arr.length()) ids.add(arr.getLong(k))
+                        categoryByTemplate[row.getLong("id")] = ids
+                    }
+                }
                 val loaded = ArrayList<ShopProduct>()
                 for (i in 0 until productRows.length()) {
                     val row = productRows.getJSONObject(i)
@@ -688,9 +790,12 @@ class MainActivity : Activity() {
                     val uomId = row.optJSONArray("uom_id")?.optLong(0, 1L) ?: 1L
                     val code = row.optString("default_code")
                     val barcode = row.optString("barcode")
+                    val tmplRef = row.optJSONArray("product_tmpl_id")
+                    val tmplId = if (tmplRef != null && tmplRef.length() > 0) tmplRef.getLong(0) else -1L
+                    val image = row.optString("image_128").ifEmpty { null }
                     loaded.add(
                         ShopProduct(
-                            CartProduct(
+                            product = CartProduct(
                                 id = row.getLong("id"),
                                 name = row.optString("name"),
                                 price = row.optDouble("lst_price"),
@@ -698,11 +803,26 @@ class MainActivity : Activity() {
                                 uomId = uomId
                             ),
                             searchText = listOf(code, barcode).filter { it.isNotEmpty() }
-                                .joinToString(" ")
+                                .joinToString(" "),
+                            imageBase64 = image,
+                            categoryIds = categoryByTemplate[tmplId] ?: emptyList(),
+                            barcode = barcode.ifEmpty { null },
+                            defaultCode = code.ifEmpty { null }
                         )
                     )
                 }
                 loaded.sortBy { it.product.name.lowercase() }
+                // POS categories for the filter bar.
+                val categoryRows = client.searchRead(
+                    db, uid, password, "pos.category",
+                    listOf("id", "name"), JSONArray(), limit = 50
+                )
+                val loadedCategories = ArrayList<PosCategory>()
+                for (i in 0 until categoryRows.length()) {
+                    val row = categoryRows.getJSONObject(i)
+                    loadedCategories.add(PosCategory(row.getLong("id"), row.optString("name")))
+                }
+                loadedCategories.sortBy { it.name.lowercase() }
                 // Payment methods of this POS config (cash / bank only).
                 val configRows = client.searchRead(
                     db, uid, password, "pos.config",
@@ -743,7 +863,9 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     shopProducts = loaded
+                    categories = loadedCategories
                     paymentMethods = methods
+                    refreshCategoryBar()
                     applyFilter(searchBox.text.toString())
                     methodSpinner.adapter = ArrayAdapter(
                         this, android.R.layout.simple_spinner_item,
@@ -752,18 +874,45 @@ class MainActivity : Activity() {
                         setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
                     }
                     selectedMethod = methods.firstOrNull()
+                    sessionText.text = if (openSessionId > 0) {
+                        "Sesi: ${openSessionName ?: ""}"
+                    } else {
+                        "Sesi: belum ada sesi terbuka"
+                    }
                     status.text = if (openSessionId > 0) {
-                        "Sesi: ${openSessionName ?: ""} — ${loaded.size} produk, " +
-                            "${methods.size} metode bayar."
+                        "${loaded.size} produk, ${methods.size} metode bayar."
                     } else {
                         "Tidak ada sesi POS yang terbuka untuk ${prefs.posConfigName ?: "POS ini"}. " +
                             "Buka dulu sesinya di POS web Odoo, lalu ketuk Muat Ulang."
                     }
                     refreshCartView()
                     refreshPendingView()
+                    refreshCustomerView()
                 }
             }
         }
+
+        gridAdapter = ProductGridAdapter(this, emptyList())
+        gridView.adapter = gridAdapter
+        cartAdapter = CartAdapter(
+            this, emptyList(),
+            onIncrement = { id ->
+                cart.increment(id)
+                refreshCartView()
+            },
+            onDecrement = { id ->
+                cart.decrement(id)
+                refreshCartView()
+            },
+            onDiscount = { line ->
+                showDiscountDialog(line) { refreshCartView() }
+            },
+            onRemove = { id ->
+                cart.remove(id)
+                refreshCartView()
+            }
+        )
+        cartListView.adapter = cartAdapter
 
         searchBox.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -773,21 +922,50 @@ class MainActivity : Activity() {
             }
         })
 
-        productListView.setOnItemClickListener { _, _, position, _ ->
+        searchBox.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            ) {
+                if (tryBarcode(searchBox.text.toString())) true else false
+            } else {
+                false
+            }
+        }
+
+        gridView.setOnItemClickListener { _, _, position, _ ->
             val shop = filteredProducts.getOrNull(position) ?: return@setOnItemClickListener
             cart.add(shop.product)
             refreshCartView()
         }
-        cartListView.setOnItemClickListener { _, _, position, _ ->
-            val line = cart.lines().getOrNull(position) ?: return@setOnItemClickListener
-            cart.increment(line.product.id)
-            refreshCartView()
+
+        view.findViewById<Button>(R.id.btn_customer).setOnClickListener {
+            showCustomerDialog { refreshCustomerView() }
         }
-        cartListView.setOnItemLongClickListener { _, _, position, _ ->
-            val line = cart.lines().getOrNull(position) ?: return@setOnItemLongClickListener true
-            cart.decrement(line.product.id)
-            refreshCartView()
-            true
+
+        view.findViewById<Button>(R.id.btn_session_orders).setOnClickListener {
+            if (openSessionId <= 0) {
+                status.text = "Tidak ada sesi POS yang terbuka — buka dulu sesinya di POS web Odoo."
+            } else {
+                showSessionOrders()
+            }
+        }
+
+        view.findViewById<Button>(R.id.btn_close_session).setOnClickListener {
+            // Closing a session is NOT done from the app: no close
+            // method could be verified read-only, and closing posts
+            // the session to accounting. The user closes it in Odoo
+            // web POS; see BUILD_LOG.md v0.4.0.
+            AlertDialog.Builder(this)
+                .setTitle("Tutup Sesi")
+                .setMessage(
+                    "Menutup sesi ${openSessionName ?: ""} akan mem-posting " +
+                        "penjualan sesi ini ke akuntansi dan tidak bisa " +
+                        "dibatalkan dari aplikasi.\n\nTutup sesi dari POS web " +
+                        "Odoo (buka POS, lalu pilih Tutup Sesi), kemudian " +
+                        "kembali ke aplikasi."
+                )
+                .setPositiveButton("Mengerti", null)
+                .show()
         }
 
         methodSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -871,10 +1049,13 @@ class MainActivity : Activity() {
                         qty = line.qty,
                         price = line.product.price,
                         taxIds = line.product.taxIds,
-                        uomId = line.product.uomId
+                        uomId = line.product.uomId,
+                        discount = line.discount
                     )
                 },
-                createdAt = System.currentTimeMillis()
+                createdAt = System.currentTimeMillis(),
+                partnerId = selectedPartnerId,
+                partnerName = selectedPartnerName
             )
             status.text = "Mengirim pesanan ke Odoo…"
             runBg(onError = { e -> status.text = friendlyError(e) }) {
@@ -899,8 +1080,11 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         cart.clear()
                         tenderedInput.setText("")
+                        selectedPartnerId = -1
+                        selectedPartnerName = ""
                         refreshCartView()
                         refreshPendingView()
+                        refreshCustomerView()
                         status.text = "Tidak dapat terhubung ke Odoo — pesanan " +
                             "tersimpan di perangkat (menunggu kirim: ${queued.size}). " +
                             "Ketuk “Kirim Ulang” saat internet kembali."
@@ -927,7 +1111,10 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     cart.clear()
                     tenderedInput.setText("")
+                    selectedPartnerId = -1
+                    selectedPartnerName = ""
                     refreshCartView()
+                    refreshCustomerView()
                     val changeNote = if (method.isCash && change > 0) {
                         " Kembali ${Money.formatRupiah(change)}."
                     } else {
@@ -1058,8 +1245,256 @@ class MainActivity : Activity() {
         }
         refreshCartView()
         refreshPendingView()
+        refreshCustomerView()
+        refreshCategoryBar()
         container.addView(view)
         loadData()
+    }
+
+    /** Per-line discount dialog: 0–100%, saved to the cart line. */
+    private fun showDiscountDialog(line: CartLine, onSaved: () -> Unit) {
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(Receipt.formatQty(line.discount))
+            selectAll()
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Diskon — ${line.product.name}")
+            .setMessage("Diskon per baris (%, 0–100):")
+            .setView(input)
+            .setPositiveButton("Simpan") { _, _ ->
+                val pct = input.text.toString().toDoubleOrNull()
+                if (pct != null) {
+                    cart.setDiscount(line.product.id, pct)
+                    onSaved()
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Customer picker: searches res.partner by name/phone (no
+     * customer_rank filter — every partner here has rank 0). */
+    private fun showCustomerDialog(onChosen: () -> Unit) {
+        val dialogView = inflater.inflate(R.layout.dialog_customer, null)
+        val searchField = dialogView.findViewById<EditText>(R.id.customer_search)
+        val listView = dialogView.findViewById<ListView>(R.id.customer_list)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Pilih Pelanggan")
+            .setView(dialogView)
+            .setNegativeButton("Batal", null)
+            .setNeutralButton("Tanpa pelanggan") { _, _ ->
+                selectedPartnerId = -1
+                selectedPartnerName = ""
+                onChosen()
+            }
+            .create()
+        var results: List<Pair<Long, String>> = emptyList()
+
+        fun render() {
+            listView.adapter = ArrayAdapter(
+                this, android.R.layout.simple_list_item_1,
+                results.map { it.second }
+            )
+        }
+
+        fun search(query: String) {
+            val url = prefs.serverUrl
+            val db = prefs.database
+            val uid = prefs.uid
+            val password = sessionPassword
+            if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 || password.isNullOrBlank()) {
+                return
+            }
+            val q = query.trim()
+            runBg(onError = {}) {
+                val client = OdooClient(url)
+                val domain = if (q.isEmpty()) {
+                    JSONArray()
+                } else {
+                    JSONArray().apply {
+                        put("|")
+                        put(JSONArray().apply {
+                            put("name")
+                            put("ilike")
+                            put(q)
+                        })
+                        put(JSONArray().apply {
+                            put("phone")
+                            put("ilike")
+                            put(q)
+                        })
+                    }
+                }
+                val rows = client.searchRead(
+                    db, uid, password, "res.partner",
+                    listOf("id", "name", "phone"), domain, limit = 20
+                )
+                val found = ArrayList<Pair<Long, String>>()
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    val phone = row.optString("phone")
+                    val label = if (phone.isEmpty()) {
+                        row.optString("name")
+                    } else {
+                        "${row.optString("name")} — $phone"
+                    }
+                    found.add(Pair(row.getLong("id"), label))
+                }
+                runOnUiThread {
+                    results = found
+                    render()
+                }
+            }
+        }
+
+        searchField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                search(s?.toString() ?: "")
+            }
+        })
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val chosen = results.getOrNull(position) ?: return@setOnItemClickListener
+            selectedPartnerId = chosen.first
+            selectedPartnerName = chosen.second.substringBefore(" — ")
+            onChosen()
+            dialog.dismiss()
+        }
+        dialog.show()
+        search("")
+    }
+
+    /** Read-only list of this session's orders (paid / draft / done). */
+    private fun showSessionOrders() {
+        titleView.text = "Pesanan Sesi"
+        val view = inflater.inflate(R.layout.screen_session_orders, container, false)
+        val status = view.findViewById<TextView>(R.id.status_text)
+        val listView = view.findViewById<ListView>(R.id.list_orders)
+        var orders: List<SessionOrder> = emptyList()
+
+        fun load() {
+            val url = prefs.serverUrl
+            val db = prefs.database
+            val uid = prefs.uid
+            val password = sessionPassword
+            if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 ||
+                password.isNullOrBlank() || openSessionId <= 0
+            ) {
+                status.text = "Tidak ada sesi POS yang terbuka."
+                return
+            }
+            status.text = "Memuat pesanan sesi…"
+            runBg(onError = { e -> status.text = friendlyError(e) }) {
+                val client = OdooClient(url)
+                val rows = client.searchRead(
+                    db, uid, password, "pos.order",
+                    listOf("id", "name", "pos_reference", "date_order", "amount_total", "state", "partner_id"),
+                    odooDomain(Triple("session_id", "=", openSessionId)),
+                    limit = 100
+                )
+                val loaded = ArrayList<SessionOrder>()
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    val partnerRef = row.optJSONArray("partner_id")
+                    loaded.add(
+                        SessionOrder(
+                            id = row.getLong("id"),
+                            ref = row.optString("pos_reference").ifEmpty { row.optString("name") },
+                            dateOrder = row.optString("date_order"),
+                            total = row.optDouble("amount_total"),
+                            state = row.optString("state"),
+                            partnerName = if (partnerRef != null && partnerRef.length() > 1) {
+                                partnerRef.optString(1)
+                            } else {
+                                ""
+                            }
+                        )
+                    )
+                }
+                loaded.sortByDescending { it.dateOrder }
+                runOnUiThread {
+                    orders = loaded
+                    status.text = if (loaded.isEmpty()) {
+                        "Belum ada pesanan di sesi ini."
+                    } else {
+                        "${loaded.size} pesanan di sesi ${openSessionName ?: ""} — ketuk untuk melihat isinya."
+                    }
+                    listView.adapter = ArrayAdapter(
+                        this, android.R.layout.simple_list_item_1,
+                        loaded.map { order ->
+                            val partner = if (order.partnerName.isEmpty()) "" else " — ${order.partnerName}"
+                            "${order.ref} — ${Money.formatRupiah(order.total)} (${order.state})$partner"
+                        }
+                    )
+                }
+            }
+        }
+
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val order = orders.getOrNull(position) ?: return@setOnItemClickListener
+            showOrderDetail(order)
+        }
+        view.findViewById<Button>(R.id.btn_back).setOnClickListener {
+            showScreen(Routes.CASHIER)
+        }
+        container.addView(view)
+        load()
+    }
+
+    /** Read-only detail of one session order (lines + totals). */
+    private fun showOrderDetail(order: SessionOrder) {
+        titleView.text = "Detail Pesanan"
+        val view = inflater.inflate(R.layout.screen_order_detail, container, false)
+        val header = view.findViewById<TextView>(R.id.order_header)
+        val linesView = view.findViewById<TextView>(R.id.order_lines)
+        header.text = "${order.ref}\n${order.dateOrder} — ${order.state}\n" +
+            "Total: ${Money.formatRupiah(order.total)}" +
+            if (order.partnerName.isEmpty()) "" else "\nPelanggan: ${order.partnerName}"
+        linesView.text = "Memuat isi pesanan…"
+
+        val url = prefs.serverUrl
+        val db = prefs.database
+        val uid = prefs.uid
+        val password = sessionPassword
+        if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 || password.isNullOrBlank()) {
+            linesView.text = "Sesi login tidak lengkap — silakan login ulang."
+        } else {
+            runBg(onError = { e -> linesView.text = friendlyError(e) }) {
+                val client = OdooClient(url)
+                val rows = client.searchRead(
+                    db, uid, password, "pos.order.line",
+                    listOf("full_product_name", "qty", "price_unit", "discount", "price_subtotal_incl"),
+                    odooDomain(Triple("order_id", "=", order.id)),
+                    limit = 100
+                )
+                val text = StringBuilder()
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    val disc = row.optDouble("discount", 0.0)
+                    text.append(
+                        "${Receipt.formatQty(row.optDouble("qty"))} x " +
+                            "${row.optString("full_product_name")} — " +
+                            Money.formatRupiah(row.optDouble("price_subtotal_incl"))
+                    )
+                    if (disc > 0) text.append(" (Diskon ${Receipt.formatQty(disc)}%)")
+                    text.append("\n")
+                }
+                runOnUiThread {
+                    linesView.text = if (text.isEmpty()) {
+                        "Pesanan ini tidak punya baris."
+                    } else {
+                        text.toString()
+                    }
+                }
+            }
+        }
+        view.findViewById<Button>(R.id.btn_back).setOnClickListener {
+            showScreen(Routes.SESSION_ORDERS)
+        }
+        container.addView(view)
     }
 
     /**

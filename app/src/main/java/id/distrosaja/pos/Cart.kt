@@ -15,8 +15,15 @@ data class CartProduct(
     val uomId: Long
 )
 
-data class CartLine(val product: CartProduct, val qty: Double) {
-    fun amount(): Double = product.price * qty
+data class CartLine(val product: CartProduct, val qty: Double, val discount: Double = 0.0) {
+    /** Line amount after the per-line discount (percent, 0..100). */
+    fun amount(): Double = product.price * qty * (1.0 - discount / 100.0)
+
+    /** Line amount before any discount. */
+    fun undiscountedAmount(): Double = product.price * qty
+
+    /** Rupiah taken off this line by the discount. */
+    fun discountAmount(): Double = undiscountedAmount() - amount()
 }
 
 class Cart {
@@ -30,6 +37,22 @@ class Cart {
     fun itemCount(): Double = lines.sumOf { it.qty }
 
     fun total(): Double = lines.sumOf { it.amount() }
+
+    /** Total before any per-line discount. */
+    fun subtotal(): Double = lines.sumOf { it.undiscountedAmount() }
+
+    /** Total Rupiah taken off by per-line discounts. */
+    fun discountAmount(): Double = subtotal() - total()
+
+    /** Sets the per-line discount (percent), clamped to 0..100. No-op when absent. */
+    fun setDiscount(productId: Long, pct: Double) {
+        val clamped = pct.coerceIn(0.0, 100.0)
+        val index = lines.indexOfFirst { it.product.id == productId }
+        if (index >= 0) {
+            val line = lines[index]
+            lines[index] = line.copy(discount = clamped)
+        }
+    }
 
     fun add(product: CartProduct, qty: Double = 1.0) {
         require(qty > 0) { "qty must be positive" }

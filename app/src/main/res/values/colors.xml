@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pos_accent">#2E7D32</color>
+    <color name="pos_accent_dark">#1B5E20</color>
+    <color name="pos_tile_bg">#EEEEEE</color>
+    <color name="pos_initial">#9E9E9E</color>
+    <color name="pos_price">#1B5E20</color>
+    <color name="pos_chip_bg">#E0E0E0</color>
+    <color name="pos_chip_text">#212121</color>
+    <color name="pos_danger">#C62828</color>
+</resources>

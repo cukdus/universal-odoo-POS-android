@@ -390,3 +390,90 @@ baca source.
   pendapatan harian. Belum diuji: cetak ke printer fisik, login +
   pilih perusahaan di perangkat (dibatasi kebijakan dari VM),
   penjualan nyata end-to-end.
+
+## 2026-12-06 — v0.4.0: paritas UI POS Odoo (gambar, kategori, layout grid, pelanggan, diskon, daftar order, barcode)
+
+### Brainstorm (alasan)
+Pemilik menguji v0.3.0 di tablet Xiaomi: print OK, tapi tampilan
+kasir "kurang OK" — tidak ada gambar produk, tidak ada menu seperti
+POS Odoo. Minta SEMUA fitur POS Odoo dimasukkan ke APK. Sasaran
+v0.4.0: kasir terlihat dan berperilaku seperti POS web Odoo —
+grid produk bergambar, kategori, panel keranjang, pelanggan,
+diskon, daftar order sesi, barcode, info sesi.
+
+### Riset model (read-only, tanpa mutasi produksi)
+- `product.product.image_128` (binary) ADA; sampel ~5 KB base64 per
+  produk, sebagian produk kosong (placeholder huruf awal). JANGAN
+  pakai image_1920.
+- Kategori POS: `product.template.pos_categ_ids` (many2many ke
+  `pos.category`) — BUKAN `pos_categ_id` (field itu tidak ada di
+  Odoo 19 ini). 19 kategori pos.category; 124 template / 473 varian
+  saleable + available_in_pos. Contoh: template "A Way Days"
+  pos_categ_ids [4] (T-Shirt).
+- `res.partner`: hanya 10 partner, SEMUA customer_rank 0 — jadi
+  picker pelanggan TIDAK boleh memfilter customer_rank; cari dengan
+  ilike nama/telepon saja.
+- `pos.order.line`: full_product_name, qty, price_unit, discount,
+  price_subtotal_incl, order_id — terverifikasi.
+- Tutup sesi: TIDAK ada cara read-only untuk memverifikasi method
+  penutup sesi (fields_get tidak menampilkan method). KEPUTUSAN:
+  aplikasi TIDAK memanggil penutup sesi; tombol "Tutup Sesi" hanya
+  menampilkan dialog yang menjelaskan penutupan dilakukan di POS
+  web Odoo. Jangan menebak nama method.
+
+### Plan
+1. TDD dulu: logika murni baru (Cart diskon, CategoryFilter,
+   BarcodeLookup, ProductImage base64, PosOrderDict diskon+partner,
+   PendingOrders field baru, Receipt diskon+pelanggan) + tes JVM
+   di LogicTests.kt; jalankan SEBELUM menyambungkan UI.
+2. UI: GridView + tile bergambar (decode lazy + LruCache, placeholder
+   huruf awal), bar kategori (chip, "Semua" + 19 kategori),
+   layout-land (grid kiri, keranjang kanan) + portrait (grid atas,
+   keranjang bawah), baris keranjang dengan tombol - / qty / + /
+   Disc / Hapus, dialog pelanggan, dialog diskon per baris,
+   layar daftar order sesi + detail order, barcode via tombol
+   Enter di kotak cari, bar info sesi + dialog tutup sesi.
+3. Pertahankan v0.3.0: bayar Tunai/Bank, sync_from_ui, struk
+   otomatis + cetak ulang, antrean offline (uuid dedup), setting
+   printer, alur login/perusahaan/POS.
+4. Verifikasi: tes JVM hijau, build manual, badging
+   sdkVersion:'26' targetSdkVersion:'34', apksigner verify, semua
+   class baru ada di classes.dex, tanpa order/payment/session yang
+   dibuat di produksi.
+
+### Hasil build v0.4.0
+- Tes JVM: 88 assert HIJAU (60 lama + 28 baru). Perbaikan selama
+  tes: import JSONObject di LogicTests.kt; satu baris tes yang
+  tergabung saat edit (dipisah lagi); perintah run tes butuh
+  kotlin-stdlib.jar di classpath java (diperbaiki di header file
+  tes).
+- Build manual berhasil; terverifikasi: versionCode 4 /
+  versionName 0.4.0, sdkVersion:'26' targetSdkVersion:'34',
+  `apksigner verify` lolos, APK 3.630.611 byte, SHA-256
+  9fb1db18255927eb280fed70ef43942bd9414fea3279f9c9805265bea4e53c23,
+  layout-land/screen_cashier.xml ada di APK, semua class baru ada
+  di classes.dex.
+- File baru: ProductImage.kt (decode base64, filter kategori,
+  barcode), ShopProduct.kt, ProductGridAdapter.kt, CartAdapter.kt;
+  layout item_product_tile.xml, item_cart_line.xml,
+  dialog_customer.xml, screen_session_orders.xml,
+  screen_order_detail.xml, layout-land/screen_cashier.xml,
+  values/colors.xml + strings.xml; MainActivity.kt (showCashier
+  ditulis ulang + showSessionOrders/showOrderDetail/
+  showCustomerDialog/showDiscountDialog); Cart.kt (diskon),
+  PendingOrders.kt + PosOrderDict.kt + Receipt.kt (diskon &
+  pelanggan).
+- Perbaikan selama compile: import LinearLayout; applyFilter harus
+  dideklarasi sebelum refreshCategoryBar (local fun Kotlin tidak
+  bisa forward-reference); adapter dideklarasi lateinit karena
+  dibuat setelah local fun.
+- TIDAK dibuat: order/payment/session apa pun di Odoo produksi
+  selama pengembangan (riset hanya search_read/fields_get).
+- Masih belum ada vs POS web Odoo: diskon global per order,
+  multi-pembayaran dalam satu order, edit/refund order terbayar,
+  Customer Account / piutang, stok per produk di tile, scan barcode
+  kamera, kasir offline penuh, absensi + dashboard (masih
+  placeholder), tutup sesi dari aplikasi (sengaja tidak dibuat —
+  lihat atas).
+- Belum diuji di perangkat: tampilan grid/kategori di tablet,
+  penjualan nyata end-to-end dengan gambar + diskon + pelanggan.

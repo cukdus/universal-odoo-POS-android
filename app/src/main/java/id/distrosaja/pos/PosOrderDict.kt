@@ -51,10 +51,10 @@ object PosOrderDict {
                 put("price_unit", line.price)
                 put("full_product_name", line.name)
                 put("tax_ids", taxIds)
-                put("discount", 0.0)
+                put("discount", line.discount)
                 put("product_uom_id", line.uomId)
-                put("price_subtotal", line.qty * line.price)
-                put("price_subtotal_incl", line.qty * line.price)
+                put("price_subtotal", line.qty * line.price * (1.0 - line.discount / 100.0))
+                put("price_subtotal_incl", line.qty * line.price * (1.0 - line.discount / 100.0))
             }
             lines.put(JSONArray().apply {
                 put(0)
@@ -82,7 +82,7 @@ object PosOrderDict {
             put("config_id", order.configId)
             put("company_id", order.companyId)
             put("user_id", order.userId)
-            put("partner_id", false)
+            put("partner_id", if (order.partnerId > 0) order.partnerId else false)
             put("to_invoice", false)
             put("date_order", order.dateOrder)
             put("amount_total", order.total)

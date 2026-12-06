@@ -1,5 +1,7 @@
 package id.distrosaja.pos
 
+import org.json.JSONObject
+
 /**
  * JVM unit tests for the pure-logic files (no Android classes).
  *
@@ -8,11 +10,12 @@ package id.distrosaja.pos
  *     app/src/main/java/id/distrosaja/pos/Money.kt \
  *     app/src/main/java/id/distrosaja/pos/Cart.kt \
  *     app/src/main/java/id/distrosaja/pos/EscPos.kt \
+ *     app/src/main/java/id/distrosaja/pos/ProductImage.kt \
  *     app/src/main/java/id/distrosaja/pos/PendingOrders.kt \
  *     app/src/main/java/id/distrosaja/pos/PosOrderDict.kt \
  *     app/src/main/java/id/distrosaja/pos/Receipt.kt \
  *     manual-build/tests/LogicTests.kt
- *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar \
+ *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
  *     id.distrosaja.pos.LogicTestsKt
  *
  * The org.json jar is fetched with curl (test-only, gitignored) —
@@ -90,6 +93,49 @@ fun main() {
     cart.clear()
     check("cart clear", cart.isEmpty() && cart.total() == 0.0)
 
+    // ---- Cart discount (v0.4.0) ----
+    val cartD = Cart()
+    cartD.add(productA, 2.0) // 2 x 135000
+    check("cart no discount", cartD.total() == 270000.0 && cartD.discountAmount() == 0.0)
+    cartD.setDiscount(311L, 10.0)
+    check("cart 10% discount", cartD.total() == 243000.0 && cartD.subtotal() == 270000.0 && cartD.discountAmount() == 27000.0)
+    check("cart line amount discounted", cartD.lines()[0].amount() == 243000.0)
+    cartD.setDiscount(311L, 150.0)
+    check("cart discount clamped to 100", cartD.lines()[0].discount == 100.0 && cartD.total() == 0.0)
+    cartD.setDiscount(311L, -5.0)
+    check("cart discount clamped to 0", cartD.lines()[0].discount == 0.0 && cartD.total() == 270000.0)
+    cartD.setDiscount(999L, 50.0)
+    check("cart discount missing product no-op", cartD.lines().size == 1 && cartD.total() == 270000.0)
+
+    // ---- CategoryFilter (v0.4.0) ----
+    check("category all", CategoryFilter.matches(listOf(4L, 5L), null))
+    check("category hit", CategoryFilter.matches(listOf(4L, 5L), 5L))
+    check("category miss", !CategoryFilter.matches(listOf(4L, 5L), 7L))
+    check("category empty list", !CategoryFilter.matches(emptyList(), 4L))
+
+    // ---- BarcodeLookup (v0.4.0) ----
+    val codes = listOf(
+        ProductCode("BR000001", "TS-001"),
+        ProductCode(null, "HD-002"),
+        ProductCode("br000003", null)
+    )
+    check("barcode exact", BarcodeLookup.findByCode(codes, "BR000001") == codes[0])
+    check("barcode case-insensitive", BarcodeLookup.findByCode(codes, "br000003") == codes[2])
+    check("barcode default_code", BarcodeLookup.findByCode(codes, "HD-002") == codes[1])
+    check("barcode trimmed", BarcodeLookup.findByCode(codes, "  BR000001  ") == codes[0])
+    check("barcode no match", BarcodeLookup.findByCode(codes, "BR999999") == null)
+    check("barcode empty", BarcodeLookup.findByCode(codes, "   ") == null)
+
+    // ---- ProductImage (v0.4.0) ----
+    val helloBytes = ProductImage.decodeBase64("aGVsbG8=")
+    check("image decode base64", helloBytes != null && String(helloBytes!!, Charsets.US_ASCII) == "hello")
+    check("image decode blank", ProductImage.decodeBase64("") == null)
+    check("image decode null", ProductImage.decodeBase64(null) == null)
+    check("image decode invalid", ProductImage.decodeBase64("!!!not-base64!!!") == null)
+    check("image initial", ProductImage.initial("Stamp Nosurrender") == "S")
+    check("image initial digit", ProductImage.initial(" 123abc") == "1")
+    check("image initial empty", ProductImage.initial("") == "?")
+
     // ---- EscPos ----
     val esc = EscPos(32)
     esc.init()
@@ -124,6 +170,18 @@ fun main() {
     check("pending decode corrupt", PendingOrders.decode("not json{{").isEmpty())
     check("pending decode empty list", PendingOrders.decode("[]").isEmpty())
 
+    // ---- PendingOrders v0.4.0 fields ----
+    val orderDisc = sampleOrder().copy(
+        lines = listOf(PendingLine(311L, "Stamp Nosurrender (XL)", 2.0, 135000.0, listOf(9L), 1L, 10.0)),
+        partnerId = 17L,
+        partnerName = "Rusmiasih"
+    )
+    val encDisc = PendingOrders.encode(listOf(orderDisc))
+    val decDisc = PendingOrders.decode(encDisc)
+    check("pending discount round-trip", decDisc.size == 1 && decDisc[0].lines[0].discount == 10.0)
+    check("pending partner round-trip", decDisc[0].partnerId == 17L && decDisc[0].partnerName == "Rusmiasih")
+    check("pending old JSON defaults", PendingOrders.decode(PendingOrders.encode(listOf(sampleOrder())))[0].partnerId == -1L)
+
     // ---- PosOrderDict ----
     val dict = PosOrderDict.build(order)
     check("dict uuid", dict.getString("uuid") == "test-uuid-1")
@@ -144,6 +202,14 @@ fun main() {
     check("nowUtc format", PosOrderDict.nowUtc().matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")))
     check("newUuid unique", PosOrderDict.newUuid() != PosOrderDict.newUuid())
 
+    // ---- PosOrderDict v0.4.0: discount + partner ----
+    val dictDisc = PosOrderDict.build(orderDisc)
+    check("dict partner id", dictDisc.getLong("partner_id") == 17L)
+    val dLine0 = dictDisc.getJSONArray("lines").getJSONArray(0).getJSONObject(2)
+    check("dict line discount", dLine0.getDouble("discount") == 10.0)
+    check("dict line subtotal discounted", dLine0.getDouble("price_subtotal") == 243000.0 && dLine0.getDouble("price_subtotal_incl") == 243000.0)
+    check("dict no partner -> false", dict.get("partner_id") == JSONObject.NULL || dict.optLong("partner_id", -1L) == -1L || dict.get("partner_id") == false)
+
     // ---- Receipt ----
     val receipt = Receipt.build(order, "2614-1-000020", "Distro SaJa", "Distro SaJa", 32)
     val receiptText = String(receipt, Charsets.US_ASCII)
@@ -155,6 +221,13 @@ fun main() {
     check("receipt thank you", receiptText.contains("Terima kasih"))
     check("formatQty whole", Receipt.formatQty(2.0) == "2")
     check("formatQty fraction", Receipt.formatQty(1.5) == "1.5")
+
+    // ---- Receipt v0.4.0: discount + customer ----
+    val receiptDisc = Receipt.build(orderDisc, "2614-1-000021", "Distro SaJa", "Distro SaJa", 32)
+    val receiptDiscText = String(receiptDisc, Charsets.US_ASCII)
+    check("receipt shows customer", receiptDiscText.contains("Pelanggan: Rusmiasih"))
+    check("receipt shows line discount", receiptDiscText.contains("Diskon 10%") && receiptDiscText.contains("-Rp27.000"))
+    check("receipt shows discount total", receiptDiscText.contains("Diskon"))
 
     println()
     if (failures == 0) {

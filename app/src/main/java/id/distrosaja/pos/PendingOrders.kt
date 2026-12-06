@@ -20,7 +20,9 @@ data class PendingLine(
     val qty: Double,
     val price: Double,
     val taxIds: List<Long>,
-    val uomId: Long
+    val uomId: Long,
+    /** Per-line discount in percent (0..100). */
+    val discount: Double = 0.0
 )
 
 data class PendingOrder(
@@ -39,7 +41,10 @@ data class PendingOrder(
     val dateOrder: String,
     val lines: List<PendingLine>,
     /** Epoch millis when the sale was made on the device. */
-    val createdAt: Long
+    val createdAt: Long,
+    /** Customer attached to the order (-1 = walk-in, no customer). */
+    val partnerId: Long = -1,
+    val partnerName: String = ""
 )
 
 object PendingOrders {
@@ -56,6 +61,7 @@ object PendingOrders {
                     put("price", line.price)
                     put("tax_ids", JSONArray(line.taxIds))
                     put("uom_id", line.uomId)
+                    put("discount", line.discount)
                 })
             }
             array.put(JSONObject().apply {
@@ -73,6 +79,8 @@ object PendingOrders {
                 put("date_order", order.dateOrder)
                 put("lines", lines)
                 put("created_at", order.createdAt)
+                put("partner_id", order.partnerId)
+                put("partner_name", order.partnerName)
             })
         }
         return array.toString()
@@ -100,7 +108,8 @@ object PendingOrders {
                             qty = line.getDouble("qty"),
                             price = line.getDouble("price"),
                             taxIds = taxIds,
-                            uomId = line.optLong("uom_id", 1L)
+                            uomId = line.optLong("uom_id", 1L),
+                            discount = line.optDouble("discount", 0.0)
                         )
                     )
                 }
@@ -119,7 +128,9 @@ object PendingOrders {
                         isCash = obj.optBoolean("is_cash"),
                         dateOrder = obj.optString("date_order"),
                         lines = lines,
-                        createdAt = obj.optLong("created_at", 0L)
+                        createdAt = obj.optLong("created_at", 0L),
+                        partnerId = obj.optLong("partner_id", -1L),
+                        partnerName = obj.optString("partner_name", "")
                     )
                 )
             }
