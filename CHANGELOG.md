@@ -3,6 +3,31 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.2.1 — 6 Desember 2026
+
+- **Perbaikan install di Android 16 (Xiaomi/HyperOS):** APK v0.2.0
+  ditolak tablet dengan "application not installed because
+  incompatible". Penyebab: build manual (aapt2) tidak menjalankan
+  manifest merger Gradle, dan manifest tidak mendeklarasikan
+  `<uses-sdk>` — akibatnya `targetSdkVersion` APK default ke 1
+  (terbukti di `aapt2 dump badging`: `targetSdkVersion < 4`), dan
+  Android 15+ memblokir install aplikasi dengan target di bawah 24.
+  Perbaikan: `<uses-sdk minSdkVersion="26"
+  targetSdkVersion="34" />` ditulis eksplisit di
+  `AndroidManifest.xml`, plus `--min-sdk-version 26
+  --target-sdk-version 34` di `manual-build/build.sh`. Terverifikasi:
+  badging kini menunjukkan `sdkVersion:'26'`
+  `targetSdkVersion:'34'`.
+- Tidak ada perubahan fitur dari v0.2.0.
+
+APK (debug, signed dengan debug keystore):
+
+- File: `app-debug.apk` (build `app/build/outputs/apk/debug/`)
+- versionName `0.2.1`, versionCode `2`
+- Ukuran: **3.474.492 byte (±3,4 MB)**
+- SHA-256:
+  `b0ffe9c9416e5d52d6876cb05566d4e5a715912b933bd71374fb5377b848fe0e`
+
 ## v0.2.0 — 6 Desember 2026
 
 - Onboarding: input + simpan URL server Odoo, tes koneksi

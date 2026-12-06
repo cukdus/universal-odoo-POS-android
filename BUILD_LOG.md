@@ -271,3 +271,28 @@ Setelah laporan v0.1.0, pembangunan berlanjut ke slice pertama:
   lewat GitHub connector. File APK biner tidak bisa diunggah lewat
   connector itu — hanya file teks — jadi APK dicatat hash-nya di
   CHANGELOG.md dan dibagikan terpisah.
+
+## 2026-12-06 (sore) — v0.2.1: perbaikan targetSdkVersion (install Android 16)
+
+- Laporan Hana: APK v0.2.0 ditolak tablet Xiaomi (HyperOS 3.0.303.0,
+  Android 16) dengan "application not installed because incompatible
+  with your tablet".
+- Diagnosis (`aapt2 dump badging` pada APK v0.2.0): tidak ada
+  `sdkVersion`/`targetSdkVersion` di badging; ada
+  `uses-implied-permission ... reason='targetSdkVersion < 4'` —
+  artinya manifest APK tidak mendeklarasikan `<uses-sdk>` sehingga
+  targetSdkVersion default ke 1. Build manual (aapt2 link) tidak
+  menjalankan manifest merger Gradle yang biasanya menyuntikkan
+  uses-sdk dari build.gradle.kts. Android 15+ memblokir install
+  aplikasi dengan target di bawah 24.
+- Perbaikan: `<uses-sdk minSdkVersion="26" targetSdkVersion="34" />`
+  eksplisit di AndroidManifest.xml + flag `--min-sdk-version 26
+  --target-sdk-version 34` di manual-build/build.sh; versionCode 2,
+  versionName 0.2.1.
+- APK v0.2.1 terverifikasi: `sdkVersion:'26'`
+  `targetSdkVersion:'34'`, 3.474.492 byte, SHA-256
+  `b0ffe9c9416e5d52d6876cb05566d4e5a715912b933bd71374fb5377b848fe0e`,
+  `apksigner verify` lolos.
+- Pelajaran: setiap build manual WAJIB dicek `aapt2 dump badging`
+  untuk sdkVersion/targetSdkVersion sebelum dikirim — jangan percaya
+  angka di build.gradle.kts saja.
