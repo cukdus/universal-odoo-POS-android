@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Manual-build dependency resolver for SaJa POS.
+     Used only because the Gradle daemon cannot run in this VM
+     (raw TCP loopback is blocked by the sandbox; see BUILD_LOG.md).
+     This POM exists to let Maven resolve the exact same artifacts
+     the Gradle version catalog declares, so kotlinc/aapt2/d8 can
+     build the debug APK by hand. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>id.distrosaja</groupId>
+    <artifactId>saja-pos-deps</artifactId>
+    <version>0.1.0</version>
+    <packaging>jar</packaging>
+
+    <properties>
+        <kotlin.version>2.0.21</kotlin.version>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>google-maven</id>
+            <url>https://maven.google.com</url>
+        </repository>
+        <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+        </repository>
+    </repositories>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>androidx.compose</groupId>
+                <artifactId>compose-bom</artifactId>
+                <version>2024.09.00</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>androidx.core</groupId>
+            <artifactId>core-ktx</artifactId>
+            <version>1.13.1</version>
+        </dependency>
+        <dependency>
+            <groupId>androidx.activity</groupId>
+            <artifactId>activity-compose</artifactId>
+            <version>1.9.2</version>
+        </dependency>
+        <dependency>
+            <groupId>androidx.lifecycle</groupId>
+            <artifactId>lifecycle-viewmodel-compose</artifactId>
+            <version>2.8.5</version>
+        </dependency>
+        <dependency>
+            <groupId>androidx.navigation</groupId>
+            <artifactId>navigation-compose</artifactId>
+            <version>2.8.0</version>
+        </dependency>
+        <dependency>
+            <groupId>androidx.compose.ui</groupId>
+            <artifactId>ui</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>androidx.compose.ui</groupId>
+            <artifactId>ui-tooling-preview</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>androidx.compose.material3</groupId>
+            <artifactId>material3</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp</artifactId>
+            <version>4.12.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.jetbrains.kotlinx</groupId>
+            <artifactId>kotlinx-serialization-json</artifactId>
+            <version>1.7.2</version>
+        </dependency>
+        <dependency>
+            <groupId>androidx.datastore</groupId>
+            <artifactId>datastore-preferences</artifactId>
+            <version>1.1.1</version>
+        </dependency>
+        <!-- Compose compiler plugin (used by kotlinc -Xplugin) -->
+        <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-compose-compiler-plugin-embeddable</artifactId>
+            <version>2.0.21</version>
+        </dependency>
+    </dependencies>
+</project>

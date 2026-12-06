@@ -1,0 +1,17 @@
+# Android
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/app/build/
+/build/
+*.apk
+*.idsig
+# Build manual: hasil antara + dependensi jar + keystore debug (biner,
+# dibuat ulang oleh build.sh; jangan di-commit)
+manual-build/work/
+manual-build/deps/
+manual-build/debug.keystore
+# File lokal lain
+*.log

@@ -1,0 +1,61 @@
+# Changelog — SaJa POS (`id.distrosaja.pos`)
+
+Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
+SHA-256) supaya setiap versi terdokumentasi dengan jelas.
+
+## v0.2.0 — 6 Desember 2026
+
+- Onboarding: input + simpan URL server Odoo, tes koneksi
+  (`/web/version`), normalisasi URL.
+- Login Odoo: username + password + nama database via JSON-RPC
+  (`/jsonrpc` `authenticate`).
+- Pilih perusahaan / POS: baca `res.company` dan `pos.config` dari
+  server (multi-company), pilih unit bisnis lalu konfigurasi POS-nya.
+- Kerangka layar: kasir, printer, absensi, dashboard pendapatan harian,
+  pengaturan (placeholder, logika menyusul).
+- `OdooClient.kt`: client JSON-RPC minimal (connection test, login,
+  `search_read` read-only). Tidak ada record Odoo yang dibuat/diubah
+  di versi ini.
+- `Prefs.kt` (DataStore) + `SecureStore.kt` (penyimpanan kredensial).
+
+APK (debug, signed dengan debug keystore):
+
+- File: `app-debug.apk` (build `app/build/outputs/apk/debug/`)
+- versionName `0.2.0`, versionCode `1`
+- Ukuran: **3.483.549 byte (±3,4 MB)**
+- SHA-256:
+  `2a9b61d75cfa6de490de37585843dc4a5d01f06662086d74c6305c65321eb7a8`
+- `aapt2 dump badging`: package `id.distrosaja.pos`, compileSdk 34;
+  izin INTERNET, ACCESS_NETWORK_STATE, BLUETOOTH, BLUETOOTH_ADMIN,
+  BLUETOOTH_CONNECT, BLUETOOTH_SCAN, ACCESS_FINE_LOCATION.
+
+Catatan: file APK (biner) tidak disimpan di repo ini — GitHub
+connector yang dipakai untuk mengunggah hanya menerima file teks.
+APK per versi dibagikan terpisah dan hash-nya dicatat di sini supaya
+bisa diverifikasi.
+
+## v0.1.0 — 6 Desember 2026
+
+- Scaffold awal: proyek Gradle Kotlin (Kotlin 2.0.21, AGP 8.5.2,
+  Gradle 8.7), minSdk 26, targetSdk/compileSdk 34.
+- UI: XML views (bukan Jetpack Compose — dependensi Compose tidak
+  bisa diunduh di lingkungan build ini; lihat BUILD_LOG.md §3).
+- Struktur navigasi: Onboarding → Perusahaan/POS → Printer → Kasir →
+  Absensi → Dashboard → Settings.
+- Toolchain terpasang di bawah `/home/hatch` (JDK Temurin 17, Android
+  SDK API 34, Gradle 8.7, kotlinc 2.0.21) — lihat BUILD_ENV.md.
+- `manual-build/build.sh`: build manual tanpa Gradle daemon
+  (aapt2 → kotlinc → d8 → zipalign → apksigner).
+
+APK (debug, signed dengan debug keystore):
+
+- File: `app-debug.apk` (build `app/build/outputs/apk/debug/`)
+- versionName `0.1.0`, versionCode `1`
+- Ukuran: **34.907 byte (±30 KB)**
+- SHA-256:
+  `0eebc0323b03b4851cac13de0272f30888f366c781a492cb27cbc307b92f6fc8`
+- `apksigner verify`: Verifies (skema v1+v2+v3, 1 signer).
+
+Keterbatasan v0.1.0: belum ada logika Odoo sama sekali (hanya
+placeholder layar); belum di-install di perangkat fisik; belum diuji
+dengan printer termal Bluetooth.

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Maven settings for the egress proxy. The password is NOT stored here:
+     pass it on the command line as -DproxyPass=... -->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+    <proxies>
+        <proxy>
+            <id>egress-http</id>
+            <active>true</active>
+            <protocol>http</protocol>
+            <host>hatch-egress-proxy</host>
+            <port>3128</port>
+            <username>hatch-runtime</username>
+            <password>${proxyPass}</password>
+            <nonProxyHosts>localhost|127.0.0.1</nonProxyHosts>
+        </proxy>
+        <proxy>
+            <id>egress-https</id>
+            <active>true</active>
+            <protocol>https</protocol>
+            <host>hatch-egress-proxy</host>
+            <port>3128</port>
+            <username>hatch-runtime</username>
+            <password>${proxyPass}</password>
+            <nonProxyHosts>localhost|127.0.0.1</nonProxyHosts>
+        </proxy>
+    </proxies>
+</settings>

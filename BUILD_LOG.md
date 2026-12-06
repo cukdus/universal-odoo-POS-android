@@ -1,0 +1,273 @@
+# Build Log — SaJa POS
+
+## 2026-12-06 — toolchain setup + scaffold + first debug APK
+
+### 1. Toolchain installed (all under `/home/hatch`, see BUILD_ENV.md)
+
+- OpenJDK 17 via apt first (`openjdk-17-jdk`, 17.0.21.1) — **lost after a
+  VM reset** (anything outside `~` is ephemeral). Reinstalled as
+  Eclipse Temurin 17.0.21.1 tarball at `/home/hatch/.local/jdk-17`.
+- Android command-line tools 19.0 downloaded with curl, installed at
+  `/home/hatch/.local/android-sdk/cmdline-tools/latest`.
+- `sdkmanager` could not download packages: Java's `HttpURLConnection`
+  fails proxy tunnelling through the egress proxy
+  (`NoSuchElementException` in `doTunneling`), even with proxy system
+  properties + a JKS truststore built from the egress CA bundle
+  (121 certs, `/home/hatch/.local/android-sdk/egress-truststore.jks`).
+  Workaround: downloaded with curl and unzipped by hand —
+  `platform-tools` (adb 1.0.41), `platforms/android-34` (API 34 ext 12,
+  `android.jar` present), `build-tools/34.0.0` (aapt2 2.19, d8 8.2.2).
+  SHA-1 checksums verified against `repository2-1.xml` (note: the
+  first regex grabbed the macOS checksum — the Linux checksums match).
+- Gradle 8.7 and Kotlin compiler 2.0.21 and Maven 3.9.9 downloaded
+  with curl, installed under `/home/hatch/.local/`.
+  (`/tmp` is a 512 MB tmpfs and filled up during downloads — downloads
+  moved to `~/workspace/.downloads`.)
+- RAM is tight on this VM (~7.7 GB total, ~0.3–1.3 GB available);
+  Gradle heap set to `-Xmx1g`. `swapon` on a swapfile is not permitted
+  in this container.
+
+### 2. Gradle daemon BLOCKED in this VM
+
+`gradle tasks` / `gradle wrapper` fail with
+"Could not receive a message from the daemon" even for an empty
+project. Diagnosis (via `--info` + daemon logs in `/root/.gradle` —
+note: Java's `user.home` is `/root` because the agent runs as uid 0):
+the daemon starts and listens on 127.0.0.1, but the client never
+receives a reply. A two-JVM socket test proved the cause: the sandbox
+intercepts non-HTTP TCP connections and answers them itself with
+"Other TCP connections is turned off for this assistant... switch
+other_tcp from Deny to Ask" (Muse settings → Permissions → Direct
+network protocols). There is no Gradle flag to avoid the daemon
+protocol, so **the Gradle build cannot run in this VM until that
+permission is enabled** (user action). `gradlew` was therefore not
+generated; the canonical Gradle project is still in place for a
+normal machine (see BUILD_ENV.md).
+
+### 3. UI choice: plain XML views (not Jetpack Compose)
+
+Compose was the first choice, but it cannot be verified here:
+Gradle is blocked (above), and the Compose dependency closure could
+not be fetched either — Maven's Wagon HTTP client also fails through
+the egress proxy (`ClientProtocolException`), and hand-resolving the
+~100-artifact Compose closure with curl is not viable in this task.
+The scaffold therefore uses classic XML views + a plain `Activity`
+(the task allows this fallback). The Gradle project keeps the same
+structure and can switch back to Compose on a normal dev machine.
+
+### 4. Scaffold (v0.1.0, `id.distrosaja.pos`, minSdk 26 / targetSdk 34)
+
+Navigation / screen structure (all placeholders, no Odoo logic yet):
+`Onboarding (server URL)` → `Company / POS selection` →
+`Printer settings` → `Cashier` → `Attendance` → `Daily revenue
+dashboard` → `Settings` (printer settings reachable again from
+Settings). Implemented in `MainActivity.kt` + 8 XML layouts.
+
+### 5. Added scope — Attendance
+
+- Odoo module `hr_attendance` **INSTALLED in production on 6 Dec 2026**
+  (verified by the parent agent after a 13 MB DB backup; also recorded
+  in `~/MEMORY.md`). The app will use the standard Odoo models, no
+  custom attendance logic in Odoo.
+- Models/fields: `hr.employee` (employee record) and `hr.attendance`
+  (`employee_id`, `check_in`, `check_out` — one record per check-in /
+  check-out).
+- Employees known at Distro SaJa: **"Kasir Distro" (id 4)** and
+  **"cukdus" (id 1)**, both `checked_out` when the module was installed.
+- Screen plan (placeholder in the scaffold): employee selection +
+  Check In / Check Out buttons + today's attendance status.
+- **Open decision (with the user):** how the employee is identified
+  on the device — employee selection list vs PIN.
+
+### 6. Added scope — Daily revenue dashboard
+
+- Screen plan (placeholder in the scaffold): total pendapatan hari ini
+  from the current POS session, broken down by payment method
+  (Cash / Bank) plus grand total.
+- Models read (no writes): `pos.session` (current open session),
+  `pos.order` (today's orders of that session), `pos.payment`
+  (payments of those orders, grouped by payment method).
+
+### 7. Manual verification build (Gradle substitute)
+
+`manual-build/build.sh` (reproducible, no Gradle):
+aapt2 compile → aapt2 link (manifest + resources, R.java) → kotlinc
+(sources + R.java) → d8 → add classes.dex → zipalign → apksigner
+(debug keystore generated once at `manual-build/debug.keystore`).
+Fixes applied along the way: manifest needed an explicit `package`
+attribute for aapt2; d8 `--output` must be an existing directory;
+aapt2 has no `add` subcommand (dex added with Python zipfile);
+`--version-code 1 --version-name 0.1.0` passed to aapt2 link so the
+APK carries the version. Known harmless warnings: d8 8.2.2 cannot
+parse Kotlin 2.0.21 metadata ("malformed kotlin.Metadata") — the dex
+still builds and verifies.
+
+### 8. Verification result — APK built and signed
+
+- Path: `app/build/outputs/apk/debug/app-debug.apk`
+- Size: **30 KB** (34,907 bytes), SHA-256
+  `0eebc0323b03b4851cac13de0272f30888f366c781a492cb27cbc307b92f6fc8`
+- `aapt2 dump badging`: package `id.distrosaja.pos`, versionCode 1,
+  versionName 0.1.0, compileSdk 34; permissions INTERNET,
+  ACCESS_NETWORK_STATE, BLUETOOTH / BLUETOOTH_ADMIN /
+  BLUETOOTH_CONNECT / BLUETOOTH_SCAN, ACCESS_FINE_LOCATION.
+- APK contents: `AndroidManifest.xml`, all 8 layouts
+  (`activity_main` + 7 screens), `resources.arsc`, `classes.dex`
+  (contains `id.distrosaja.pos.MainActivity` and its lambdas).
+- `apksigner verify`: **Verifies** — v1, v2 and v3 signature schemes
+  true, 1 signer (debug keystore).
+
+### 9. What was NOT done / blockers
+
+- No Odoo production access, no credentials used, nothing published.
+- `./gradlew assembleDebug` not runnable in this VM (Gradle daemon
+  TCP blocked — see §2). Unblocks when the user enables the
+  `other_tcp` permission (Muse settings → Permissions → Direct
+  network protocols → Ask), or when built on a normal machine.
+- No Odoo logic yet (no server-URL saving, no company/POS listing,
+  no printer discovery, no cashier/payment, no attendance calls, no
+  revenue queries) — scaffold + navigation placeholders only.
+- The app has not been installed/run on a physical Android device or
+  tested against a real Bluetooth thermal printer.
+
+## 10. 2026-12-06 — slice v0.2.0: onboarding, login, company/POS selection
+
+First real feature slice, fully wired end to end in the UI
+(Onboarding -> Login -> Company/POS selection -> Printer placeholder
+-> Cashier placeholder). Printer settings, Cashier, Attendance calls
+and the revenue dashboard are still placeholders.
+
+### What was implemented
+
+- `OdooClient.kt` — OkHttp 4.12.0 client for Odoo's standard JSON-RPC
+  endpoint `POST {url}/jsonrpc` (service "common" /
+  "object", NOT the JSON-2 API used by the Muse-side tools):
+  - `testConnection()` — `GET {url}/web/version` (public). Shows
+    reachable/unreachable and the Odoo version when detectable
+    ("19.0-20260817" for distrosaja.id, verified with curl).
+  - `authenticate(db, login, password)` — service "common", method
+    "authenticate", args `[db, login, password, {}]`; returns uid or
+    null on wrong credentials.
+  - `searchRead(db, uid, password, model, fields, domain, limit)` —
+    service "object", method "execute_kw",
+    args `[db, uid, password, model, "search_read", [domain], kwargs]`.
+  - All calls in this slice are read-only (authenticate + search_read);
+    nothing is created or modified in Odoo. Errors are mapped to plain
+    Indonesian messages (wrong credentials, host not found, timeout,
+    HTTPS failure).
+- `Prefs.kt` — SharedPreferences "saja_pos": server URL, database,
+  username, uid, company id/name, POS config id/name. The password is
+  NOT stored here.
+- `SecureStore.kt` — password encrypted with the Android Keystore
+  (AES/GCM, key alias `saja_pos_password`); only IV + ciphertext
+  (base64) is kept in SharedPreferences. Chosen over
+  EncryptedSharedPreferences: the androidx.security:security-crypto
+  artifact (plus its Tink closure) cannot be fetched in this build VM,
+  while the Keystore APIs ship in the Android SDK itself.
+- `MainActivity.kt` — new `LOGIN` route; launch routing by saved
+  state (no URL -> Onboarding; no uid/password -> Login; else ->
+  Company). URL normalization: trim, strip trailing slash, prepend
+  `https://` when no scheme. Onboarding has a Test Connection button
+  plus Save & Continue. Login has database + username + password
+  fields with plain-language errors. Company screen loads
+  `res.company` search_read (id, name) and `pos.config` search_read
+  (id, name, company_id), lists only companies that have at least one
+  POS config, then lists that company's POS configs; the chosen
+  company + config are saved persistently. Background work on plain
+  threads with `runOnUiThread` (no coroutines dependency).
+- Layouts: `screen_onboarding.xml` (status text + Tes Koneksi button),
+  new `screen_login.xml`, `screen_company.xml` rewritten as a
+  ListView + status + Muat Ulang / Kembali.
+- JSON parsing uses `org.json` (built into Android). The
+  kotlinx-serialization-json and DataStore Preferences dependencies
+  declared in v0.1.0 are NOT used and were removed from
+  `app/build.gradle.kts` (they remain in `libs.versions.toml`).
+
+### Dependencies fetched with curl (manual-build/deps)
+
+- `okhttp-4.12.0.jar` (789,531 bytes), `okio-jvm-3.6.0.jar`
+  (359,580 bytes), `annotations-13.0.jar` (17,536 bytes) — from
+  repo1.maven.org. `manual-build/build.sh` now puts them on the
+  kotlinc classpath and into d8, and passes
+  `--version-name 0.2.0` to aapt2 link. `app/build.gradle.kts`
+  versionName bumped to 0.2.0 to match.
+
+### Verification — APK built and signed
+
+- Path: `app/build/outputs/apk/debug/app-debug.apk`
+- Size: **3.4 MB** (3,483,549 bytes — OkHttp/okio/kotlin-stdlib now
+  included; v0.1.0 was 30 KB)
+- `aapt2 dump badging`: package `id.distrosaja.pos`, versionCode 1,
+  versionName 0.2.0, compileSdk 34; launchable activity
+  `id.distrosaja.pos.MainActivity`.
+- `apksigner verify`: **Verifies** — v1, v2, v3 schemes true, 1 signer.
+- Dex contains `OdooClient`, `Prefs`, `SecureStore`,
+  `okhttp3/OkHttpClient`; APK contains `screen_login.xml`.
+- Known harmless warnings (same as v0.1.0): d8 8.2.2 cannot parse
+  Kotlin 2.0.21 metadata ("malformed kotlin.Metadata").
+- Endpoint check from this VM: `GET https://distrosaja.id/web/version`
+  returns `{"version": "19.0-20260817"}`. A direct `POST
+  /jsonrpc` authenticate test from this VM was denied by the sandbox
+  egress policy (policy_denied for POST /jsonrpc in this session),
+  NOT by Odoo — the call itself is standard Odoo JSON-RPC and must be
+  verified on the device (see "How to test" below).
+
+### How to test on a device
+
+1. Install `app/build/outputs/apk/debug/app-debug.apk` (sideload).
+2. Onboarding: enter `distrosaja.id` (or `https://distrosaja.id`) ->
+   Tes Koneksi should show "Terhubung — Odoo 19.0-20260817" ->
+   Simpan & Lanjutkan.
+3. Login: database `distrosaja`, username + password of an Odoo user
+   with POS access. Wrong credentials must show "Login gagal —
+   periksa nama database, username, dan password."
+4. Company/POS: the list must show the company (or companies) that
+   have a POS config; tap one, then tap one of its POS configs — the
+   app continues to the Printer settings placeholder.
+5. Kill and reopen the app: with a saved login it must go straight to
+   Company/POS selection (server URL + credentials are persisted).
+
+### Left for the next slice
+
+- Printer discovery (Bluetooth SPP), printer selection + paper size
+  58/80mm, test print, ESC/POS receipt printing.
+- Cashier: product list (with variant prices), cart, Cash/Bank
+  payment, create pos.order, print receipt.
+- Attendance calls: hr.employee list, hr.attendance create/write
+  (check-in / check-out); employee identification decision still open
+  (selection list vs PIN).
+- Daily revenue dashboard queries: pos.session / pos.order /
+  pos.payment for today's totals by payment method.
+- The app has still not been run on a physical Android device; the
+  login/company flow above is verified at the build + endpoint level
+  only.
+
+## 2026-12-06 (lanjutan, sore) — v0.2.0: logika Odoo tahap pertama
+
+Setelah laporan v0.1.0, pembangunan berlanjut ke slice pertama:
+
+- `OdooClient.kt` (146 baris): client JSON-RPC minimal — tes koneksi
+  via GET `/web/version`, login via `/jsonrpc` `authenticate`,
+  `search_read` read-only untuk `res.company` + `pos.config`.
+  Tidak ada record Odoo yang dibuat/diubah di slice ini.
+- `MainActivity.kt` (394 baris): layar onboarding (input + simpan URL
+  server, normalisasi URL, pesan error ramah), login, pilih perusahaan
+  (multi-company) + konfigurasi POS, plus placeholder kasir, printer,
+  absensi, dashboard, pengaturan.
+- `Prefs.kt` (DataStore) + `SecureStore.kt` (penyimpanan kredensial).
+- `build.gradle.kts`: versionName menjadi `0.2.0` (versionCode tetap 1).
+- APK hasil build manual 6 Des 2026 15:25 WIB:
+  `app/build/outputs/apk/debug/app-debug.apk`, **3.483.549 byte**,
+  SHA-256 `2a9b61d75cfa6de490de37585843dc4a5d01f06662086d74c6305c65321eb7a8`,
+  versionName `0.2.0`. Membesar dari v0.1.0 (30 KB) karena sudah
+  menyertakan OkHttp/okio untuk client Odoo.
+- Koreksi atas §8–§9 di atas: klaim "belum ada logika Odoo" hanya
+  berlaku untuk v0.1.0; di v0.2.0 koneksi + login + pilih
+  perusahaan/POS sudah ada (read-only).
+- Repo GitHub: **`cukdus/universal-odoo-POS-android`** (dibuat Hana 6 Des
+  2026, public). Pembuatan lewat API gagal (403 "Resource not
+  accessible by integration" — GitHub App tidak punya izin membuat
+  repo); repo dibuat manual oleh Hana, lalu kode + dokumentasi diunggah
+  lewat GitHub connector. File APK biner tidak bisa diunggah lewat
+  connector itu — hanya file teks — jadi APK dicatat hash-nya di
+  CHANGELOG.md dan dibagikan terpisah.
