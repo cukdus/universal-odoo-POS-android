@@ -1,98 +1,108 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PIN login (v0.9.0): cashier in a DROPDOWN (Spinner) instead of
-     a list — the design (Penpot "01 — PIN Login") uses a dropdown
-     because many cashiers may work each day. The pad buttons are
-     built in code (MainActivity.showPinLogin) into pin_pad.
+<!-- PIN login (v0.10.0, revisi 7): cashier in a DROPDOWN (Spinner).
+     The PIN is shown as one bordered BOX per digit (pin_boxes,
+     built in code — 12 boxes = PinLogin.MAX_PIN_LENGTH; a filled
+     digit shows "•", an empty box stays visible) instead of flat
+     dots. The "Masuk" button sits DIRECTLY UNDER the PIN boxes.
+     The whole screen scrolls, so Masuk is always reachable.
+     Order (portrait, one column): dropdown, PIN boxes, Masuk,
+     keypad, status, Coba Lagi, Login dengan password, Kembali.
      Landscape variant: layout-land/screen_pin_login.xml, same IDs. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="@color/pos_background"
-    android:padding="16dp">
+    android:fillViewport="true">
 
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Pilih kasir, lalu masukkan PIN."
-        android:textSize="17sp"
-        android:textStyle="bold" />
+        android:orientation="vertical"
+        android:padding="16dp">
 
-    <Spinner
-        android:id="@+id/cashier_spinner"
-        android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:layout_marginTop="16dp"
-        android:background="@drawable/input_bg"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Pilih kasir, lalu masukkan PIN."
+            android:textSize="17sp"
+            android:textStyle="bold" />
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:gravity="center"
-        android:text="Ketuk untuk mengganti kasir"
-        android:textColor="@color/pos_text_secondary"
-        android:textSize="13sp" />
+        <Spinner
+            android:id="@+id/cashier_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/input_bg"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp" />
 
-    <TextView
-        android:id="@+id/pin_dots"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:gravity="center"
-        android:text=""
-        android:textSize="28sp" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:text="Ketuk untuk mengganti kasir"
+            android:textColor="@color/pos_text_secondary"
+            android:textSize="13sp" />
 
-    <GridLayout
-        android:id="@+id/pin_pad"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:layout_marginTop="8dp"
-        android:columnCount="3" />
+        <!-- PIN boxes (v0.10.0, revisi 7): one bordered box per
+             digit, filled in code from PinLogin.pinBoxStates. -->
+        <LinearLayout
+            android:id="@+id/pin_boxes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal" />
 
-    <TextView
-        android:id="@+id/status_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center"
-        android:text=""
-        android:textColor="@color/pos_text_secondary"
-        android:textSize="14sp" />
+        <Button
+            android:id="@+id/btn_pin_enter"
+            style="@style/PosButtonPrimary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Masuk" />
 
-    <Button
-        android:id="@+id/btn_pin_enter"
-        style="@style/PosButtonPrimary"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="Masuk" />
+        <GridLayout
+            android:id="@+id/pin_pad"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="16dp"
+            android:columnCount="3" />
 
-    <Button
-        android:id="@+id/btn_pin_retry"
-        style="@style/PosButtonSecondary"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Coba Lagi" />
+        <TextView
+            android:id="@+id/status_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:text=""
+            android:textColor="@color/pos_text_secondary"
+            android:textSize="14sp" />
 
-    <Button
-        android:id="@+id/btn_password_login"
-        style="@style/PosButtonSecondary"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Login dengan password" />
+        <Button
+            android:id="@+id/btn_pin_retry"
+            style="@style/PosButtonSecondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Coba Lagi" />
 
-    <Button
-        android:id="@+id/btn_back"
-        style="@style/PosButtonSecondary"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Kembali" />
+        <Button
+            android:id="@+id/btn_password_login"
+            style="@style/PosButtonSecondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Login dengan password" />
 
-</LinearLayout>
+        <Button
+            android:id="@+id/btn_back"
+            style="@style/PosButtonSecondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Kembali" />
+
+    </LinearLayout>
+</ScrollView>

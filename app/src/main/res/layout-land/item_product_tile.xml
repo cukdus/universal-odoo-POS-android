@@ -64,6 +64,24 @@
             android:textSize="11sp"
             android:visibility="gone" />
 
+        <!-- Stock badge (v0.10.0, revisi 1): total inventory of the
+             template ("Stok 12" green, "Habis" red); hidden when
+             the stock is unknown. -->
+        <TextView
+            android:id="@+id/tile_stock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:background="@drawable/stock_badge"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:textColor="@android:color/white"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
     </LinearLayout>
 
 </LinearLayout>

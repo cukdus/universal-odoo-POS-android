@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cashier, landscape (v0.9.0, desain Penpot "02 — Kasir
+<!-- Cashier, landscape (v0.10.0, desain Penpot "02 — Kasir
      (Landscape)" + "HP — Kasir (Landscape)"): grid produk di kiri,
      panel keranjang di kanan. ID view sama persis dengan
      layout/screen_cashier.xml (portrait) dan
-     layout-sw600dp/screen_cashier.xml (tablet). -->
+     layout-sw600dp-land/screen_cashier.xml (tablet landscape).
+     v0.10.0 (revisi 2 + 3): header hanya teks sesi + tombol ☰ —
+     Pesanan / Tutup Sesi / Muat Ulang / Absensi / Pendapatan /
+     Settings / Ganti Kasir pindah ke menu hamburger; tombol
+     Cetak Ulang pindah ke halaman Pesanan (per baris pesanan).
+     Panel keranjang hanya Bayar + Bersihkan Keranjang.
+     v0.10.0 (revisi 6): offline_text banner saat kasir jalan
+     dari cache lokal. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -20,7 +27,8 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
             <TextView
                 android:id="@+id/session_text"
@@ -31,29 +39,26 @@
                 android:textStyle="bold" />
 
             <Button
-                android:id="@+id/btn_session_orders"
+                android:id="@+id/btn_menu"
                 style="@style/PosButtonSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Pesanan" />
-
-            <Button
-                android:id="@+id/btn_close_session"
-                style="@style/PosButtonSmall"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:text="Tutup Sesi" />
-
-            <Button
-                android:id="@+id/btn_reload"
-                style="@style/PosButtonSmall"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:text="Muat Ulang" />
+                android:text="☰"
+                android:textSize="18sp" />
 
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/offline_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@color/ios_yellow"
+            android:padding="6dp"
+            android:text=""
+            android:textColor="@color/pos_text_primary"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/status_text"
@@ -242,52 +247,12 @@
                 android:text="Bayar" />
 
             <Button
-                android:id="@+id/btn_reprint"
-                style="@style/PosButtonSecondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Cetak Ulang Struk Terakhir" />
-
-            <Button
                 android:id="@+id/btn_clear"
                 style="@style/PosButtonSecondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:text="Bersihkan Keranjang" />
-
-            <Button
-                android:id="@+id/btn_attendance"
-                style="@style/PosButtonSecondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="Absensi" />
-
-            <Button
-                android:id="@+id/btn_dashboard"
-                style="@style/PosButtonSecondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Pendapatan Hari Ini" />
-
-            <Button
-                android:id="@+id/btn_settings"
-                style="@style/PosButtonSecondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Settings" />
-
-            <Button
-                android:id="@+id/btn_switch_cashier"
-                style="@style/PosButtonSecondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Ganti Kasir" />
 
         </LinearLayout>
     </ScrollView>

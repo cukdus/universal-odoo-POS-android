@@ -64,6 +64,22 @@ enum class LoginMode { PIN, PASSWORD }
 
 object PinLogin {
 
+    /**
+     * Maximum PIN digits the pad accepts (v0.7.0: the pad capped
+     * entry at 12). v0.10.0 renders one box per digit (revisi 7),
+     * so the box count follows this constant — the verification
+     * logic (SHA-1 via load_data) is untouched.
+     */
+    const val MAX_PIN_LENGTH = 12
+
+    /**
+     * Which of the MAX_PIN_LENGTH boxes show a filled dot for
+     * [enteredLength] typed digits (v0.10.0, revisi 7). Out-of-range
+     * lengths are clamped.
+     */
+    fun pinBoxStates(enteredLength: Int): List<Boolean> =
+        List(MAX_PIN_LENGTH) { it < enteredLength.coerceIn(0, MAX_PIN_LENGTH) }
+
     /** Lowercase hex SHA-256 of [input] (UTF-8). */
     fun sha256Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256")

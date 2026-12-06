@@ -26,7 +26,17 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|keyboardHidden">
+            android:configChanges="keyboardHidden">
+            <!-- v0.10.0, koreksi revisi 5: orientasi TIDAK lagi
+                 ditangani di sini — rotasi HARUS me-recreate activity
+                 (standar Android) supaya layout mengikuti orientasi:
+                 tablet portrait = 1 kolom (layout-sw600dp-port),
+                 tablet landscape = 2 kolom (layout-sw600dp-land).
+                 v0.9.0 mendeklarasikan orientation|screenSize di
+                 sini, sehingga rotasi tidak me-recreate activity
+                 dan tampilan terkunci 2 kolom di semua orientasi
+                 (keluhan pemilik). Keranjang + rute dipulihkan
+                 lewat onSaveInstanceState (lihat MainActivity). -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

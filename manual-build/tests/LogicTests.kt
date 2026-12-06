@@ -23,6 +23,9 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/Revenue.kt \
  *     app/src/main/java/id/distrosaja/pos/VariantSelection.kt \
  *     app/src/main/java/id/distrosaja/pos/ShopProduct.kt \
+ *     app/src/main/java/id/distrosaja/pos/PosModels.kt \
+ *     app/src/main/java/id/distrosaja/pos/DataCache.kt \
+ *     app/src/main/java/id/distrosaja/pos/CashierMenu.kt \
  *     manual-build/tests/LogicTests.kt
  *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
  *     id.distrosaja.pos.LogicTestsKt
@@ -998,6 +1001,155 @@ fun main() {
         val oneFeed = byteArrayOf(0x1B, 0x32, 0x0A, 0x1B, 0x61, 0x00, 0x1B, 0x61, 0x01)
         check("logo exactly one feed after width $w", byteIndexOf(builtCentered, oneFeed) >= 0)
     }
+
+    // ---- v0.10.0: inventory qty (revisi 1 + 4) ----
+    // qty_available per varian (Double? — null = tidak diketahui,
+    // mis. server tidak mengembalikannya). Aturan: total template =
+    // jumlah qty varian; varian 0 = "Habis" dan tidak bisa dipilih.
+    val qtyVariants = listOf(
+        ProductVariant(1L, setOf(588L, 591L, 593L), 170000.0, 3.0),
+        ProductVariant(2L, setOf(588L, 591L, 594L), 170000.0, 0.0),
+        ProductVariant(3L, setOf(588L, 592L, 593L), 155000.0, 5.0),
+        ProductVariant(4L, setOf(589L, 591L, 593L), 170000.0, null)
+    )
+    check("qty total known", VariantSelection.totalQty(qtyVariants.take(3)) == 8.0)
+    check("qty total null when any unknown", VariantSelection.totalQty(qtyVariants) == null)
+    check("qty total empty is 0", VariantSelection.totalQty(emptyList()) == 0.0)
+    check(
+        "qty value Size M all",
+        VariantSelection.availableQtyForValue(qtyVariants.take(3), emptyMap(), 2L, 588L) == 8.0
+    )
+    check(
+        "qty value Size M when Panjang picked",
+        VariantSelection.availableQtyForValue(qtyVariants.take(3), mapOf(3L to 591L), 2L, 588L) == 3.0
+    )
+    check(
+        "qty value Doreng when Panjang picked",
+        VariantSelection.availableQtyForValue(qtyVariants.take(3), mapOf(3L to 591L), 5L, 593L) == 3.0
+    )
+    check(
+        "qty value null when any unknown",
+        VariantSelection.availableQtyForValue(qtyVariants, emptyMap(), 3L, 591L) == null
+    )
+    check("qty text sisa", VariantSelection.qtyText(3.0) == "sisa 3")
+    check("qty text habis", VariantSelection.qtyText(0.0) == "Habis")
+    check("qty text unknown empty", VariantSelection.qtyText(null) == "")
+    check("qty text fractional", VariantSelection.qtyText(2.5) == "sisa 2.5")
+    check("qty badge stok", VariantSelection.stockBadgeText(8.0) == "Stok 8")
+    check("qty badge habis", VariantSelection.stockBadgeText(0.0) == "Habis")
+    check("qty badge unknown null", VariantSelection.stockBadgeText(null) == null)
+    val badgeShop = ShopProduct(
+        174L, "NS Kempol", null, listOf(3L),
+        listOf(
+            ShopVariant(CartProduct(1L, "NS Kempol", 170000.0, emptyList(), 1L), setOf(588L, 591L, 593L), null, null, 3.0),
+            ShopVariant(CartProduct(2L, "NS Kempol", 170000.0, emptyList(), 1L), setOf(588L, 591L, 594L), null, null, 0.0)
+        ),
+        emptyList(), "NS Kempol"
+    )
+    check("shop total qty", badgeShop.totalQty == 3.0)
+    check("shop badge text", badgeShop.stockBadgeText == "Stok 3")
+    val emptyShop = badgeShop.copy(
+        variants = listOf(
+            ShopVariant(CartProduct(1L, "NS Kempol", 170000.0, emptyList(), 1L), setOf(588L, 591L, 593L), null, null, 0.0)
+        )
+    )
+    check("shop badge habis", emptyShop.stockBadgeText == "Habis")
+    val unknownShop = badgeShop.copy(
+        variants = listOf(
+            ShopVariant(CartProduct(1L, "NS Kempol", 170000.0, emptyList(), 1L), setOf(588L, 591L, 593L), null, null, null)
+        )
+    )
+    check("shop badge unknown null", unknownShop.stockBadgeText == null)
+
+    // ---- v0.10.0: hamburger menu (revisi 2 + 3) ----
+    // Satu menu ☰ berisi 7 aksi, urutan tetap: Pesanan, Tutup Sesi,
+    // Muat Ulang, Absensi, Pendapatan Hari Ini, Settings, Ganti Kasir.
+    check(
+        "menu items order",
+        CashierMenu.items.map { it.label } == listOf(
+            "Pesanan", "Tutup Sesi", "Muat Ulang", "Absensi",
+            "Pendapatan Hari Ini", "Settings", "Ganti Kasir"
+        )
+    )
+    check("menu ids unique", CashierMenu.items.map { it.id }.toSet().size == 7)
+    check("menu has reprint nowhere", CashierMenu.items.none { it.label.contains("Cetak") })
+
+    // ---- v0.10.0: cart encode/decode (rotasi, revisi 5) ----
+    // Keranjang harus selamat dari recreate activity saat rotasi:
+    // diserialisasi ke Bundle sebagai JSON, lalu dipulihkan.
+    val rotCart = Cart()
+    rotCart.add(CartProduct(651L, "NS Kempol", 170000.0, listOf(9L), 1L, "M, Panjang, Doreng"), 2.0)
+    rotCart.add(CartProduct(619L, "NS Cinos", 135000.0, emptyList(), 1L), 1.0)
+    rotCart.setDiscount(651L, 10.0)
+    val rotJson = rotCart.encode()
+    val rotLines = Cart.decode(rotJson)
+    check("cart round-trip count", rotLines.size == 2)
+    check("cart round-trip first", rotLines[0].product.id == 651L && rotLines[0].qty == 2.0 && rotLines[0].discount == 10.0)
+    check("cart round-trip label", rotLines[0].product.variantLabel == "M, Panjang, Doreng")
+    check("cart round-trip tax", rotLines[0].product.taxIds == listOf(9L))
+    check("cart round-trip total", rotLines.sumOf { it.amount() } == rotCart.total())
+    check("cart decode corrupt empty", Cart.decode("bukan json") == emptyList<CartLine>())
+    check("cart decode blank empty", Cart.decode("") == emptyList<CartLine>())
+    val restoredCart = Cart()
+    restoredCart.restore(rotLines)
+    check("cart restore total", restoredCart.total() == rotCart.total())
+
+    // ---- v0.10.0: local data cache (revisi 6) ----
+    // Produk (TANPA gambar), kategori, metode bayar, sesi, pesanan
+    // sesi + stempel waktu — disimpan lokal, dipakai saat offline.
+    val cacheProducts = listOf(
+        ShopProduct(
+            174L, "NS Kempol", null, listOf(3L),
+            listOf(
+                ShopVariant(CartProduct(651L, "NS Kempol", 170000.0, listOf(9L), 1L), setOf(587L, 588L, 591L, 593L), "NS-K-001", "NSK-M-P-D", 3.0),
+                ShopVariant(CartProduct(652L, "NS Kempol", 155000.0, listOf(9L), 1L), setOf(587L, 588L, 592L, 593L), null, null, 0.0)
+            ),
+            kempolPtavs, "NS Kempol NS-K-001"
+        )
+    )
+    val cacheData = CachedShopData(
+        products = cacheProducts,
+        categories = listOf(PosCategory(3L, "Fashion", null), PosCategory(4L, "T-Shirt", 3L)),
+        methods = listOf(PaymentMethod(1L, "Cash", true), PaymentMethod(2L, "Bank", false)),
+        sessionId = 7L,
+        sessionName = "Distro SaJa/00007",
+        orders = listOf(SessionOrder(10L, "260-1-000007", "2026-12-06 13:31:00", 170000.0, "paid", "")),
+        cachedAt = 1796500000000L
+    )
+    val cacheJson = DataCache.encode(cacheData)
+    val cacheBack = DataCache.decode(cacheJson)
+    check("cache round-trip not null", cacheBack != null)
+    check("cache round-trip product", cacheBack?.products?.get(0)?.name == "NS Kempol")
+    check("cache round-trip no image", cacheBack?.products?.get(0)?.imageBase64 == null)
+    check("cache round-trip qty", cacheBack?.products?.get(0)?.variants?.get(0)?.qtyAvailable == 3.0)
+    check("cache round-trip qty zero", cacheBack?.products?.get(0)?.variants?.get(1)?.qtyAvailable == 0.0)
+    check("cache round-trip barcode", cacheBack?.products?.get(0)?.variants?.get(0)?.barcode == "NS-K-001")
+    check("cache round-trip ptav", cacheBack?.products?.get(0)?.ptavs?.size == kempolPtavs.size)
+    check("cache round-trip category", cacheBack?.categories?.map { it.id } == listOf(3L, 4L))
+    check("cache round-trip method", cacheBack?.methods?.map { it.name } == listOf("Cash", "Bank"))
+    check("cache round-trip session", cacheBack?.sessionId == 7L && cacheBack?.sessionName == "Distro SaJa/00007")
+    check("cache round-trip order", cacheBack?.orders?.get(0)?.ref == "260-1-000007")
+    check("cache round-trip time", cacheBack?.cachedAt == 1796500000000L)
+    check("cache decode corrupt null", DataCache.decode("bukan json") == null)
+    check("cache decode blank null", DataCache.decode("") == null)
+    check("cache decode empty obj not null", DataCache.decode("{}") != null)
+    // 1796500000000 ms = 2026-12-06 02:46 WIB.
+    check(
+        "cache offline banner text",
+        DataCache.offlineBannerText(1796500000000L) == "Offline — data terakhir 6 Des 2026, 02:46"
+    )
+
+    // ---- v0.10.0: PIN boxes (revisi 7) ----
+    // PIN ditampilkan sebagai kotak per digit (bukan titik-titik
+    // flat): jumlah kotak = panjang PIN yang didukung (12, batas
+    // yang dipakai pad sejak v0.7.0 — logika verifikasi tidak
+    // berubah). Kotak terisi menunjukkan "•".
+    check("pin max length 12", PinLogin.MAX_PIN_LENGTH == 12)
+    check("pin boxes empty", PinLogin.pinBoxStates(0) == List(12) { false })
+    check("pin boxes 3 filled", PinLogin.pinBoxStates(3) == List(12) { it < 3 })
+    check("pin boxes full", PinLogin.pinBoxStates(12).all { it })
+    check("pin boxes over max capped", PinLogin.pinBoxStates(99) == List(12) { true })
+    check("pin boxes negative empty", PinLogin.pinBoxStates(-1) == List(12) { false })
 
     println()
     if (failures == 0) {

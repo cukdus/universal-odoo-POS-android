@@ -3,6 +3,113 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.10.0 — 7 Desember 2026
+
+Tujuh revisi pemilik dari uji v0.9.0 di tabletnya (foto 7 Des 2026
+01:04 WIB). Semua perilaku lama dipertahankan kecuali yang disebut.
+
+- **Revisi 1 — badge stok di kartu produk:** setiap tile produk
+  menampilkan badge total stok (jumlah `qty_available` seluruh
+  variannya): "Stok N" hijau, "Habis" merah bila total 0, badge
+  hilang bila stok tidak terbaca. `qty_available` diambil lewat
+  search_read terpisah (best-effort, dibungkus try/catch) agar
+  kasir tidak rusak bila field tidak terbaca; field diverifikasi
+  ada dan terbaca (probe Odoo Direct, admin key) sebelum dihubungkan
+  ke UI. Logika murni di ShopProduct.kt (`totalQty`,
+  `stockBadgeText`).
+- **Revisi 2 — cetak ulang pindah ke halaman Pesanan:** tombol
+  "CETAK ULANG STRUK TERAKHIR" dihapus dari panel keranjang.
+  Setiap baris di halaman Pesanan kini punya tombol "Cetak Ulang"
+  yang mencetak struk PESANAN ITU (baris + pembayaran +
+  access_token/QR dibaca dari Odoo, struk dibangun ulang dengan
+  builder struk aplikasi yang sama; `reprintOrder()` di
+  MainActivity.kt, layout baris baru `item_session_order.xml`).
+- **Revisi 2 + 3 — menu hamburger (☰):** header kasir kini hanya
+  teks sesi + tombol ☰. Menu berisi 7 item berurutan: Pesanan,
+  Tutup Sesi, Muat Ulang, Absensi, Pendapatan Hari Ini, Settings,
+  Ganti Kasir. Header "Sesi: ... + PESANAN / TUTUP SESI / MUAT
+  ULANG" dan tombol nav bawah dihapus dari layout; perilaku setiap
+  aksi sama persis (Tutup Sesi tetap hanya dialog penjelasan —
+  penutupan sesi tetap di POS web Odoo). BERSIHKAN KERANJANG tetap
+  di panel keranjang. Logika menu murni di CashierMenu.kt.
+- **Revisi 4 — stok varian di dialog pilih varian:** tiap chip
+  atribut menampilkan sisa stok variannya ("M — sisa 3",
+  "L — Habis"; stok dihitung dari varian yang cocok dengan pilihan
+  atribut LAIN). Varian 0 stok tampil abu-abu (alpha 0.5) dan
+  TIDAK bisa dipilih/ditambah — perilaku POS standar; pemilik
+  bisa minta diubah. Tombol "Tambah ke Keranjang" aktif hanya bila
+  tepat 1 varian TERSEDIA cocok (aturan lama + stok), dengan
+  info "Varian ini habis." bila satu-satunya yang cocok habis.
+  Logika murni di VariantSelection.kt
+  (`availableQtyForValue`, `qtyText`).
+- **Revisi 5 — KOREKSI pemilik: orientasi TIDAK dikunci.**
+  Instruksi awal (kunci orientasi saat aplikasi dibuka) SALAH dan
+  diganti pemilik 7 Des 2026 01:08 WIB: yang mengikuti orientasi
+  adalah TAMPILANNYA. Tablet portrait = 1 kolom
+  (`layout-sw600dp-port/screen_cashier`, satu kolom + cart bar +
+  bottom sheet seperti HP portrait); tablet landscape = 2 kolom
+  (`layout-sw600dp-land/screen_cashier`); HP portrait 1 kolom, HP
+  landscape 2 kolom seperti sebelumnya. Memutar device HARUS
+  mengganti layout secara live (recreate activity standar Android).
+  Akar masalah v0.9.0: manifest mendeklarasikan
+  `configChanges="orientation|screenSize|keyboardHidden"` sehingga
+  activity tidak pernah di-recreate — kini hanya
+  `configChanges="keyboardHidden"`, tanpa `requestedOrientation`
+  di mana pun. Rotasi memulihkan keranjang + kasir terpilih +
+  rute lewat onSaveInstanceState (companion `rotating` hanya
+  membedakan recreate karena rotasi dari proses yang mati — login
+  PIN tetap diminta bila proses di-restart).
+- **Revisi 6 — cache data lokal (tahan offline):** setelah login
+  berhasil, produk + kategori + metode bayar + header sesi +
+  daftar pesanan sesi disimpan sebagai JSON di internal storage
+  (`pos_cache.json`, tanpa gambar produk, tanpa kredensial/PIN/
+  hash PIN). Bila muat dari server gagal tapi cache ada, kasir
+  langsung tampil dari cache dengan banner "Offline — data
+  terakhir <tanggal, jam>" dan tetap bisa dipakai penuh (tambah
+  ke keranjang + bayar mengantre offline lewat PendingOrders
+  seperti biasa). "Muat Ulang" (di menu ☰) memaksa muat baru dari
+  server dan menyegarkan cache. Bila tidak ada cache dan tidak ada
+  koneksi, tetap tampil pesan jujur seperti sebelumnya. Halaman
+  Pesanan juga memakai cache (daftar pesanan terakhir) saat
+  offline. Logika murni di DataCache.kt (encode/decode round-trip
+  + teks banner).
+- **Revisi 7 — tombol "Masuk" login PIN selalu terjangkau:**
+  isian PIN kini kotak-kotak per digit (12 kotak = batas pad yang
+  sudah ada sejak v0.7.0, `PinLogin.MAX_PIN_LENGTH`; kotak putih
+  ber-border radius 8dp gaya iOS, digit terisi tampil "•",
+  kotak kosong tetap terlihat). Tombol "Masuk" ditaruh DI BAWAH
+  kotak PIN di kolom kiri (bukan di bawah keypad). Portrait satu
+  kolom: dropdown → kotak PIN → Masuk → keypad; landscape dua
+  kolom (kiri: dropdown + kotak PIN + Masuk; kanan: keypad) dan
+  kedua kolom bisa di-scroll sebagai pengaman. Keypad memakai
+  ukuran dp (portrait 88×64dp, landscape 72×48dp) menggantikan
+  piksel mentah lama yang membuat pad terlalu tinggi di layar
+  padat. Verifikasi PIN (SHA-1 via `pos.session.load_data`) dan
+  semua perilaku lain TIDAK berubah.
+- **TDD:** 379 assert JVM lolos (329 lama + 50 baru: badge stok,
+  ketersediaan varian, cache round-trip, teks banner offline,
+  daftar menu hamburger, kotak PIN).
+- **Verifikasi:** badging package id.distrosaja.pos versionCode 14
+  versionName 0.10.0 sdkVersion 26 targetSdkVersion 34; apksigner
+  verify: 1 signer; aapt2 dump resources + xmltree: 4 varian
+  layout/screen_cashier (default, land, sw600dp-port-v13,
+  sw600dp-land-v13), layout/dialog_cart, layout-land/
+  item_product_tile, layout/screen_pin_login + layout-land/
+  screen_pin_login (keduanya berisi btn_pin_enter; landscape:
+  4 Button, 2 ScrollView, 1 Spinner), layout/item_session_order
+  (1 Button Cetak Ulang + 1 TextView); semua 4 layout kasir
+  berisi btn_menu; manifest configChanges hanya keyboardHidden
+  (0x20), tanpa screenOrientation; dex: 0 kemunculan
+  "pos.receipt.design".
+- APK: 3.974.345 byte, SHA-256
+  5dcb81a4d67e75f0a024eccb3a279312a3890db3b03a7f708de5fac013d1b18e.
+- Masih belum bisa diverifikasi dari VM (hanya pemilik di
+  perangkat): badge stok di tile, menu hamburger, cetak ulang per
+  pesanan, chip varian habis, pergantian layout saat tablet
+  diputar (dan keranjang bertahan), banner offline + kasir dari
+  cache saat Wi-Fi/data mati, tombol Masuk di bawah kotak PIN di
+  landscape HP/tablet.
+
 ## v0.9.0 — 7 Desember 2026
 
 - **Implementasi desain Penpot "Universal Odoo POS — Polish" yang

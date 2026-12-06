@@ -36,11 +36,15 @@ data class VariantAttribute(
     val values: List<VariantValue>
 )
 
-/** One product.product variant: its Odoo id, its attribute values, its price. */
+/** One product.product variant: its Odoo id, its attribute values, its price.
+ * [qtyAvailable] is the variant's on-hand stock (product.product
+ * qty_available, v0.10.0) — null when unknown (e.g. the server did
+ * not return it); 0.0 means out of stock. */
 data class ProductVariant(
     val productId: Long,
     val ptavIds: Set<Long>,
-    val price: Double
+    val price: Double,
+    val qtyAvailable: Double? = null
 )
 
 object VariantSelection {
@@ -105,5 +109,51 @@ object VariantSelection {
         val max = variants.maxOf { it.price }
         return if (min == max) Money.formatRupiah(min)
         else "${Money.formatRupiah(min)} – ${Money.formatRupiah(max)}"
+    }
+
+    /**
+     * Total on-hand stock of a set of variants (v0.10.0, revisi 1):
+     * the product tile badge sums its variants. Null when ANY
+     * variant's stock is unknown — the badge is then hidden instead
+     * of showing a wrong number.
+     */
+    fun totalQty(variants: List<ProductVariant>): Double? {
+        var total = 0.0
+        for (variant in variants) {
+            val qty = variant.qtyAvailable ?: return null
+            total += qty
+        }
+        return total
+    }
+
+    /**
+     * On-hand stock of the variants that carry one attribute value
+     * (v0.10.0, revisi 4): the variant picker shows each chip's
+     * remaining stock, e.g. Size M = sum of all M variants that
+     * match the OTHER current selections. Null when any matching
+     * variant's stock is unknown.
+     */
+    fun availableQtyForValue(
+        variants: List<ProductVariant>,
+        selections: Map<Long, Long>,
+        attributeId: Long,
+        ptavId: Long
+    ): Double? {
+        val withValue = selections + (attributeId to ptavId)
+        return totalQty(matching(variants, withValue))
+    }
+
+    /** "sisa 3" / "Habis" / "" (unknown) — text after a picker chip (v0.10.0). */
+    fun qtyText(qty: Double?): String = when {
+        qty == null -> ""
+        qty <= 0.0 -> "Habis"
+        else -> "sisa ${Receipt.formatQty(qty)}"
+    }
+
+    /** Tile badge text (v0.10.0): "Stok 12", "Habis", or null (unknown — hidden). */
+    fun stockBadgeText(totalQty: Double?): String? = when {
+        totalQty == null -> null
+        totalQty <= 0.0 -> "Habis"
+        else -> "Stok ${Receipt.formatQty(totalQty)}"
     }
 }

@@ -1528,3 +1528,165 @@ Rencana (Superpowers: brainstorm -> plan -> TDD -> verifikasi):
   dengan banyak kasir, cart bar + bottom sheet di portrait HP,
   tile horizontal di landscape HP, padding/overflow teks di layar
   sempit.
+
+## v0.10.0 — Tujuh revisi pemilik dari uji v0.9.0 di tablet (plan, Superpowers)
+
+### Brainstorm (foto pemilik, 7 Des 2026 01:04 WIB)
+
+Pemilik menguji v0.9.0 di tablet dan mengirim foto beranotasi
+(`WhatsApp_Image_2026-12-07_at_00.46.2x.jpeg` dan
+`Screenshot_2026-12-06_165920.png` — yang terakhir menampilkan menu
+POS web Odoo dengan "Reload Data" sebagai acuan penyimpanan lokal).
+Enam revisi awal, lalu revisi 7 (tombol Masuk landscape) dan
+perincian revisi 7 (kotak PIN per digit, Masuk di bawah isian PIN),
+lalu KOREKSI revisi 5 (orientasi tidak dikunci):
+
+1. Badge stok di kartu produk (total `qty_available` varian;
+   "Habis" merah bila 0).
+2. Cetak ulang pindah dari panel keranjang ke halaman Pesanan
+   (satu tombol per pesanan) + menu hamburger (☰) untuk Absensi,
+   Pendapatan Hari Ini, Settings, Ganti Kasir.
+3. PESANAN, TUTUP SESI, MUAT ULANG juga masuk menu hamburger.
+4. Stok varian di dialog pilih varian ("M — sisa 3", "L — Habis");
+   varian 0 stok tidak bisa dipilih (perilaku POS standar).
+5. Tablet portrait = 1 kolom + orientasi mengikuti rotasi.
+6. Cache data lokal agar kasir tetap jalan saat koneksi putus
+   (seperti POS web Odoo).
+7. Tombol "Masuk" login PIN tidak terlihat di landscape.
+
+### Plan
+
+- TDD dulu: logika murni baru di file terpisah yang bisa diuji JVM
+  — `DataCache.kt` (encode/decode cache + teks banner offline),
+  `CashierMenu.kt` (daftar 7 item menu), `VariantSelection.kt`
+  (stok per nilai atribut), `ShopProduct.kt` (badge stok total),
+  `PinLogin.kt` (kotak PIN, `MAX_PIN_LENGTH` = 12, batas pad yang
+  sudah ada sejak v0.7.0), `Cart.kt` (encode/decode untuk
+  pemulihan saat rotasi).
+- `qty_available` diuji keterbacaannya lewat Odoo Direct
+  (fields_get + search_read, admin key) SEBELUM dihubungkan ke UI;
+  hasil: field ada (float, computed, tidak tersimpan) dan terbaca
+  dengan nilai nyata. Keterbacaan oleh akun layanan tidak bisa
+  diuji langsung (tanpa kata sandi, tidak boleh reset) — diambil
+  lewat search_read terpisah best-effort (try/catch): bila tidak
+  terbaca, badge hilang, kasir tetap jalan.
+- Layout per orientasi: `layout/` (HP portrait, 1 kolom),
+  `layout-land/` (HP landscape, 2 kolom),
+  `layout-sw600dp-port/` (tablet portrait, 1 kolom — BARU),
+  `layout-sw600dp-land/` (tablet landscape, 2 kolom — BARU);
+  `layout-sw600dp/` lama (2 kolom untuk kedua orientasi) dihapus.
+  Satu logika `showCashier()` untuk semua.
+- Build hanya lewat manual-build/build.sh; verifikasi badging +
+  apksigner + aapt2 dump resources/xmltree + 0 kemunculan
+  `pos.receipt.design` di dex.
+- **KOREKSI revisi 5 (pemilik, 7 Des 2026 01:08 WIB):** instruksi
+  awal "kunci orientasi saat aplikasi dibuka" SALAH. Yang benar:
+  orientasi TIDAK dikunci; yang mengikuti orientasi adalah
+  TAMPILANNYA. Akar masalah v0.9.0: manifest mendeklarasikan
+  `configChanges="orientation|screenSize|keyboardHidden"` sehingga
+  activity tidak pernah di-recreate saat diputar. Perbaikan:
+  `configChanges` tinggal `"keyboardHidden"`, tanpa
+  `requestedOrientation` di mana pun; layout per-orientasi di atas
+  yang menangani pergantian tampilan. Rotasi memulihkan keranjang
+  + kasir terpilih + rute lewat onSaveInstanceState.
+- **Perincian revisi 7 (pemilik, 7 Des 2026 01:12 WIB, dari foto
+  login landscape v0.9.0):** tombol "Masuk" ditaruh DI BAWAH
+  isian PIN (kolom kiri); isian PIN berupa kotak-kotak per digit
+  (border + radius, gaya kartu putih iOS; digit terisi tampil
+  "•", kotak kosong tetap terlihat; jumlah kotak mengikuti panjang
+  PIN yang didukung — 12, batas pad yang sudah ada); layar tetap
+  bisa di-scroll sebagai pengaman; landscape dua kolom (kiri:
+  dropdown + kotak PIN + Masuk; kanan: keypad); portrait satu
+  kolom (dropdown, kotak PIN, Masuk, keypad). Verifikasi PIN
+  (SHA-1 via `pos.session.load_data`) TIDAK berubah.
+
+### Implementasi (selesai 7 Des 2026)
+
+- File baru: `DataCache.kt`, `CashierMenu.kt`,
+  `drawable/stock_badge.xml` (hijau), `drawable/stock_badge_out.xml`
+  (merah), `drawable/pin_box.xml`, `layout/item_session_order.xml`
+  (baris pesanan + tombol "Cetak Ulang", `focusable="false"` agar
+  klik baris tetap jalan).
+- `PosModels.kt`: data class PaymentMethod/PosCategory/SessionOrder
+  dipindah keluar dari MainActivity.kt agar file murni/tes bisa
+  memakainya (MainActivity tetap kompilasi, paket sama).
+- `MainActivity.kt`: `loadData()` mengambil `qty_available` lewat
+  search_read terpisah (limit 500, per id produk) dan menempelkannya
+  ke `ShopVariant.qtyAvailable`; cache disimpan di thread latar
+  setelah muat berhasil (produk tanpa imageBase64, kategori,
+  metode, sesi, pesanan, waktu simpan); gagal muat → `loadFromCacheOrError`
+  → `applyCachedData` + banner offline; `cachedOrders` diperbarui
+  tiap muat Pesanan berhasil. `showCashier()`: satu `btn_menu` +
+  PopupMenu dari `CashierMenu.items`; listener lama diekstrak ke
+  fun lokal `openOrders()` / `closeSessionDialog()` /
+  `reloadData()`; teks status yang menyebut "Cetak Ulang Struk
+  Terakhir" diubah menunjuk halaman Pesanan. `showVariantDialog()`:
+  chip menampilkan sisa stok, nilai 0 stok dinonaktifkan (alpha
+  0.5), "Tambah" hanya untuk 1 varian tersedia, pemeriksaan ganda
+  di handler klik. `showSessionOrders()`: adapter kustom
+  (BaseAdapter) + `reprintOrder()` (baca pos.order + pos.order.line
+  + pos.payment best-effort, bangun PendingOrder uuid
+  "reprint-<id>", struk lewat builder yang sama, QR bila ada
+  access_token) + fallback cache. `showPinLogin()`: 12 kotak PIN
+  dibangun di kode, keypad berukuran dp (portrait 88×64dp,
+  landscape 72×48dp).
+- Layout ditulis ulang: `screen_cashier.xml` (portrait HP),
+  `layout-land/screen_cashier.xml`, `layout-sw600dp-port/` dan
+  `layout-sw600dp-land/screen_cashier.xml` (baru),
+  `screen_pin_login.xml` + `layout-land/screen_pin_login.xml`
+  (ScrollView; landscape dua kolom ScrollView), `dialog_cart.xml`
+  (btn_reprint dihapus), `item_product_tile.xml` +
+  `layout-land/item_product_tile.xml` (badge `tile_stock`),
+  `screen_session_orders.xml` (banner offline).
+- Manifest: `configChanges="orientation|screenSize|keyboardHidden"`
+  → `"keyboardHidden"` (dengan komentar soal bug kunci v0.9.0).
+  Versi: versionCode 14, versionName 0.10.0 (build.gradle.kts +
+  build.sh).
+- Perbaikan saat build: local fun `applyCachedData` harus
+  dideklarasikan SEBELUM `loadFromCacheOrError` yang memanggilnya
+  (local fun Kotlin tidak bisa dipanggil sebelum definisi) —
+  urutan ditukar, build lolos.
+
+### TDD + verifikasi (7 Des 2026)
+
+- 379 assert JVM LALU SEMUA (329 lama + 50 baru: badge stok,
+  ketersediaan varian, cache round-trip, teks banner offline,
+  daftar menu hamburger, kotak PIN). Satu ekspektasi tes sempat
+  salah (mengira Size M stok tak diketahui padahal varian Size 589)
+  — implementasi yang benar, tes diperbaiki.
+- Build: ./manual-build/build.sh sukses. Jejak stack R8
+  ("Should never be called") muncul di tengah log seperti v0.9.0
+  — peringatan internal d8/R8 yang tidak fatal, build lanjut
+  sampai DONE.
+- Verifikasi: badging package id.distrosaja.pos versionCode 14
+  versionName 0.10.0 sdkVersion 26 targetSdkVersion 34; apksigner
+  verify: 1 signer, Verified; aapt2 dump resources: 4 varian
+  layout/screen_cashier (default, land, sw600dp-port-v13,
+  sw600dp-land-v13), layout/dialog_cart, layout-land/
+  item_product_tile, layout/screen_pin_login + layout-land/
+  screen_pin_login, layout/item_session_order; xmltree: kedua
+  layout PIN login berisi btn_pin_enter (id 0x7f030012, 1×);
+  landscape PIN: 4 Button, 2 ScrollView, 1 Spinner; keempat
+  layout kasir berisi btn_menu (id 0x7f03000c, 1×); manifest
+  configChanges hanya 0x20 (keyboardHidden), tanpa
+  screenOrientation; dex: 0 kemunculan "pos.receipt.design".
+  (Catatan: aapt2 menormalisasi qualifier sw600dp-port/land
+  menjadi `layout-sw600dp-port-v13` / `layout-sw600dp-land-v13`
+  di dalam APK — itu nama hasil kompilasi, bukan file sumber.)
+- APK: 3.974.345 byte, SHA-256
+  5dcb81a4d67e75f0a024eccb3a279312a3890db3b03a7f708de5fac013d1b18e.
+- Masih belum bisa diverifikasi dari VM (hanya pemilik di
+  perangkat): badge stok di tile, menu hamburger, cetak ulang per
+  pesanan, chip varian habis (abu-abu, tidak bisa dipilih),
+  pergantian layout saat tablet diputar (dan keranjang bertahan),
+  banner offline + kasir dari cache saat Wi-Fi/data mati, tombol
+  Masuk di bawah kotak PIN di landscape HP/tablet, keypad yang
+  muat di tinggi landscape.
+- Keputusan yang perlu diketahui pemilik (revisi 4): varian
+  dengan stok 0 TIDAK bisa dipilih/ditambah — perilaku POS
+  standar; bila pemilik ingin varian habis tetap bisa dijual
+  (misalnya untuk pre-order), itu perubahan satu baris.
+- Catatan revisi 7: 12 kotak PIN karena pad menerima sampai 12
+  digit (batas lama sejak v0.7.0); bila PIN pemilik 4 digit,
+  8 kotak sisanya tetap kosong — jumlah kotak bisa diubah satu
+  baris bila pemilik mau.

@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cashier, tablet landscape (v0.10.0, koreksi revisi 5: tablet landscape = 2 kolom, desain Penpot "02 — Kasir
+     (Landscape)" + "HP — Kasir (Landscape)"): grid produk di kiri,
+     panel keranjang di kanan. ID view sama persis dengan
+     layout/screen_cashier.xml (portrait) dan
+     layout-sw600dp-land/screen_cashier.xml (tablet landscape).
+     v0.10.0 (revisi 2 + 3): header hanya teks sesi + tombol ☰ —
+     Pesanan / Tutup Sesi / Muat Ulang / Absensi / Pendapatan /
+     Settings / Ganti Kasir pindah ke menu hamburger; tombol
+     Cetak Ulang pindah ke halaman Pesanan (per baris pesanan).
+     Panel keranjang hanya Bayar + Bersihkan Keranjang.
+     v0.10.0 (revisi 6): offline_text banner saat kasir jalan
+     dari cache lokal. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:background="@color/pos_background"
+    android:padding="12dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1.6"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/session_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Sesi: —"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_menu"
+                style="@style/PosButtonSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="☰"
+                android:textSize="18sp" />
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/offline_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@color/ios_yellow"
+            android:padding="6dp"
+            android:text=""
+            android:textColor="@color/pos_text_primary"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/status_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Memuat…"
+            android:textColor="@color/pos_text_secondary"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/pending_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text=""
+            android:textColor="@color/pos_warning"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_retry"
+            style="@style/PosButtonSecondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Kirim Ulang Pesanan Tertunda"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/customer_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Pelanggan: Umum"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_customer"
+                style="@style/PosButtonSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Pilih Pelanggan" />
+
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/search_box"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/input_bg"
+            android:hint="Cari produk / barcode… (Enter untuk barcode)"
+            android:inputType="text"
+            android:imeOptions="actionSearch"
+            android:padding="10dp" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/category_bar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+
+        </HorizontalScrollView>
+
+        <!-- Sub-categories of the selected parent category (v0.4.1);
+             hidden when "Semua" is selected or the parent has no children. -->
+        <HorizontalScrollView
+            android:id="@+id/subcategory_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/subcategory_bar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+
+        </HorizontalScrollView>
+
+        <GridView
+            android:id="@+id/grid_products"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="8dp"
+            android:numColumns="auto_fit"
+            android:columnWidth="140dp"
+            android:stretchMode="columnWidth"
+            android:horizontalSpacing="8dp"
+            android:verticalSpacing="8dp" />
+
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:background="@drawable/card_bg"
+        android:elevation="2dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Keranjang:"
+                android:textStyle="bold" />
+
+            <ListView
+                android:id="@+id/list_cart"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="4dp" />
+
+            <TextView
+                android:id="@+id/discount_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text=""
+                android:textColor="@color/pos_danger" />
+
+            <TextView
+                android:id="@+id/total_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Total: Rp0"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Metode bayar:" />
+
+            <Spinner
+                android:id="@+id/method_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <EditText
+                android:id="@+id/tendered_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/input_bg"
+                android:hint="Uang diterima (Rp)"
+                android:inputType="number"
+                android:padding="10dp" />
+
+            <TextView
+                android:id="@+id/change_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Kembalian: —" />
+
+            <Button
+                android:id="@+id/btn_pay"
+                style="@style/PosButtonSuccess"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Bayar" />
+
+            <Button
+                android:id="@+id/btn_clear"
+                style="@style/PosButtonSecondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Bersihkan Keranjang" />
+
+        </LinearLayout>
+    </ScrollView>
+
+</LinearLayout>

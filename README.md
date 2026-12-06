@@ -76,10 +76,13 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.9.0** (7 Des 2026) — desain Penpot (warna sistem iOS)
-diterapkan: PIN login dropdown kasir, kasir responsif (portrait HP
-dengan cart bar + bottom sheet, landscape HP, tablet), semua layar
-di-restylke; struk cetak tidak berubah. Logo struk tetap **di tengah**
+ditulis: **v0.10.0** (7 Des 2026) — tujuh revisi pemilik dari uji
+v0.9.0: badge stok di tile produk, cetak ulang per pesanan +
+menu hamburger (☰), stok varian di dialog pilih varian, tablet
+portrait 1 kolom + layout mengikuti rotasi (orientasi TIDAK
+dikunci), cache data lokal agar kasir tetap jalan saat offline,
+dan tombol "Masuk" login PIN di bawah kotak PIN per digit.
+Struk cetak tidak berubah. Logo struk tetap **di tengah**
 dan border transparannya dipangkas sebelum di-scale (v0.8.1), jadi
 tidak ada lagi jarak kosong yang jauh ke info toko (foto struk order
 260-1-000007). Struk memakai **desain milik
@@ -169,7 +172,7 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (329 assert di v0.9.0)
+  tests/LogicTests.kt   # tes logika JVM (379 assert di v0.10.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

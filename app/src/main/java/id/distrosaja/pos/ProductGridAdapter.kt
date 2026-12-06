@@ -54,7 +54,8 @@ class ProductGridAdapter(
         val initial: TextView,
         val name: TextView,
         val price: TextView,
-        val variants: TextView
+        val variants: TextView,
+        val stock: TextView
     )
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -64,7 +65,8 @@ class ProductGridAdapter(
             view.findViewById(R.id.tile_initial),
             view.findViewById(R.id.tile_name),
             view.findViewById(R.id.tile_price),
-            view.findViewById(R.id.tile_variants)
+            view.findViewById(R.id.tile_variants),
+            view.findViewById(R.id.tile_stock)
         ).also { view.tag = it }
 
         val shop = items[position]
@@ -75,6 +77,24 @@ class ProductGridAdapter(
             holder.variants.visibility = View.VISIBLE
         } else {
             holder.variants.visibility = View.GONE
+        }
+        // v0.10.0 (revisi 1): inventory badge — total stock of the
+        // template. "Habis" (red) at 0, "Stok N" (green) above;
+        // hidden when the stock is unknown (server did not return
+        // qty_available, e.g. offline cache from an old load).
+        val badge = shop.stockBadgeText
+        if (badge == null) {
+            holder.stock.visibility = View.GONE
+        } else {
+            holder.stock.text = badge
+            holder.stock.setBackgroundResource(
+                if (shop.totalQty != null && shop.totalQty!! <= 0.0) {
+                    R.drawable.stock_badge_out
+                } else {
+                    R.drawable.stock_badge
+                }
+            )
+            holder.stock.visibility = View.VISIBLE
         }
 
         var bitmap = imageCache.get(shop.templateId)

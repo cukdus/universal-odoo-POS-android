@@ -19,8 +19,10 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -28,6 +30,7 @@ import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.PopupMenu
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
@@ -94,22 +97,6 @@ object Routes {
 data class PosConfig(val id: Long, val name: String)
 data class CompanyWithPos(val id: Long, val name: String, val configs: List<PosConfig>)
 
-/** A POS payment method that can be used from the app (cash / bank). */
-data class PaymentMethod(val id: Long, val name: String, val isCash: Boolean)
-
-/** A POS category (pos.category) for the filter bar. [parentId] null = root category. */
-data class PosCategory(val id: Long, val name: String, val parentId: Long? = null)
-
-/** One order of the current session, for the read-only orders list. */
-data class SessionOrder(
-    val id: Long,
-    val ref: String,
-    val dateOrder: String,
-    val total: Double,
-    val state: String,
-    val partnerName: String
-)
-
 class MainActivity : Activity() {
 
     private lateinit var container: FrameLayout
@@ -156,6 +143,40 @@ class MainActivity : Activity() {
     private var lastReceiptOrder: PendingOrder? = null
     private var lastReceiptRef: String? = null
 
+    /** Current screen route, for rotation restore (v0.10.0). */
+    private var currentRoute: String = Routes.LOGIN
+
+    /** Last successfully loaded session orders, for the offline cache (v0.10.0, revisi 6). */
+    private var cachedOrders: List<SessionOrder> = emptyList()
+
+    /** Local data cache file (v0.10.0, revisi 6): filesDir/pos_cache.json. */
+    private fun cacheFile(): File = File(filesDir, "pos_cache.json")
+
+    /**
+     * Writes [data] to the cache file. Best-effort: a failed write
+     * must never break the cashier.
+     */
+    private fun saveCacheData(data: CachedShopData) {
+        try {
+            FileOutputStream(cacheFile()).use {
+                it.write(DataCache.encode(data).toByteArray(Charsets.UTF_8))
+            }
+        } catch (_: Exception) {
+            // Ignore — the cache is a convenience, not a requirement.
+        }
+    }
+
+    /** Reads the cache file, or null when missing/corrupt. */
+    private fun readCacheData(): CachedShopData? {
+        val file = cacheFile()
+        if (!file.exists()) return null
+        return try {
+            DataCache.decode(file.readText(Charsets.UTF_8))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** Re-run after the Bluetooth permission dialog is answered. */
     private var pendingPrinterRefresh: (() -> Unit)? = null
 
@@ -177,6 +198,38 @@ class MainActivity : Activity() {
         sessionPassword = secureStore.loadPassword()
         refreshHeaderLogo()
 
+        // v0.10.0 (koreksi revisi 5): rotation recreates the
+        // activity (configChanges no longer handles orientation),
+        // so a rotation must NOT send a logged-in cashier back to
+        // the PIN screen, and must NOT empty a half-filled cart.
+        // `rotating` is a same-process flag (see onDestroy): it is
+        // true only for a rotation recreate, never for a fresh
+        // launch or a process restart — so a fresh launch still
+        // asks for the PIN as before.
+        val restoredRoute = if (rotating && savedInstanceState != null) {
+            cart.restore(Cart.decode(savedInstanceState.getString(KEY_SAVED_CART, "")))
+            selectedPartnerId = savedInstanceState.getLong(KEY_SAVED_PARTNER_ID, -1L)
+            selectedPartnerName = savedInstanceState.getString(KEY_SAVED_PARTNER_NAME, "") ?: ""
+            selectedPartnerPhone = savedInstanceState.getString(KEY_SAVED_PARTNER_PHONE, "") ?: ""
+            selectedPartnerAddress = savedInstanceState.getString(KEY_SAVED_PARTNER_ADDRESS, "") ?: ""
+            selectedPartnerVat = savedInstanceState.getString(KEY_SAVED_PARTNER_VAT, "") ?: ""
+            savedInstanceState.getString(KEY_SAVED_ROUTE, null)
+        } else {
+            null
+        }
+        rotating = false
+        if (restoredRoute != null && restoredRoute != Routes.LOGIN &&
+            restoredRoute != Routes.ONBOARDING
+        ) {
+            // The orders page needs the open session id, which is
+            // only known after the cashier loads — a rotation there
+            // returns to the cashier (one tap from the orders page).
+            showScreen(
+                if (restoredRoute == Routes.SESSION_ORDERS) Routes.CASHIER
+                else restoredRoute
+            )
+            return
+        }
         // v0.6.0: setup is asked once. When a server URL is saved the
         // app always opens on Login; Login routes on to the Cashier
         // when setup is done (see LaunchRoute).
@@ -186,7 +239,19 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_SAVED_CART, cart.encode())
+        outState.putString(KEY_SAVED_ROUTE, currentRoute)
+        outState.putLong(KEY_SAVED_PARTNER_ID, selectedPartnerId)
+        outState.putString(KEY_SAVED_PARTNER_NAME, selectedPartnerName)
+        outState.putString(KEY_SAVED_PARTNER_PHONE, selectedPartnerPhone)
+        outState.putString(KEY_SAVED_PARTNER_ADDRESS, selectedPartnerAddress)
+        outState.putString(KEY_SAVED_PARTNER_VAT, selectedPartnerVat)
+    }
+
     override fun onDestroy() {
+        if (isChangingConfigurations) rotating = true
         bluetoothPrinter.stopDiscovery()
         super.onDestroy()
     }
@@ -219,6 +284,24 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_BT = 1001
         private const val REQUEST_PICK_LOGO = 1002
+
+        /**
+         * True while the activity is being recreated for a rotation
+         * (v0.10.0, koreksi revisi 5). Set in onDestroy only when
+         * isChangingConfigurations; a companion-object flag lives
+         * only in this process, so a process restart never restores
+         * a logged-in route — a fresh launch still asks for the PIN.
+         */
+        var rotating = false
+
+        /** Instance-state keys for the rotation restore (v0.10.0). */
+        private const val KEY_SAVED_CART = "saved_cart_json"
+        private const val KEY_SAVED_ROUTE = "saved_route"
+        private const val KEY_SAVED_PARTNER_ID = "saved_partner_id"
+        private const val KEY_SAVED_PARTNER_NAME = "saved_partner_name"
+        private const val KEY_SAVED_PARTNER_PHONE = "saved_partner_phone"
+        private const val KEY_SAVED_PARTNER_ADDRESS = "saved_partner_address"
+        private const val KEY_SAVED_PARTNER_VAT = "saved_partner_vat"
 
         /** Launcher icon choices (see AndroidManifest aliases). */
         const val ICON_DEFAULT = "default"
@@ -257,6 +340,7 @@ class MainActivity : Activity() {
         }
 
     private fun showScreen(route: String) {
+        currentRoute = route
         bluetoothPrinter.stopDiscovery()
         pendingPrinterRefresh = null
         container.removeAllViews()
@@ -434,10 +518,26 @@ class MainActivity : Activity() {
         // ListView — the design uses a dropdown because many
         // cashiers may work each day.
         val spinner = view.findViewById<Spinner>(R.id.cashier_spinner)
-        val dotsView = view.findViewById<TextView>(R.id.pin_dots)
+        val pinBoxesRow = view.findViewById<LinearLayout>(R.id.pin_boxes)
         val pad = view.findViewById<android.widget.GridLayout>(R.id.pin_pad)
         val status = view.findViewById<TextView>(R.id.status_text)
         val enterButton = view.findViewById<Button>(R.id.btn_pin_enter)
+
+        // v0.10.0 (revisi 7): the PIN is shown as one bordered box
+        // per digit (PinLogin.MAX_PIN_LENGTH boxes); a filled digit
+        // shows "•", an empty box stays visible. The old flat dots
+        // (pin_dots) are gone.
+        fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+        val pinBoxViews = (0 until PinLogin.MAX_PIN_LENGTH).map {
+            TextView(this).apply {
+                textSize = 24f
+                gravity = android.view.Gravity.CENTER
+                setBackgroundResource(R.drawable.pin_box)
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    setMargins(dp(2), 0, dp(2), 0)
+                }
+            }.also { pinBoxesRow.addView(it) }
+        }
 
         var cashiers: List<PinCashier> = emptyList()
         // employeeId -> SHA-1 hash of the PIN (from load_data), in
@@ -451,7 +551,10 @@ class MainActivity : Activity() {
         var offlineMode = false
 
         fun refreshDots() {
-            dotsView.text = "•".repeat(enteredPin.length)
+            val states = PinLogin.pinBoxStates(enteredPin.length)
+            for (i in pinBoxViews.indices) {
+                pinBoxViews[i].text = if (states[i]) "•" else ""
+            }
             enterButton.isEnabled = enteredPin.isNotEmpty() && selected != null
         }
 
@@ -641,6 +744,16 @@ class MainActivity : Activity() {
         }
 
         // Numeric pad: 1-9, C, 0, backspace.
+        // v0.10.0 (revisi 7): the keys are sized in dp and shrink in
+        // landscape (48dp tall) so the pad fits a short landscape
+        // screen; portrait keeps the roomy keys. The old code used
+        // raw pixels (160x120), which made the pad far too tall on
+        // dense screens — part of why "Masuk" was cut off.
+        val isLandscape =
+            resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val keyWidth = dp(if (isLandscape) 72 else 88)
+        val keyHeight = dp(if (isLandscape) 48 else 64)
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫")
         for (key in keys) {
             val button = Button(this).apply {
@@ -654,14 +767,14 @@ class MainActivity : Activity() {
                     "⌫" -> if (enteredPin.isNotEmpty()) {
                         enteredPin.deleteCharAt(enteredPin.length - 1)
                     }
-                    else -> if (enteredPin.length < 12) enteredPin.append(key)
+                    else -> if (enteredPin.length < PinLogin.MAX_PIN_LENGTH) enteredPin.append(key)
                 }
                 refreshDots()
             }
             val params = android.widget.GridLayout.LayoutParams().apply {
-                width = 160
-                height = 120
-                setMargins(8, 8, 8, 8)
+                width = keyWidth
+                height = keyHeight
+                setMargins(dp(4), dp(4), dp(4), dp(4))
             }
             button.layoutParams = params
             pad.addView(button)
@@ -1326,6 +1439,7 @@ class MainActivity : Activity() {
         titleView.text = "Kasir"
         val view = inflater.inflate(R.layout.screen_cashier, container, false)
         val sessionText = view.findViewById<TextView>(R.id.session_text)
+        val offlineText = view.findViewById<TextView>(R.id.offline_text)
         val status = view.findViewById<TextView>(R.id.status_text)
         val pendingText = view.findViewById<TextView>(R.id.pending_text)
         val retryButton = view.findViewById<Button>(R.id.btn_retry)
@@ -1526,6 +1640,19 @@ class MainActivity : Activity() {
                     if (variant.barcode?.trim()?.lowercase() == q ||
                         variant.defaultCode?.trim()?.lowercase() == q
                     ) {
+                        // v0.10.0 (revisi 4): never add a variant
+                        // that is known out of stock (same rule as
+                        // the picker and the grid tap).
+                        if (variant.qtyAvailable != null && variant.qtyAvailable <= 0.0) {
+                            val label = shop.variantLabel(variant)
+                            status.text = if (label.isEmpty()) {
+                                "Stok ${shop.name} habis."
+                            } else {
+                                "Stok ${shop.name} ($label) habis."
+                            }
+                            searchBox.setText("")
+                            return true
+                        }
                         val added = addVariantToCart(shop, variant)
                         searchBox.setText("")
                         refreshCartView()
@@ -1535,6 +1662,61 @@ class MainActivity : Activity() {
                 }
             }
             return false
+        }
+
+        /**
+         * Fills the cashier from cached data + shows the offline banner.
+         * (Declared BEFORE loadFromCacheOrError — Kotlin local funs
+         * must be declared before they are called.)
+         */
+        fun applyCachedData(cached: CachedShopData) {
+            receiptLogoRaster = buildReceiptLogoRaster()
+            shopProducts = cached.products
+            categories = cached.categories
+            paymentMethods = cached.methods
+            openSessionId = cached.sessionId
+            openSessionName = cached.sessionName
+            cachedOrders = cached.orders
+            refreshCategoryBar()
+            refreshSubcategoryBar()
+            applyFilter(searchBox.text.toString())
+            methodSpinner.adapter = ArrayAdapter(
+                this, android.R.layout.simple_spinner_item,
+                cached.methods.map { it.name }
+            ).apply {
+                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            selectedMethod = cached.methods.firstOrNull()
+            sessionText.text = if (cached.sessionId > 0) {
+                "Sesi: ${cached.sessionName ?: ""}"
+            } else {
+                "Sesi: belum ada sesi terbuka"
+            }
+            offlineText.text = DataCache.offlineBannerText(cached.cachedAt)
+            offlineText.visibility = View.VISIBLE
+            status.text = if (cached.sessionId > 0) {
+                "${cached.products.size} produk, ${cached.methods.size} metode bayar (dari cache)."
+            } else {
+                "Tidak ada sesi POS yang terbuka (data dari cache)."
+            }
+            refreshCartView()
+            refreshPendingView()
+            refreshCustomerView()
+        }
+
+        /**
+         * Offline fallback (v0.10.0, revisi 6): when the server
+         * cannot be reached, open the cashier from the last saved
+         * data instead of an empty screen. The cashier stays fully
+         * usable — sales queue offline via PendingOrders as before.
+         */
+        fun loadFromCacheOrError(e: Exception) {
+            val cached = readCacheData()
+            if (cached == null) {
+                status.text = friendlyError(e)
+                return
+            }
+            applyCachedData(cached)
         }
 
         fun loadData() {
@@ -1551,7 +1733,7 @@ class MainActivity : Activity() {
                 return
             }
             status.text = "Memuat produk dan sesi…"
-            runBg(onError = { e -> status.text = friendlyError(e) }) {
+            runBg(onError = { e -> loadFromCacheOrError(e) }) {
                 val client = OdooClient(url)
                 // v0.6.0: the saved POS config may have been deleted or
                 // renamed in Odoo since setup. Verify it still exists
@@ -1696,6 +1878,41 @@ class MainActivity : Activity() {
                         Triple("available_in_pos", "=", true)
                     ), limit = 500
                 )
+                // v0.10.0 (revisi 1): on-hand stock per variant
+                // (product.product qty_available). A SEPARATE
+                // best-effort call: if the service account cannot
+                // read it, the cashier keeps working with unknown
+                // stock (badges hidden) instead of failing the
+                // whole product load. Verified read-only 2026-12-07:
+                // the field exists (float, "Quantity On Hand") and
+                // returns real values; Odoo 19 computes it with a
+                // sudo'd stock.quant read, so any user who can read
+                // products can read it.
+                val qtyByProductId = mutableMapOf<Long, Double>()
+                try {
+                    val productIds = JSONArray()
+                    for (i in 0 until productRows.length()) {
+                        productIds.put(productRows.getJSONObject(i).getLong("id"))
+                    }
+                    if (productIds.length() > 0) {
+                        val qtyRows = client.searchRead(
+                            db, uid, password, "product.product",
+                            listOf("id", "qty_available"),
+                            odooDomain(Triple("id", "in", productIds)),
+                            limit = 500
+                        )
+                        for (i in 0 until qtyRows.length()) {
+                            val row = qtyRows.getJSONObject(i)
+                            if (row.has("qty_available")) {
+                                qtyByProductId[row.getLong("id")] =
+                                    row.optDouble("qty_available", 0.0)
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Unknown stock — badges hidden, picker shows no
+                    // quantities, and out-of-stock blocking is off.
+                }
                 // Template -> POS categories (product.template.pos_categ_ids).
                 val templateIds = LinkedHashSet<Long>()
                 for (i in 0 until productRows.length()) {
@@ -1812,7 +2029,8 @@ class MainActivity : Activity() {
                             ),
                             ptavIds = ptavSet,
                             barcode = barcode.ifEmpty { null },
-                            defaultCode = code.ifEmpty { null }
+                            defaultCode = code.ifEmpty { null },
+                            qtyAvailable = qtyByProductId[row.getLong("id")]
                         )
                     )
                     templateName[tmplId] = row.optOdooString("name")
@@ -1904,6 +2122,22 @@ class MainActivity : Activity() {
                         )
                     }
                 }
+                // v0.10.0 (revisi 6): save this load to the local
+                // cache so the cashier still opens when the server
+                // is unreachable. Images are NOT cached (the
+                // decoder drops them); the receipt logo file is
+                // already saved separately.
+                saveCacheData(
+                    CachedShopData(
+                        products = loaded.map { it.copy(imageBase64 = null) },
+                        categories = loadedCategories,
+                        methods = methods,
+                        sessionId = openSessionId,
+                        sessionName = openSessionName,
+                        orders = cachedOrders,
+                        cachedAt = System.currentTimeMillis()
+                    )
+                )
                 runOnUiThread {
                     // Cache the receipt header/footer + company details
                     // so printing (and reprint) works from saved data.
@@ -1936,6 +2170,8 @@ class MainActivity : Activity() {
                     } else {
                         "Sesi: belum ada sesi terbuka"
                     }
+                    // Online load succeeded: hide the offline banner.
+                    offlineText.visibility = View.GONE
                     status.text = if (openSessionId > 0) {
                         "${loaded.size} produk, ${methods.size} metode bayar."
                     } else {
@@ -1995,7 +2231,15 @@ class MainActivity : Activity() {
         gridView.setOnItemClickListener { _, _, position, _ ->
             val shop = filteredProducts.getOrNull(position) ?: return@setOnItemClickListener
             if (shop.variants.size == 1) {
-                addVariantToCart(shop, shop.variants[0])
+                // v0.10.0 (revisi 4): a single-variant template
+                // known out of stock cannot be added (the tile
+                // badge already says "Habis").
+                val variant = shop.variants[0]
+                if (variant.qtyAvailable != null && variant.qtyAvailable <= 0.0) {
+                    status.text = "Stok ${shop.name} habis."
+                    return@setOnItemClickListener
+                }
+                addVariantToCart(shop, variant)
                 refreshCartView()
             } else {
                 showVariantDialog(shop) { refreshCartView() }
@@ -2006,7 +2250,15 @@ class MainActivity : Activity() {
             showCustomerDialog { refreshCustomerView() }
         }
 
-        view.findViewById<Button>(R.id.btn_session_orders).setOnClickListener {
+        // v0.10.0 (revisi 2 + 3): ONE hamburger menu (☰) in the
+        // header holds every action that used to be a button on
+        // this screen — Pesanan, Tutup Sesi, Muat Ulang (the old
+        // header row) and Absensi, Pendapatan Hari Ini, Settings,
+        // Ganti Kasir (the old bottom nav / cart panel). The
+        // behaviours are identical; only the placement changed.
+        // "Tutup Sesi" still only shows its explanatory dialog
+        // (closing posts to accounting — done in Odoo web POS).
+        fun openOrders() {
             if (openSessionId <= 0) {
                 status.text = "Tidak ada sesi POS yang terbuka — buka dulu sesinya di POS web Odoo."
             } else {
@@ -2014,11 +2266,7 @@ class MainActivity : Activity() {
             }
         }
 
-        view.findViewById<Button>(R.id.btn_close_session).setOnClickListener {
-            // Closing a session is NOT done from the app: no close
-            // method could be verified read-only, and closing posts
-            // the session to accounting. The user closes it in Odoo
-            // web POS; see BUILD_LOG.md v0.4.0.
+        fun closeSessionDialog() {
             AlertDialog.Builder(this)
                 .setTitle("Tutup Sesi")
                 .setMessage(
@@ -2036,10 +2284,38 @@ class MainActivity : Activity() {
         // warning without leaving the cashier (v0.8.0: the receipt
         // design is the app's own now, so there is no design load
         // to retry here). This is the "Muat Ulang" the no-session
-        // message already mentions.
-        view.findViewById<Button>(R.id.btn_reload).setOnClickListener {
+        // message already mentions — and the action that refreshes
+        // the local cache (v0.10.0, revisi 6).
+        fun reloadData() {
             status.text = "Memuat ulang…"
             loadData()
+        }
+
+        view.findViewById<Button>(R.id.btn_menu).setOnClickListener { anchor ->
+            val popup = PopupMenu(this, anchor)
+            for ((index, item) in CashierMenu.items.withIndex()) {
+                popup.menu.add(0, index, 0, item.label)
+            }
+            popup.setOnMenuItemClickListener { menuItem ->
+                when (CashierMenu.items.getOrNull(menuItem.itemId)?.id) {
+                    "orders" -> openOrders()
+                    "close_session" -> closeSessionDialog()
+                    "reload" -> reloadData()
+                    "attendance" -> showScreen(Routes.ATTENDANCE)
+                    "dashboard" -> showScreen(Routes.DASHBOARD)
+                    "settings" -> showScreen(Routes.SETTINGS)
+                    "switch_cashier" -> {
+                        // One tap to switch cashier: forget the
+                        // current cashier and show the PIN login
+                        // (the service credentials stay).
+                        prefs.cashierName = null
+                        prefs.cashierEmployeeId = -1
+                        showScreen(Routes.LOGIN)
+                    }
+                }
+                true
+            }
+            popup.show()
         }
 
         methodSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -2202,7 +2478,7 @@ class MainActivity : Activity() {
                     status.text = "Berhasil! Order $ref — " +
                         "${Money.formatRupiah(total)} (${method.name}).$changeNote" +
                         if (printError == null) " Struk tercetak."
-                        else " Struk GAGAL dicetak: $printError. Ketuk “Cetak Ulang Struk Terakhir”."
+                        else " Struk GAGAL dicetak: $printError. Cetak ulang dari halaman Pesanan (menu ☰)."
                 }
             }
         }
@@ -2255,7 +2531,7 @@ class MainActivity : Activity() {
                     refreshPendingView()
                     status.text = if (remaining.isEmpty()) {
                         "$sent pesanan terkirim ke Odoo." +
-                            if (lastReceipt != null) " Struk terakhir bisa dicetak ulang." else ""
+                            if (lastReceipt != null) " Struk bisa dicetak ulang dari halaman Pesanan." else ""
                     } else {
                         "$sent terkirim, ${remaining.size} masih gagal: ${lastError ?: ""}"
                     }
@@ -2277,30 +2553,9 @@ class MainActivity : Activity() {
             }
         }
 
-        cartPanel.findViewById<Button>(R.id.btn_reprint).setOnClickListener {
-            val bytes = lastReceipt
-            val mac = prefs.printerMac
-            when {
-                bytes == null -> status.text = "Belum ada struk untuk dicetak ulang."
-                mac.isNullOrBlank() -> status.text = "Printer belum dipilih — atur di Setting Printer."
-                else -> {
-                    status.text = "Mencetak ulang struk…"
-                    runBg(onError = { e ->
-                        status.text = "Cetak ulang gagal: ${friendlyError(e)}"
-                    }) {
-                        val err = tryPrint(mac, bytes)
-                        runOnUiThread {
-                            status.text = if (err == null) {
-                                "Struk tercetak ulang."
-                            } else {
-                                "Cetak ulang gagal: $err"
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
+        // v0.10.0 (revisi 2): the "Cetak Ulang Struk Terakhir"
+        // button is GONE — reprint lives on the Pesanan page, one
+        // "Cetak Ulang" per order row (see reprintOrder).
         cartPanel.findViewById<Button>(R.id.btn_clear).setOnClickListener {
             cart.clear()
             tenderedInput.setText("")
@@ -2308,22 +2563,6 @@ class MainActivity : Activity() {
             status.text = "Keranjang dibersihkan."
         }
 
-        view.findViewById<Button>(R.id.btn_attendance).setOnClickListener {
-            showScreen(Routes.ATTENDANCE)
-        }
-        view.findViewById<Button>(R.id.btn_dashboard).setOnClickListener {
-            showScreen(Routes.DASHBOARD)
-        }
-        view.findViewById<Button>(R.id.btn_settings).setOnClickListener {
-            showScreen(Routes.SETTINGS)
-        }
-        view.findViewById<Button>(R.id.btn_switch_cashier).setOnClickListener {
-            // One tap to switch cashier: forget the current cashier
-            // and show the PIN login (the service credentials stay).
-            prefs.cashierName = null
-            prefs.cashierEmployeeId = -1
-            showScreen(Routes.LOGIN)
-        }
         // Phone portrait only: the cart bar opens the cart sheet.
         view.findViewById<View>(R.id.cart_bar)?.setOnClickListener { openCartSheet() }
         cartBarPayButton?.setOnClickListener { openCartSheet() }
@@ -2361,6 +2600,10 @@ class MainActivity : Activity() {
      * still match and the price; "Tambah" is enabled only when
      * exactly one variant matches. Single-variant templates never
      * reach this dialog — they are added directly.
+     * v0.10.0 (revisi 4): each chip shows the remaining stock of
+     * its value ("M — sisa 3", "L — Habis"); a 0-stock value is
+     * greyed out and cannot be picked, and "Tambah" stays disabled
+     * for an out-of-stock single match.
      */
     private fun showVariantDialog(shop: ShopProduct, onAdded: () -> Unit) {
         val groups = shop.attributeGroups
@@ -2378,6 +2621,8 @@ class MainActivity : Activity() {
         val info = TextView(this).apply { textSize = 14f }
         layout.addView(info)
         val valueButtons = mutableMapOf<Long, Button>()
+        // ptavId -> (attributeId, value), for the stock lookup in refreshPicker.
+        val buttonValues = mutableMapOf<Long, Pair<Long, VariantValue>>()
         val addButton = Button(this).apply {
             text = "Tambah ke Keranjang"
             textSize = 14f
@@ -2386,17 +2631,34 @@ class MainActivity : Activity() {
             isEnabled = false
         }
 
+        /** All variants as ProductVariants, WITH stock (v0.10.0). */
+        fun allVariants(): List<ProductVariant> =
+            shop.variants.map {
+                ProductVariant(it.product.id, it.ptavIds, it.product.price, it.qtyAvailable)
+            }
+
         fun variantsForSelection(): List<ProductVariant> =
-            VariantSelection.matching(
-                shop.variants.map {
-                    ProductVariant(it.product.id, it.ptavIds, it.product.price)
-                },
-                selections
-            )
+            VariantSelection.matching(allVariants(), selections)
 
         fun refreshPicker() {
+            // v0.10.0 (revisi 4): each chip shows the remaining
+            // stock of the variants carrying that value (given the
+            // OTHER current selections): "M — sisa 3", "L — Habis".
+            // A value with 0 stock is greyed out and cannot be
+            // picked — standard POS behaviour. Unknown stock shows
+            // no suffix and stays pickable.
             for ((ptavId, button) in valueButtons) {
+                val (attributeId, value) = buttonValues[ptavId] ?: continue
                 val selected = selections.values.contains(ptavId)
+                val qty = VariantSelection.availableQtyForValue(
+                    allVariants(), selections, attributeId, ptavId
+                )
+                val qtySuffix = VariantSelection.qtyText(qty)
+                button.text = if (qtySuffix.isEmpty()) value.name
+                else "${value.name} — $qtySuffix"
+                val outOfStock = qty != null && qty <= 0.0
+                button.isEnabled = !outOfStock
+                button.alpha = if (outOfStock) 0.5f else 1.0f
                 button.setTextColor(
                     if (selected) android.graphics.Color.WHITE
                     else resources.getColor(R.color.pos_chip_text, theme)
@@ -2408,13 +2670,18 @@ class MainActivity : Activity() {
             }
             val matched = variantsForSelection()
             val unpicked = groups.filter { !selections.containsKey(it.attributeId) }
+            val singleOutOfStock = matched.size == 1 &&
+                matched[0].qtyAvailable != null && matched[0].qtyAvailable!! <= 0.0
             info.text = when {
                 matched.isEmpty() -> "Kombinasi ini tidak tersedia."
+                singleOutOfStock -> "Varian ini habis."
                 matched.size == 1 -> "Harga: ${Money.formatRupiah(matched[0].price)}"
                 unpicked.isEmpty() -> "${matched.size} varian cocok."
                 else -> "${matched.size} varian cocok — pilih ${unpicked.joinToString(", ") { it.name }}."
             }
-            addButton.isEnabled = matched.size == 1
+            // "Tambah" stays enabled only when exactly one
+            // AVAILABLE variant matches (existing rule + stock).
+            addButton.isEnabled = matched.size == 1 && !singleOutOfStock
         }
 
         for (group in groups) {
@@ -2442,6 +2709,7 @@ class MainActivity : Activity() {
                     refreshPicker()
                 }
                 valueButtons[value.ptavId] = button
+                buttonValues[value.ptavId] = Pair(group.attributeId, value)
                 val params = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2462,6 +2730,11 @@ class MainActivity : Activity() {
         addButton.setOnClickListener {
             val matched = variantsForSelection()
             if (matched.size != 1) return@setOnClickListener
+            // Double-check the stock (the button is disabled for an
+            // out-of-stock single match, but never trust the UI alone).
+            if (matched[0].qtyAvailable != null && matched[0].qtyAvailable!! <= 0.0) {
+                return@setOnClickListener
+            }
             val variant = shop.variants.firstOrNull {
                 it.product.id == matched[0].productId
             } ?: return@setOnClickListener
@@ -2630,13 +2903,41 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Read-only list of this session's orders (paid / draft / done). */
+    /**
+     * Read-only list of this session's orders (paid / draft / done).
+     * v0.10.0 (revisi 2): each row has its own "Cetak Ulang" button
+     * that reprints THAT order's receipt (see reprintOrder) — the
+     * old "Cetak Ulang Struk Terakhir" cart button is gone.
+     * v0.10.0 (revisi 6): the list is cached, so the page still
+     * shows the last-known orders when offline (with the banner).
+     */
     private fun showSessionOrders() {
         titleView.text = "Pesanan Sesi"
         val view = inflater.inflate(R.layout.screen_session_orders, container, false)
         val status = view.findViewById<TextView>(R.id.status_text)
+        val offlineText = view.findViewById<TextView>(R.id.offline_text)
         val listView = view.findViewById<ListView>(R.id.list_orders)
         var orders: List<SessionOrder> = emptyList()
+
+        fun renderOrders() {
+            listView.adapter = object : BaseAdapter() {
+                override fun getCount(): Int = orders.size
+                override fun getItem(position: Int): Any = orders[position]
+                override fun getItemId(position: Int): Long = orders[position].id
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val rowView = convertView
+                        ?: inflater.inflate(R.layout.item_session_order, parent, false)
+                    val order = orders[position]
+                    val partner = if (order.partnerName.isEmpty()) "" else " — ${order.partnerName}"
+                    rowView.findViewById<TextView>(R.id.order_text).text =
+                        "${order.ref} — ${Money.formatRupiah(order.total)} (${order.state})$partner"
+                    rowView.findViewById<Button>(R.id.btn_reprint_order).setOnClickListener {
+                        reprintOrder(order, status)
+                    }
+                    return rowView
+                }
+            }
+        }
 
         fun load() {
             val url = prefs.serverUrl
@@ -2650,7 +2951,22 @@ class MainActivity : Activity() {
                 return
             }
             status.text = "Memuat pesanan sesi…"
-            runBg(onError = { e -> status.text = friendlyError(e) }) {
+            runBg(onError = { e ->
+                // Offline fallback (v0.10.0, revisi 6): show the
+                // last-known orders for this session from the cache.
+                val cached = readCacheData()
+                if (cached != null && cached.sessionId == openSessionId &&
+                    cached.orders.isNotEmpty()
+                ) {
+                    orders = cached.orders
+                    offlineText.text = DataCache.offlineBannerText(cached.cachedAt)
+                    offlineText.visibility = View.VISIBLE
+                    status.text = "${cached.orders.size} pesanan (dari cache) — ketuk untuk melihat isinya."
+                    renderOrders()
+                } else {
+                    status.text = friendlyError(e)
+                }
+            }) {
                 val client = OdooClient(url)
                 val rows = client.searchRead(
                     db, uid, password, "pos.order",
@@ -2678,20 +2994,22 @@ class MainActivity : Activity() {
                     )
                 }
                 loaded.sortByDescending { it.dateOrder }
+                // Refresh the cached orders so this page works
+                // offline too (v0.10.0, revisi 6).
+                cachedOrders = loaded
+                val existing = readCacheData()
+                if (existing != null) {
+                    saveCacheData(existing.copy(orders = loaded))
+                }
                 runOnUiThread {
                     orders = loaded
+                    offlineText.visibility = View.GONE
                     status.text = if (loaded.isEmpty()) {
                         "Belum ada pesanan di sesi ini."
                     } else {
                         "${loaded.size} pesanan di sesi ${openSessionName ?: ""} — ketuk untuk melihat isinya."
                     }
-                    listView.adapter = ArrayAdapter(
-                        this, android.R.layout.simple_list_item_1,
-                        loaded.map { order ->
-                            val partner = if (order.partnerName.isEmpty()) "" else " — ${order.partnerName}"
-                            "${order.ref} — ${Money.formatRupiah(order.total)} (${order.state})$partner"
-                        }
-                    )
+                    renderOrders()
                 }
             }
         }
@@ -2705,6 +3023,147 @@ class MainActivity : Activity() {
         }
         container.addView(view)
         load()
+    }
+
+    /**
+     * Reprints ONE session order's receipt (v0.10.0, revisi 2): the
+     * order's lines + payments + access token are read from Odoo,
+     * the receipt is rebuilt with the app's own design (the same
+     * builder the sale used), and printed over Bluetooth. The QR
+     * prints when the order has an access token, as before.
+     */
+    private fun reprintOrder(order: SessionOrder, status: TextView) {
+        val url = prefs.serverUrl
+        val db = prefs.database
+        val uid = prefs.uid
+        val password = sessionPassword
+        if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 || password.isNullOrBlank()) {
+            status.text = "Sesi login tidak lengkap — silakan login ulang."
+            return
+        }
+        val mac = prefs.printerMac
+        if (mac.isNullOrBlank()) {
+            status.text = "Printer belum dipilih — atur di Setting Printer."
+            return
+        }
+        status.text = "Mencetak ulang struk ${order.ref}…"
+        runBg(onError = { e ->
+            status.text = "Cetak ulang gagal: ${friendlyError(e)}"
+        }) {
+            val client = OdooClient(url)
+            val orderRows = client.searchRead(
+                db, uid, password, "pos.order",
+                listOf(
+                    "id", "name", "pos_reference", "date_order",
+                    "amount_total", "state", "partner_id", "access_token"
+                ),
+                odooDomain(Triple("id", "=", order.id)), limit = 1
+            )
+            if (orderRows.length() == 0) {
+                runOnUiThread { status.text = "Pesanan ${order.ref} tidak ditemukan di Odoo." }
+                return@runBg
+            }
+            val header = orderRows.getJSONObject(0)
+            val token = header.optOdooString("access_token").takeIf { it.isNotEmpty() }
+            val base = (prefs.serverUrl ?: "").trimEnd('/')
+            val ticketUrl = if (token != null && base.isNotEmpty()) {
+                "$base/pos/ticket/validate?access_token=$token"
+            } else {
+                null
+            }
+            val lineRows = client.searchRead(
+                db, uid, password, "pos.order.line",
+                listOf("full_product_name", "qty", "price_unit", "discount"),
+                odooDomain(Triple("order_id", "=", order.id)), limit = 100
+            )
+            val lines = ArrayList<PendingLine>()
+            for (i in 0 until lineRows.length()) {
+                val row = lineRows.getJSONObject(i)
+                lines.add(
+                    PendingLine(
+                        productId = 0L,
+                        name = row.optOdooString("full_product_name"),
+                        qty = row.optDouble("qty"),
+                        price = row.optDouble("price_unit"),
+                        taxIds = emptyList(),
+                        uomId = 1L,
+                        discount = row.optDouble("discount", 0.0)
+                    )
+                )
+            }
+            // Payments: method name + tendered (best-effort — the
+            // receipt prints with the total as tendered when the
+            // payment rows cannot be read).
+            var methodName = ""
+            var isCash = false
+            var tendered = header.optDouble("amount_total")
+            try {
+                val payRows = client.searchRead(
+                    db, uid, password, "pos.payment",
+                    listOf("amount", "payment_method_id"),
+                    odooDomain(Triple("pos_order_id", "=", order.id)), limit = 10
+                )
+                var paid = 0.0
+                for (i in 0 until payRows.length()) {
+                    val row = payRows.getJSONObject(i)
+                    paid += row.optDouble("amount")
+                    if (methodName.isEmpty()) {
+                        val methodRef = row.optJSONArray("payment_method_id")
+                        if (methodRef != null && methodRef.length() > 1) {
+                            methodName = methodRef.optString(1)
+                            isCash = methodName.equals("Cash", ignoreCase = true) ||
+                                methodName.equals("Tunai", ignoreCase = true)
+                        }
+                    }
+                }
+                if (paid > 0) tendered = paid
+            } catch (_: Exception) {
+                // Best-effort only.
+            }
+            val total = header.optDouble("amount_total")
+            val change = if (isCash) (tendered - total).coerceAtLeast(0.0) else 0.0
+            val partnerRef = header.optJSONArray("partner_id")
+            val partnerName = if (partnerRef != null && partnerRef.length() > 1) {
+                partnerRef.optString(1)
+            } else {
+                order.partnerName
+            }
+            val pending = PendingOrder(
+                uuid = "reprint-${order.id}",
+                sessionId = openSessionId,
+                configId = prefs.posConfigId,
+                companyId = prefs.companyId,
+                userId = uid,
+                total = total,
+                tendered = tendered,
+                change = change,
+                methodId = -1L,
+                methodName = methodName.ifEmpty { "—" },
+                isCash = isCash,
+                dateOrder = header.optOdooString("date_order").ifEmpty { order.dateOrder },
+                lines = lines,
+                createdAt = System.currentTimeMillis(),
+                partnerId = if (partnerRef != null && partnerRef.length() > 0) {
+                    partnerRef.getLong(0)
+                } else {
+                    -1L
+                },
+                partnerName = partnerName
+            )
+            if (receiptLogoRaster == null) receiptLogoRaster = buildReceiptLogoRaster()
+            val bytes = buildReceiptBytes(pending, order.ref, ticketUrl)
+            lastReceipt = bytes
+            lastReceiptOrder = pending
+            lastReceiptRef = order.ref
+            val err = tryPrint(mac, bytes)
+            runOnUiThread {
+                status.text = if (err == null) {
+                    "Struk ${order.ref} tercetak ulang."
+                } else {
+                    "Cetak ulang gagal: $err"
+                }
+            }
+        }
     }
 
     /** Read-only detail of one session order (lines + totals). */

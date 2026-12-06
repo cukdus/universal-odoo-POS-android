@@ -1,5 +1,8 @@
 package id.distrosaja.pos
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /**
  * In-memory shopping cart. Pure Kotlin — no Android dependencies,
  * covered by manual-build/tests/LogicTests.kt.
@@ -94,7 +97,70 @@ class Cart {
         lines.clear()
     }
 
+    /**
+     * Replaces the cart contents (v0.10.0, revisi 5): used to
+     * restore the cart after the activity is recreated on rotation.
+     */
+    fun restore(newLines: List<CartLine>) {
+        lines.clear()
+        lines.addAll(newLines)
+    }
+
+    /**
+     * The cart as JSON (v0.10.0, revisi 5): saved to the instance
+     * state Bundle in onSaveInstanceState so a rotation does not
+     * empty a half-filled cart. Pure Kotlin + org.json.
+     */
+    fun encode(): String {
+        val array = JSONArray()
+        for (line in lines) {
+            array.put(JSONObject().apply {
+                put("product_id", line.product.id)
+                put("name", line.product.name)
+                put("price", line.product.price)
+                put("tax_ids", JSONArray(line.product.taxIds))
+                put("uom_id", line.product.uomId)
+                put("variant_label", line.product.variantLabel)
+                put("qty", line.qty)
+                put("discount", line.discount)
+            })
+        }
+        return array.toString()
+    }
+
     companion object {
+        /** Returns an empty list for blank or corrupt stored JSON. */
+        fun decode(json: String): List<CartLine> {
+            if (json.isBlank()) return emptyList()
+            return try {
+                val array = JSONArray(json)
+                val result = ArrayList<CartLine>()
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val taxIds = ArrayList<Long>()
+                    val taxArray = obj.optJSONArray("tax_ids") ?: JSONArray()
+                    for (k in 0 until taxArray.length()) taxIds.add(taxArray.getLong(k))
+                    result.add(
+                        CartLine(
+                            product = CartProduct(
+                                id = obj.getLong("product_id"),
+                                name = obj.optOdooString("name"),
+                                price = obj.optDouble("price", 0.0),
+                                taxIds = taxIds,
+                                uomId = obj.optLong("uom_id", 1L),
+                                variantLabel = obj.optOdooString("variant_label")
+                            ),
+                            qty = obj.optDouble("qty", 0.0),
+                            discount = obj.optDouble("discount", 0.0)
+                        )
+                    )
+                }
+                result
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
         /**
          * Phone-portrait cart bar text (v0.9.0): item count + total,
          * e.g. "Keranjang · 3 barang — Total Rp475.000".

@@ -16,7 +16,9 @@ data class ShopVariant(
     val product: CartProduct,
     val ptavIds: Set<Long>,
     val barcode: String?,
-    val defaultCode: String?
+    val defaultCode: String?,
+    /** On-hand stock (product.product qty_available, v0.10.0) — null when unknown. */
+    val qtyAvailable: Double? = null
 )
 
 data class ShopProduct(
@@ -31,6 +33,16 @@ data class ShopProduct(
     /** Attribute groups with more than one value (the picker groups). */
     val attributeGroups: List<VariantAttribute>
         get() = VariantSelection.attributeGroups(ptavs)
+
+    /** Total on-hand stock of all variants (v0.10.0) — null when unknown. */
+    val totalQty: Double?
+        get() = VariantSelection.totalQty(
+            variants.map { ProductVariant(it.product.id, it.ptavIds, it.product.price, it.qtyAvailable) }
+        )
+
+    /** Tile badge text (v0.10.0): "Stok 12", "Habis", or null (unknown — hidden). */
+    val stockBadgeText: String?
+        get() = VariantSelection.stockBadgeText(totalQty)
 
     /** Price text for the tile: one price, or a range. */
     val priceText: String

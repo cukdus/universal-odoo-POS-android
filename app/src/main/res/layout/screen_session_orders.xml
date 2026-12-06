@@ -1,15 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Orders of the current session (read-only list). -->
+<!-- Orders of the current session (read-only list).
+     v0.10.0 (revisi 2): each row has its own "Cetak Ulang" button
+     (item_session_order.xml). v0.10.0 (revisi 6): offline_text
+     banner when the list comes from the local cache. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:background="@color/pos_background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        android:id="@+id/offline_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/ios_yellow"
+        android:padding="6dp"
+        android:text=""
+        android:textColor="@color/pos_text_primary"
+        android:textSize="13sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/status_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
         android:text="Memuat…" />
 
     <ListView

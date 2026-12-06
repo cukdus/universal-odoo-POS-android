@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cashier, phone portrait (v0.9.0, desain Penpot "HP — Kasir
-     (Portrait)"): single column — header, search, category chips,
-     2-column product grid — plus a fixed CART BAR at the bottom
-     (item count + total + Pay) that opens the cart bottom sheet
+<!-- Cashier, phone portrait (v0.10.0): single column — header,
+     search, category chips, 2-column product grid — plus a fixed
+     CART BAR at the bottom that opens the cart bottom sheet
      (dialog_cart.xml). The cart/payment section lives ONLY in the
      sheet on this layout; landscape + tablet keep it inline
-     (layout-land/ + layout-sw600dp/screen_cashier.xml) with the
-     same view IDs, so showCashier binds one panel either way. -->
+     (layout-land/ + layout-sw600dp-land/screen_cashier.xml) with
+     the same view IDs, so showCashier binds one panel either way.
+     v0.10.0 (revisi 2 + 3): the old header buttons (Pesanan /
+     Tutup Sesi / Muat Ulang) and the bottom nav row (Absensi /
+     Pendapatan / Settings / Ganti Kasir) moved into ONE hamburger
+     menu (btn_menu) in the header. v0.10.0 (revisi 6): offline_text
+     banner, shown when the cashier runs from the local cache. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -27,7 +31,8 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
                 <TextView
                     android:id="@+id/session_text"
@@ -38,29 +43,26 @@
                     android:textStyle="bold" />
 
                 <Button
-                    android:id="@+id/btn_session_orders"
+                    android:id="@+id/btn_menu"
                     style="@style/PosButtonSmall"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pesanan" />
-
-                <Button
-                    android:id="@+id/btn_close_session"
-                    style="@style/PosButtonSmall"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:text="Tutup Sesi" />
-
-                <Button
-                    android:id="@+id/btn_reload"
-                    style="@style/PosButtonSmall"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:text="Muat Ulang" />
+                    android:text="☰"
+                    android:textSize="18sp" />
 
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/offline_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@color/ios_yellow"
+                android:padding="6dp"
+                android:text=""
+                android:textColor="@color/pos_text_primary"
+                android:textSize="13sp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/status_text"
@@ -167,52 +169,6 @@
 
         </LinearLayout>
     </ScrollView>
-
-    <!-- Bottom nav row (Penpot phone portrait frames): the same
-         destination buttons as before, now always visible. -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:background="@color/pos_surface"
-        android:padding="8dp">
-
-        <Button
-            android:id="@+id/btn_attendance"
-            style="@style/PosButtonSmall"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Absensi" />
-
-        <Button
-            android:id="@+id/btn_dashboard"
-            style="@style/PosButtonSmall"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_weight="1"
-            android:text="Pendapatan" />
-
-        <Button
-            android:id="@+id/btn_settings"
-            style="@style/PosButtonSmall"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_weight="1"
-            android:text="Settings" />
-
-        <Button
-            android:id="@+id/btn_switch_cashier"
-            style="@style/PosButtonSmall"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_weight="1"
-            android:text="Ganti Kasir" />
-
-    </LinearLayout>
 
     <!-- Cart bar: item count + total on the left, Pay on the right.
          Tapping it opens the cart bottom sheet (dialog_cart.xml). -->
