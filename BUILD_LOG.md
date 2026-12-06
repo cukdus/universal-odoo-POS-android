@@ -612,3 +612,109 @@ Plan:
 - Belum bisa diverifikasi dari VM: tampilan absensi/dashboard di
   tablet dan aksi nyata (check-in/out, dashboard setelah penjualan)
   — baru bisa dipastikan lewat uji pemilik di perangkat.
+
+## 2026-12-06 — v0.6.0: Struk ala POS web Odoo + onboarding sekali saja (plan, Superpowers)
+
+Brainstorm: dua keluhan pemilik setelah uji v0.5.0. (1) Struk cetak
+tidak sama dengan desain struk POS web Odoo — struk lama hanya nama
+toko + config + "No:" + tanggal UTC mentah, tanpa alamat/telepon/
+email/website perusahaan, tanpa nama kasir, tanpa Subtotal, tanpa
+footer config. (2) Setiap buka aplikasi ditanya lagi unit bisnis +
+setting printer — seharusnya sesudah setup pertama, buka aplikasi
+tinggal login (masuk sebagai siapa), langsung ke Kasir.
+
+Riset model (read-only, 6 Des 2026):
+- pos.config "Distro SaJa" (id 1): receipt_header = False (kosong),
+  receipt_footer = "Barang yang sudah dibeli tidak dapat
+  dikembalikan."
+- res.company (id 1): Distro SaJa, Jl. B. S. Riyadi 76A, Oro-oro
+  Dowo, Malang 65119, Indonesia, +6285196167726,
+  distrosaja@gmail.com, https://distrosaja.id
+- pos.order: amount_tax selalu 0.0 di semua order yang dicek;
+  user_id = "Kasir Distro" (nama kasir tersedia dari res.users).
+- Tidak ada nilai hardcoded Distro SaJa di struk baru — semua
+  dibaca dari res.company + pos.config saat kasir memuat data.
+
+Plan:
+1. Logika murni baru: ReceiptInfo (alamat/telepon/email/website/
+   header/footer/kasir) + LaunchRoute (resolve ONBOARDING vs LOGIN,
+   afterLogin CASHIER vs COMPANY, migrasi: flag belum pernah ditulis
+   tapi company+config tersimpan = setup selesai).
+2. TDD: tambah assert di manual-build/tests/LogicTests.kt
+   (matriks rute + struk lebar 32/48), jalankan dulu sebelum UI.
+3. Receipt.kt: desain ulang sesuai urutan struk POS web — nama
+   perusahaan tebal rata tengah, alamat/kontak, receiptHeader,
+   "No. Struk:" + tanggal WIB, "Kasir:", "Pelanggan:", baris,
+   Subtotal (hanya bila ada diskon), Diskon, Pajak (hanya bila
+   tax > 0 — saat ini 0, jadi tidak tampil), TOTAL tebal, Bayar,
+   Kembali, footer config, "Terima kasih", potong. QR/barcode TIDAK
+   ditambahkan: builder EscPos minimal tidak punya dukungan barcode
+   yang teruji dan order tidak membawa URL invoice.
+4. Prefs.kt: onboardingDone, cashierName, field perusahaan/struk;
+   clearCompanyAndConfig() + clearAllSetup() (tetap simpan
+   paperWidth + pendingOrdersJson — antrean offline tidak boleh
+   hilang saat reset).
+5. MainActivity: onCreate selalu LOGIN bila URL server ada; login
+   sukses ambil nama res.users -> cashierName, lalu CASHIER bila
+   setup selesai else COMPANY; tombol Selesai printer set flag;
+   loadData() kasir verifikasi pos.config masih ada (bila tidak,
+   clear + kembali ke COMPANY dengan pesan) dan cache header/footer
+   + detail res.company; printer tersimpan tidak ter-pair = peringatan
+   non-blocking saja; Settings tambah Ganti Unit Bisnis, Ganti
+   Printer (kembali ke Kasir), Ubah Server (ganti URL = hapus
+   login/company/config/flag), Atur Ulang Pengaturan Awal (dialog
+   konfirmasi -> clearAllSetup -> ONBOARDING); simpan onboarding
+   dengan URL berubah = hapus kredensial server lama.
+6. Bump 0.6.0 / versionCode 7, update README + CHANGELOG, build
+   manual, verifikasi badging (sdkVersion 26 / targetSdkVersion 34)
+   + apksigner verify.
+
+### Hasil build v0.6.0 (6 Des 2026)
+- TDD: 177 assert JVM hijau (30 baru: 11 LaunchRoute + 19 Receipt
+  v0.6.0) sebelum UI disambungkan. Satu tes footer gagal dulu
+  karena footer 50 karakter ter-wrap jadi dua baris di lebar 32 —
+  tes diperbaiki untuk memeriksa kedua potongan, bukan string utuh.
+- Build manual berhasil: APK 3.833.469 byte, SHA-256
+  c02dcb16bbe9e911a14c7d89919ffd34c7fc2daa880c4e7aac8fd61ffdf9d7d1,
+  versionName 0.6.0 / versionCode 7, sdkVersion:'26',
+  targetSdkVersion:'34', `apksigner verify` lolos. Class baru
+  (LaunchRoute, ReceiptInfo) + lambda showIconDialog terkonfirmasi
+  di classes.dex (1713 class descriptor).
+- Struk: diuji di level byte (tes JVM) — alamat/kontak/footer/
+  kasir/WIB muncul di lebar 32 dan 48; Subtotal hanya dengan
+  diskon; Pajak hanya bila tax > 0. Nilai perusahaan dibaca live
+  dari res.company + pos.config saat kasir memuat data dan di-cache
+  di Prefs; tidak ada yang di-hardcode.
+- Ikon: digambar dengan PIL (manual-build/icons/make_icons.py) —
+  struk hijau #02AB37 (bawaan), keranjang biru #1E6FD9, toko oranye
+  #E8910C; mipmap 48–192 + adaptive foreground 432 + background
+  XML. Manifest: application icon = mipmap-anydpi-v26/ic_launcher.xml
+  (adaptive), roundIcon = ic_launcher_round.xml; dua activity-alias
+  (.LauncherCart, .LauncherStore, enabled=false, targetActivity
+  .MainActivity) terverifikasi di APK via `aapt2 dump xmltree`
+  dan `dump badging` (icon='res/mipmap-anydpi-v26/ic_launcher.xml').
+  Aliases dideklarasikan langsung di manifest karena build manual
+  aapt2 tidak menjalankan manifest merger Gradle — dan terbukti
+  masuk ke APK. Satu bug kompilasi sempat muncul: `X to alias ==
+  ...` di Kotlin diparse sebagai `(X to alias) == ...` karena
+  infix `to` mengikat lebih kuat dari `==` — diperbaiki dengan
+  tanda kurung di sekeliling perbandingan.
+- Batas jujur ikon: gambar sendiri dari galeri TIDAK bisa jadi
+  launcher icon (Android tidak mengizinkan bitmap sembarang sebagai
+  ikon launcher saat runtime). Yang diimplementasikan: gambar
+  disimpan ke filesDir/custom_logo.png, tampil sebagai logo header
+  di aplikasi, dan bisa dibuat pinned shortcut layar utama lewat
+  ShortcutManager (butuh konfirmasi pengguna; launcher yang tidak
+  mendukung akan menampilkan pesan). Penjelasan ini ada di Settings
+  (satu baris di bawah tombol "Ubah Ikon Aplikasi") dan di dialog
+  setelah gambar disimpan.
+- TIDAK dilakukan: tidak satu pun order/payment/session/attendance
+  dibuat di produksi selama pengembangan (riset hanya search_read
+  read-only). Tidak ada GitHub release (pemilik menunda). Tidak ada
+  yang dipublikasikan. Package name dan debug keystore tidak berubah.
+- Belum bisa diverifikasi dari VM: tampilan struk cetak di printer
+  (bandingkan dengan struk POS web), alur buka-kedua (harus mendarat
+  di Login, bukan pilih unit bisnis), pergantian ikon launcher di
+  tablet (launcher kadang butuh buka-tutup aplikasi dulu untuk
+  refresh ikon), dan pilihan gambar sendiri + shortcut — semuanya
+  baru bisa dipastikan lewat uji pemilik di perangkat.

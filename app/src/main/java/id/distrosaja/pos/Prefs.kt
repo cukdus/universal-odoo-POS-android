@@ -73,10 +73,146 @@ class Prefs(context: Context) {
         get() = prefs.getString(KEY_PENDING_ORDERS, "[]") ?: "[]"
         set(value) = prefs.edit().putString(KEY_PENDING_ORDERS, value).apply()
 
+    /**
+     * First setup done (v0.6.0): company, POS config and printer
+     * were chosen once. False on fresh installs and on v0.5.x
+     * installs that never wrote the flag — see
+     * LaunchRoute.effectiveOnboardingDone for the migration rule.
+     */
+    var onboardingDone: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
+
+    /** Display name of the logged-in user (res.users name), for the receipt ("Kasir:"). */
+    var cashierName: String?
+        get() = prefs.getString(KEY_CASHIER_NAME, null)
+        set(value) = prefs.edit().putString(KEY_CASHIER_NAME, value).apply()
+
+    /**
+     * A custom logo image was picked from the gallery (v0.6.0): the
+     * file lives at <filesDir>/custom_logo.png and is shown as the
+     * in-app header logo. Android cannot swap the launcher icon to
+     * an arbitrary bitmap at runtime, so the custom image is NOT a
+     * launcher icon — see MainActivity's icon picker.
+     */
+    var customLogo: Boolean
+        get() = prefs.getBoolean(KEY_CUSTOM_LOGO, false)
+        set(value) = prefs.edit().putBoolean(KEY_CUSTOM_LOGO, value).apply()
+
+    /** Cached res.company address/contact + pos.config receipt text (see ReceiptInfo). */
+    var companyStreet: String?
+        get() = prefs.getString(KEY_COMPANY_STREET, null)
+        set(value) = prefs.edit().putString(KEY_COMPANY_STREET, value).apply()
+
+    var companyStreet2: String?
+        get() = prefs.getString(KEY_COMPANY_STREET2, null)
+        set(value) = prefs.edit().putString(KEY_COMPANY_STREET2, value).apply()
+
+    var companyCity: String?
+        get() = prefs.getString(KEY_COMPANY_CITY, null)
+        set(value) = prefs.edit().putString(KEY_COMPANY_CITY, value).apply()
+
+    var companyZip: String?
+        get() = prefs.getString(KEY_COMPANY_ZIP, null)
+        set(value) = prefs.edit().putString(KEY_COMPANY_ZIP, value).apply()
+
+    var companyCountry: String?
+        get() = prefs.getString(KEY_COMPANY_COUNTRY, null)
+        set(value) = prefs.edit().putString(KEY_COMPANY_COUNTRY, value).apply()
+
+    var companyPhone: String?
+        get() = prefs.getString(KEY_COMPANY_PHONE, null)
+        set(value) = prefs.edit().putString(KEY_COMPANY_PHONE, value).apply()
+
+    var companyEmail: String?
+        get() = prefs.getString(KEY_COMPANY_EMAIL, null)
+        set(value) = prefs.edit().putString(KEY_COMPANY_EMAIL, value).apply()
+
+    var companyWebsite: String?
+        get() = prefs.getString(KEY_COMPANY_WEBSITE, null)
+        set(value) = prefs.edit().putString(KEY_COMPANY_WEBSITE, value).apply()
+
+    var receiptHeader: String?
+        get() = prefs.getString(KEY_RECEIPT_HEADER, null)
+        set(value) = prefs.edit().putString(KEY_RECEIPT_HEADER, value).apply()
+
+    var receiptFooter: String?
+        get() = prefs.getString(KEY_RECEIPT_FOOTER, null)
+        set(value) = prefs.edit().putString(KEY_RECEIPT_FOOTER, value).apply()
+
+    /** Receipt header/footer/address currently cached, for printing. */
+    fun currentReceiptInfo(): ReceiptInfo = ReceiptInfo(
+        street = companyStreet ?: "",
+        street2 = companyStreet2 ?: "",
+        city = companyCity ?: "",
+        zip = companyZip ?: "",
+        country = companyCountry ?: "",
+        phone = companyPhone ?: "",
+        email = companyEmail ?: "",
+        website = companyWebsite ?: "",
+        receiptHeader = receiptHeader ?: "",
+        receiptFooter = receiptFooter ?: "",
+        cashierName = cashierName ?: ""
+    )
+
     fun clearLogin() {
         prefs.edit()
             .remove(KEY_UID)
             .remove(KEY_PASSWORD_ENC)
+            .apply()
+    }
+
+    /** Forget the chosen company/POS (and their cached receipt data) — login and printer stay. */
+    fun clearCompanyAndConfig() {
+        prefs.edit()
+            .remove(KEY_COMPANY_ID)
+            .remove(KEY_COMPANY_NAME)
+            .remove(KEY_POS_CONFIG_ID)
+            .remove(KEY_POS_CONFIG_NAME)
+            .remove(KEY_COMPANY_STREET)
+            .remove(KEY_COMPANY_STREET2)
+            .remove(KEY_COMPANY_CITY)
+            .remove(KEY_COMPANY_ZIP)
+            .remove(KEY_COMPANY_COUNTRY)
+            .remove(KEY_COMPANY_PHONE)
+            .remove(KEY_COMPANY_EMAIL)
+            .remove(KEY_COMPANY_WEBSITE)
+            .remove(KEY_RECEIPT_HEADER)
+            .remove(KEY_RECEIPT_FOOTER)
+            .remove(KEY_ONBOARDING_DONE)
+            .apply()
+    }
+
+    /**
+     * Full reset to first-run state (Settings > "Atur Ulang
+     * Pengaturan Awal"). Keeps the paper width and the offline
+     * queue — queued unpaid orders must NOT be deleted on reset.
+     */
+    fun clearAllSetup() {
+        prefs.edit()
+            .remove(KEY_SERVER_URL)
+            .remove(KEY_DB)
+            .remove(KEY_USERNAME)
+            .remove(KEY_UID)
+            .remove(KEY_PASSWORD_ENC)
+            .remove(KEY_COMPANY_ID)
+            .remove(KEY_COMPANY_NAME)
+            .remove(KEY_POS_CONFIG_ID)
+            .remove(KEY_POS_CONFIG_NAME)
+            .remove(KEY_PRINTER_MAC)
+            .remove(KEY_PRINTER_NAME)
+            .remove(KEY_ONBOARDING_DONE)
+            .remove(KEY_CASHIER_NAME)
+            .remove(KEY_COMPANY_STREET)
+            .remove(KEY_COMPANY_STREET2)
+            .remove(KEY_COMPANY_CITY)
+            .remove(KEY_COMPANY_ZIP)
+            .remove(KEY_COMPANY_COUNTRY)
+            .remove(KEY_COMPANY_PHONE)
+            .remove(KEY_COMPANY_EMAIL)
+            .remove(KEY_COMPANY_WEBSITE)
+            .remove(KEY_RECEIPT_HEADER)
+            .remove(KEY_RECEIPT_FOOTER)
             .apply()
     }
 
@@ -94,5 +230,18 @@ class Prefs(context: Context) {
         private const val KEY_PRINTER_NAME = "printer_name"
         private const val KEY_PAPER_WIDTH = "paper_width"
         private const val KEY_PENDING_ORDERS = "pending_orders"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_CASHIER_NAME = "cashier_name"
+        private const val KEY_CUSTOM_LOGO = "custom_logo"
+        private const val KEY_COMPANY_STREET = "company_street"
+        private const val KEY_COMPANY_STREET2 = "company_street2"
+        private const val KEY_COMPANY_CITY = "company_city"
+        private const val KEY_COMPANY_ZIP = "company_zip"
+        private const val KEY_COMPANY_COUNTRY = "company_country"
+        private const val KEY_COMPANY_PHONE = "company_phone"
+        private const val KEY_COMPANY_EMAIL = "company_email"
+        private const val KEY_COMPANY_WEBSITE = "company_website"
+        private const val KEY_RECEIPT_HEADER = "receipt_header"
+        private const val KEY_RECEIPT_FOOTER = "receipt_footer"
     }
 }

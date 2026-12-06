@@ -14,6 +14,7 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/PendingOrders.kt \
  *     app/src/main/java/id/distrosaja/pos/PosOrderDict.kt \
  *     app/src/main/java/id/distrosaja/pos/Receipt.kt \
+ *     app/src/main/java/id/distrosaja/pos/LaunchRoute.kt \
  *     app/src/main/java/id/distrosaja/pos/Attendance.kt \
  *     app/src/main/java/id/distrosaja/pos/Revenue.kt \
  *     app/src/main/java/id/distrosaja/pos/VariantSelection.kt \
@@ -370,6 +371,74 @@ fun main() {
     check("revenue other method name", !Revenue.isCashMethod("QRIS") && !Revenue.isBankMethod("QRIS"))
     val revEmpty = Revenue.aggregate(emptyList(), emptyList())
     check("revenue empty", revEmpty.grandTotal == 0.0 && revEmpty.paidOrderCount == 0)
+
+    // ---- LaunchRoute (v0.6.0) ----
+    check("launch no url -> onboarding", LaunchRoute.resolve(null) == LaunchTarget.ONBOARDING)
+    check("launch blank url -> onboarding", LaunchRoute.resolve("   ") == LaunchTarget.ONBOARDING)
+    check("launch url -> login", LaunchRoute.resolve("https://distrosaja.id") == LaunchTarget.LOGIN)
+    check("launch flag set -> cashier", LaunchRoute.afterLogin(true, -1L, -1L) == LaunchTarget.CASHIER)
+    check("launch migration saved company+config -> cashier", LaunchRoute.afterLogin(false, 1L, 1L) == LaunchTarget.CASHIER)
+    check("launch no setup -> company", LaunchRoute.afterLogin(false, -1L, -1L) == LaunchTarget.COMPANY)
+    check("launch company only -> company", LaunchRoute.afterLogin(false, 1L, -1L) == LaunchTarget.COMPANY)
+    check("launch config only -> company", LaunchRoute.afterLogin(false, -1L, 1L) == LaunchTarget.COMPANY)
+    check("launch effective flag", LaunchRoute.effectiveOnboardingDone(true, -1L, -1L))
+    check("launch effective migration", LaunchRoute.effectiveOnboardingDone(false, 1L, 1L))
+    check("launch effective not done", !LaunchRoute.effectiveOnboardingDone(false, 1L, -1L))
+
+    // ---- Receipt v0.6.0: header/footer/address/cashier/WIB ----
+    // Real data from this Odoo (res.company id 1, pos.config id 1).
+    val sajaInfo = ReceiptInfo(
+        street = "Jl. B. S. Riyadi 76A",
+        street2 = "Oro-oro Dowo",
+        city = "Malang",
+        zip = "65119",
+        country = "Indonesia",
+        phone = "+6285196167726",
+        email = "distrosaja@gmail.com",
+        website = "https://distrosaja.id",
+        receiptHeader = "",
+        receiptFooter = "Barang yang sudah dibeli tidak dapat dikembalikan.",
+        cashierName = "Kasir Distro"
+    )
+    check(
+        "receipt address lines",
+        sajaInfo.addressLines() == listOf(
+            "Jl. B. S. Riyadi 76A", "Oro-oro Dowo", "Malang 65119",
+            "Indonesia", "+6285196167726", "distrosaja@gmail.com",
+            "https://distrosaja.id"
+        )
+    )
+    check("receipt address lines empty", ReceiptInfo().addressLines().isEmpty())
+    check(
+        "receipt address lines partial",
+        ReceiptInfo(city = "Malang").addressLines() == listOf("Malang")
+    )
+    val receipt60 = Receipt.build(order, "2614-1-000020", "Distro SaJa", "Distro SaJa", 32, sajaInfo)
+    val receipt60Text = String(receipt60, Charsets.US_ASCII)
+    check("receipt 32 has address", receipt60Text.contains("Jl. B. S. Riyadi 76A") && receipt60Text.contains("Malang 65119"))
+    check("receipt 32 has contact", receipt60Text.contains("+6285196167726") && receipt60Text.contains("distrosaja@gmail.com") && receipt60Text.contains("https://distrosaja.id"))
+    check("receipt 32 has cashier", receipt60Text.contains("Kasir: Kasir Distro"))
+    check("receipt 32 has No. Struk + WIB date", receipt60Text.contains("No. Struk: 2614-1-000020") && receipt60Text.contains("2026-12-06 17:00"))
+    check("receipt 32 old No label gone", !receipt60Text.contains("No: 2614-1-000020"))
+    // Footer is 50 chars: at width 32 it wraps onto two lines.
+    check("receipt 32 has footer", receipt60Text.contains("Barang yang sudah dibeli") && receipt60Text.contains("dapat dikembalikan."))
+    check("receipt 32 no Pajak when tax 0", !receipt60Text.contains("Pajak"))
+    check("receipt 32 no Subtotal without discount", !receipt60Text.contains("Subtotal"))
+    val receipt60w48 = Receipt.build(order, "2614-1-000020", "Distro SaJa", "Distro SaJa", 48, sajaInfo)
+    val receipt60w48Text = String(receipt60w48, Charsets.US_ASCII)
+    check("receipt 48 has address + cashier + footer", receipt60w48Text.contains("Jl. B. S. Riyadi 76A") && receipt60w48Text.contains("Kasir: Kasir Distro") && receipt60w48Text.contains("Barang yang sudah dibeli"))
+    check("receipt 48 separator is 48", receipt60w48Text.lines().any { it == "-".repeat(48) })
+    val receipt60Disc = Receipt.build(orderDisc, "2614-1-000021", "Distro SaJa", "Distro SaJa", 32, sajaInfo)
+    val receipt60DiscText = String(receipt60Disc, Charsets.US_ASCII)
+    check("receipt shows Subtotal with discount", receipt60DiscText.contains("Subtotal") && receipt60DiscText.contains("Rp270.000"))
+    check("receipt shows discount total with Subtotal", receipt60DiscText.contains("Diskon") && receipt60DiscText.contains("-Rp27.000"))
+    val receipt60Tax = Receipt.build(order, "2614-1-000022", "Distro SaJa", "Distro SaJa", 32, sajaInfo, 5000.0)
+    val receipt60TaxText = String(receipt60Tax, Charsets.US_ASCII)
+    check("receipt shows Pajak when tax > 0", receipt60TaxText.contains("Pajak") && receipt60TaxText.contains("Rp5.000"))
+    val receipt60Bare = Receipt.build(order, "2614-1-000023", "Distro SaJa", "Distro SaJa", 32)
+    val receipt60BareText = String(receipt60Bare, Charsets.US_ASCII)
+    check("receipt default info has no Kasir line", !receipt60BareText.contains("Kasir:"))
+    check("receipt default info has No. Struk", receipt60BareText.contains("No. Struk: 2614-1-000023"))
 
     println()
     if (failures == 0) {

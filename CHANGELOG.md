@@ -3,6 +3,52 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.6.0 — 6 Desember 2026
+
+- **Struk ala POS web Odoo:** nama perusahaan tebal rata tengah,
+  alamat/kontak dari `res.company` (jalan, kota + kode pos, negara,
+  telepon, email, website), `receipt_header` dari `pos.config`,
+  `No. Struk: <ref>` + tanggal WIB (dulu `No:` + tanggal UTC mentah),
+  `Kasir: <nama pengguna>`, `Pelanggan:` bila ada; `Subtotal` hanya
+  bila ada diskon, `Diskon` total, `Pajak` hanya bila pajak > 0
+  (saat ini 0, jadi tidak tampil); footer dari `pos.config`
+  ("Barang yang sudah dibeli tidak dapat dikembalikan.") lalu
+  "Terima kasih". Tidak ada nilai Distro SaJa yang di-hardcode —
+  semua dibaca dari Odoo saat kasir memuat data. QR/barcode TIDAK
+  ditambahkan (builder EscPos minimal tidak punya dukungan barcode
+  yang teruji; order tidak membawa URL invoice).
+- **Onboarding sekali saja:** unit bisnis, POS, dan printer dipilih
+  sekali saat setup pertama. Buka aplikasi berikutnya langsung ke
+  Login; sesudah login langsung ke Kasir bila setup selesai.
+  Migrasi: instalasi v0.5.x yang tidak pernah menulis flag dianggap
+  selesai bila company + POS tersimpan. Login mengambil nama
+  `res.users` untuk baris `Kasir:` di struk. Bila POS config
+  tersimpan sudah tidak ada di Odoo, aplikasi kembali ke pilih unit
+  bisnis dengan pesan jelas. Printer tersimpan yang tidak ter-pair
+  hanya jadi peringatan non-blocking. Settings tambah: Ganti Unit
+  Bisnis, Ganti Printer (kembali ke Kasir), Ubah Server (ganti URL
+  = hapus login/company/POS), Atur Ulang Pengaturan Awal (dialog
+  konfirmasi; ukuran kertas + antrean offline tetap tersimpan).
+- **Ikon aplikasi:** ikon launcher baru (struk putih di hijau
+  #02AB37, dibuat dengan PIL — bukan lagi ikon robot Android
+  bawaan), plus adaptive icon + round icon. Settings > "Ubah Ikon
+  Aplikasi": tiga pilihan bawaan (Struk hijau / Keranjang biru /
+  Toko oranye) diganti lewat activity-alias di manifest; gambar
+  sendiri dari galeri dipakai sebagai logo di dalam aplikasi (header)
+  dan bisa dibuat shortcut layar utama (ShortcutManager pinned
+  shortcut) — ikon launcher TIDAK bisa diganti ke gambar sendiri
+  oleh Android, dan itu dijelaskan di Settings.
+- Tes logika JVM: 177 assert (30 baru: 11 LaunchRoute + 19 Receipt
+  v0.6.0).
+
+APK (debug, signed dengan debug keystore):
+
+- File: `app-debug.apk` (build `app/build/outputs/apk/debug/`)
+- versionName `0.6.0`, versionCode `7`
+- Ukuran: **3.833.469 byte (±3,7 MB)**
+- SHA-256:
+  `c02dcb16bbe9e911a14c7d89919ffd34c7fc2daa880c4e7aac8fd61ffdf9d7d1`
+
 ## v0.5.0 — 6 Desember 2026
 
 - **Absensi (berfungsi):** daftar karyawan aktif dari `hr.employee`

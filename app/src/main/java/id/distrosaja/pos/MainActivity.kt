@@ -3,7 +3,14 @@ package id.distrosaja.pos
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
@@ -16,10 +23,14 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
+import java.io.File
+import java.io.FileOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +41,13 @@ import org.json.JSONObject
  *   Onboarding (server URL) -> Login -> Company / POS selection
  *   -> Printer settings -> Cashier -> Attendance -> Daily revenue
  *   dashboard -> Settings
+ *
+ * From v0.6.0 the company, POS config and printer are chosen ONCE:
+ * on later opens the app goes straight to Login (the server URL is
+ * remembered), and after a successful login straight to the Cashier
+ * when setup is done — the password is the only thing asked again.
+ * Settings can still change the company, the printer, the server
+ * URL, or reset everything to first-run state.
  *
  * The server URL is stored locally (SharedPreferences) so the same APK
  * works for any Odoo owner. A server can host several companies
@@ -112,6 +130,13 @@ class MainActivity : Activity() {
     /** Re-run after the Bluetooth permission dialog is answered. */
     private var pendingPrinterRefresh: (() -> Unit)? = null
 
+    /**
+     * Where the printer screen's Back button returns to: COMPANY
+     * during first setup, CASHIER when opened from Settings
+     * ("Ganti Printer").
+     */
+    private var printerReturnTo: String = Routes.COMPANY
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -121,11 +146,14 @@ class MainActivity : Activity() {
         secureStore = SecureStore(this)
         bluetoothPrinter = BluetoothPrinter(this)
         sessionPassword = secureStore.loadPassword()
+        refreshHeaderLogo()
 
-        when {
-            prefs.serverUrl.isNullOrBlank() -> showScreen(Routes.ONBOARDING)
-            prefs.uid <= 0 || sessionPassword.isNullOrBlank() -> showScreen(Routes.LOGIN)
-            else -> showScreen(Routes.COMPANY)
+        // v0.6.0: setup is asked once. When a server URL is saved the
+        // app always opens on Login; Login routes on to the Cashier
+        // when setup is done (see LaunchRoute).
+        when (LaunchRoute.resolve(prefs.serverUrl)) {
+            LaunchTarget.ONBOARDING -> showScreen(Routes.ONBOARDING)
+            else -> showScreen(Routes.LOGIN)
         }
     }
 
@@ -161,6 +189,12 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_BT = 1001
+        private const val REQUEST_PICK_LOGO = 1002
+
+        /** Launcher icon choices (see AndroidManifest aliases). */
+        const val ICON_DEFAULT = "default"
+        const val ICON_CART = "cart"
+        const val ICON_STORE = "store"
 
         /** "distrosaja.id" -> "https://distrosaja.id"; trims and drops a trailing slash. */
         fun normalizeUrl(raw: String): String {
@@ -246,6 +280,17 @@ class MainActivity : Activity() {
                 status.text = "Isi dulu URL server Odoo-nya."
                 return@setOnClickListener
             }
+            val oldUrl = prefs.serverUrl
+            if (oldUrl != null && oldUrl != url) {
+                // Server changed: the saved login, company, POS and
+                // printer belong to the old server — forget them.
+                prefs.clearLogin()
+                prefs.clearCompanyAndConfig()
+                prefs.database = null
+                prefs.username = null
+                prefs.cashierName = null
+                sessionPassword = null
+            }
             prefs.serverUrl = url
             showScreen(Routes.LOGIN)
         }
@@ -279,8 +324,8 @@ class MainActivity : Activity() {
             }) {
                 val uid = OdooClient(url).authenticate(db, login, password)
                 runOnUiThread {
-                    loginButton.isEnabled = true
                     if (uid == null) {
+                        loginButton.isEnabled = true
                         status.text = "Login gagal — periksa nama database, username, dan password."
                     } else {
                         prefs.database = db
@@ -288,7 +333,28 @@ class MainActivity : Activity() {
                         prefs.uid = uid
                         sessionPassword = password
                         secureStore.savePassword(password)
-                        showScreen(Routes.COMPANY)
+                        // Fetch the user's display name for the receipt
+                        // ("Kasir: <name>"), then route: straight to the
+                        // Cashier when first setup is done, otherwise
+                        // to company/POS selection. A failed name lookup
+                        // must not block login — the receipt simply
+                        // omits the cashier line.
+                        status.text = "Login berhasil — memuat…"
+                        runBg(onError = { _ -> routeAfterLogin() }) {
+                            val name = try {
+                                val rows = OdooClient(url).searchRead(
+                                    db, uid, password, "res.users",
+                                    listOf("name"),
+                                    odooDomain(Triple("id", "=", uid)),
+                                    limit = 1
+                                )
+                                if (rows.length() > 0) rows.getJSONObject(0).optString("name") else ""
+                            } catch (_: Exception) {
+                                ""
+                            }
+                            if (name.isNotEmpty()) prefs.cashierName = name
+                            runOnUiThread { routeAfterLogin() }
+                        }
                     }
                 }
             }
@@ -297,6 +363,208 @@ class MainActivity : Activity() {
             showScreen(Routes.ONBOARDING)
         }
         container.addView(view)
+    }
+
+    /**
+     * Where a successful login leads (v0.6.0): straight to the
+     * Cashier when first setup is done (flag set, or migrated from
+     * a saved company + POS config), otherwise to company/POS
+     * selection. The migration writes the flag so later opens take
+     * the same shortcut.
+     */
+    private fun routeAfterLogin() {
+        if (LaunchRoute.effectiveOnboardingDone(
+                prefs.onboardingDone, prefs.companyId, prefs.posConfigId
+            )
+        ) {
+            prefs.onboardingDone = true
+        }
+        when (LaunchRoute.afterLogin(prefs.onboardingDone, prefs.companyId, prefs.posConfigId)) {
+            LaunchTarget.CASHIER -> showScreen(Routes.CASHIER)
+            else -> showScreen(Routes.COMPANY)
+        }
+    }
+
+    // ---- App icon (v0.6.0) ----
+    //
+    // The launcher icon is one of three built-in choices (receipt /
+    // cart / store), switched with activity-aliases declared in
+    // AndroidManifest.xml. A custom image picked from the gallery
+    // CANNOT become the launcher icon — Android does not allow
+    // swapping it to an arbitrary bitmap at runtime — so it becomes
+    // the in-app header logo instead, and the user can add a
+    // home-screen shortcut with that image (ShortcutManager pinned
+    // shortcut). The Settings screen says this in one line.
+
+    private fun customLogoFile(): File = File(filesDir, "custom_logo.png")
+
+    /** Which launcher-icon alias is currently enabled. */
+    private fun currentIconAlias(): String {
+        val pm = packageManager
+        val cart = ComponentName(packageName, "id.distrosaja.pos.LauncherCart")
+        if (pm.getComponentEnabledSetting(cart) ==
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        ) return ICON_CART
+        val store = ComponentName(packageName, "id.distrosaja.pos.LauncherStore")
+        if (pm.getComponentEnabledSetting(store) ==
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        ) return ICON_STORE
+        return ICON_DEFAULT
+    }
+
+    /** Header logo: the custom image when set, else the current launcher icon. */
+    private fun refreshHeaderLogo() {
+        val logoView = findViewById<ImageView>(R.id.app_logo) ?: return
+        val customFile = customLogoFile()
+        if (prefs.customLogo && customFile.exists()) {
+            val bitmap = BitmapFactory.decodeFile(customFile.absolutePath)
+            if (bitmap != null) {
+                logoView.setImageBitmap(bitmap)
+                return
+            }
+        }
+        logoView.setImageResource(
+            when (currentIconAlias()) {
+                ICON_CART -> R.mipmap.ic_launcher_cart
+                ICON_STORE -> R.mipmap.ic_launcher_store
+                else -> R.mipmap.ic_launcher
+            }
+        )
+    }
+
+    /** Enables one launcher component and disables the other two. */
+    private fun switchLauncherIcon(alias: String) {
+        val pm = packageManager
+        val components = mapOf(
+            ComponentName(packageName, "id.distrosaja.pos.MainActivity") to (alias == ICON_DEFAULT),
+            ComponentName(packageName, "id.distrosaja.pos.LauncherCart") to (alias == ICON_CART),
+            ComponentName(packageName, "id.distrosaja.pos.LauncherStore") to (alias == ICON_STORE)
+        )
+        for ((component, enabled) in components) {
+            pm.setComponentEnabledSetting(
+                component,
+                if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        }
+        refreshHeaderLogo()
+        Toast.makeText(
+            this,
+            "Ikon diubah. Bila ikon di layar utama belum berubah, tutup aplikasi lalu buka lagi.",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    private fun showIconDialog() {
+        val items = ArrayList<String>()
+        items.add("Struk (hijau) — bawaan")
+        items.add("Keranjang (biru)")
+        items.add("Toko (oranye)")
+        items.add("Gambar sendiri…")
+        if (prefs.customLogo) items.add("Hapus gambar sendiri")
+        val current = when (currentIconAlias()) {
+            ICON_CART -> 1
+            ICON_STORE -> 2
+            else -> 0
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Ubah Ikon Aplikasi")
+            .setSingleChoiceItems(items.toTypedArray(), current) { dialog, which ->
+                when (which) {
+                    0 -> switchLauncherIcon(ICON_DEFAULT)
+                    1 -> switchLauncherIcon(ICON_CART)
+                    2 -> switchLauncherIcon(ICON_STORE)
+                    3 -> pickCustomLogo()
+                    4 -> removeCustomLogo()
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun pickCustomLogo() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
+        startActivityForResult(
+            Intent.createChooser(intent, "Pilih gambar logo"),
+            REQUEST_PICK_LOGO
+        )
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_LOGO && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            saveCustomLogo(uri)
+        }
+    }
+
+    private fun saveCustomLogo(uri: android.net.Uri) {
+        try {
+            val input = contentResolver.openInputStream(uri) ?: return
+            val bitmap = BitmapFactory.decodeStream(input)
+            input.close()
+            if (bitmap == null) {
+                Toast.makeText(this, "Gambar tidak bisa dibaca.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val scaled = if (bitmap.width > 512 || bitmap.height > 512) {
+                val scale = 512f / maxOf(bitmap.width, bitmap.height)
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt(),
+                    (bitmap.height * scale).toInt(),
+                    true
+                )
+            } else {
+                bitmap
+            }
+            FileOutputStream(customLogoFile()).use { out ->
+                scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            prefs.customLogo = true
+            refreshHeaderLogo()
+            AlertDialog.Builder(this)
+                .setTitle("Gambar sendiri disimpan")
+                .setMessage(
+                    "Gambar ini sekarang jadi logo di dalam aplikasi. " +
+                        "Ikon launcher tidak bisa diganti ke gambar sendiri " +
+                        "oleh Android — mau dibuatkan shortcut layar utama " +
+                        "dengan gambar ini?"
+                )
+                .setPositiveButton("Buat Shortcut") { _, _ -> createPinnedShortcut(scaled) }
+                .setNegativeButton("Tidak", null)
+                .show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal menyimpan gambar: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun removeCustomLogo() {
+        customLogoFile().delete()
+        prefs.customLogo = false
+        refreshHeaderLogo()
+        Toast.makeText(this, "Gambar sendiri dihapus — logo kembali ke bawaan.", Toast.LENGTH_LONG).show()
+    }
+
+    /** Home-screen shortcut with the custom image (needs user confirmation). */
+    private fun createPinnedShortcut(bitmap: Bitmap) {
+        val sm = getSystemService(ShortcutManager::class.java)
+        if (sm == null || !sm.isRequestPinShortcutSupported) {
+            Toast.makeText(this, "Launcher ini tidak mendukung shortcut khusus.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val info = ShortcutInfo.Builder(this, "saja-pos-custom")
+            .setShortLabel("SaJa POS")
+            .setIcon(Icon.createWithBitmap(bitmap))
+            .setIntent(
+                Intent(this, MainActivity::class.java).apply {
+                    action = Intent.ACTION_MAIN
+                }
+            )
+            .build()
+        sm.requestPinShortcut(info, null)
     }
 
     private fun showCompany() {
@@ -386,6 +654,7 @@ class MainActivity : Activity() {
                 prefs.companyName = company.name
                 prefs.posConfigId = config.id
                 prefs.posConfigName = config.name
+                printerReturnTo = Routes.COMPANY
                 showScreen(Routes.PRINTER)
             }
         }
@@ -540,10 +809,13 @@ class MainActivity : Activity() {
         }
 
         view.findViewById<Button>(R.id.btn_done).setOnClickListener {
+            // First setup is now complete: company, POS and printer
+            // are remembered, so later opens skip these screens.
+            prefs.onboardingDone = true
             showScreen(Routes.CASHIER)
         }
         view.findViewById<Button>(R.id.btn_back).setOnClickListener {
-            showScreen(Routes.COMPANY)
+            showScreen(printerReturnTo)
         }
         refreshPaperButtons()
         container.addView(view)
@@ -774,6 +1046,81 @@ class MainActivity : Activity() {
             status.text = "Memuat produk dan sesi…"
             runBg(onError = { e -> status.text = friendlyError(e) }) {
                 val client = OdooClient(url)
+                // v0.6.0: the saved POS config may have been deleted or
+                // renamed in Odoo since setup. Verify it still exists
+                // and read its receipt header/footer + the company
+                // details for the receipt (res.company). If it is gone,
+                // forget the saved company/POS and send the user back
+                // to company selection instead of failing silently.
+                val configCheck = client.searchRead(
+                    db, uid, password, "pos.config",
+                    listOf("id", "receipt_header", "receipt_footer", "company_id"),
+                    odooDomain(Triple("id", "=", configId)), limit = 1
+                )
+                if (configCheck.length() == 0) {
+                    runOnUiThread {
+                        prefs.clearCompanyAndConfig()
+                        status.text = "Konfigurasi POS yang tersimpan tidak ada lagi di Odoo — pilih lagi unit bisnisnya."
+                        showScreen(Routes.COMPANY)
+                    }
+                    return@runBg
+                }
+                val configRow = configCheck.getJSONObject(0)
+                val receiptHeader = configRow.optString("receipt_header")
+                val receiptFooter = configRow.optString("receipt_footer")
+                val companyRef = configRow.optJSONArray("company_id")
+                val receiptCompanyId =
+                    if (companyRef != null && companyRef.length() > 0) companyRef.getLong(0)
+                    else prefs.companyId
+                var companyInfo = ReceiptInfo(
+                    receiptHeader = receiptHeader,
+                    receiptFooter = receiptFooter,
+                    cashierName = prefs.cashierName ?: ""
+                )
+                if (receiptCompanyId > 0) {
+                    val companyRows = client.searchRead(
+                        db, uid, password, "res.company",
+                        listOf("street", "street2", "city", "zip", "country_id", "phone", "email", "website"),
+                        odooDomain(Triple("id", "=", receiptCompanyId)), limit = 1
+                    )
+                    if (companyRows.length() > 0) {
+                        val row = companyRows.getJSONObject(0)
+                        val countryRef = row.optJSONArray("country_id")
+                        companyInfo = companyInfo.copy(
+                            street = row.optString("street"),
+                            street2 = row.optString("street2"),
+                            city = row.optString("city"),
+                            zip = row.optString("zip"),
+                            country = if (countryRef != null && countryRef.length() > 1) {
+                                countryRef.optString(1)
+                            } else {
+                                ""
+                            },
+                            phone = row.optString("phone"),
+                            email = row.optString("email"),
+                            website = row.optString("website")
+                        )
+                    }
+                }
+                // Non-blocking printer warning: a saved printer that is
+                // no longer paired (or none saved at all) must not stop
+                // the cashier — the sale still works, only the receipt
+                // cannot print. The check is best-effort: without the
+                // Bluetooth permission it is skipped silently.
+                val savedMac = prefs.printerMac
+                var printerWarning = ""
+                if (savedMac.isNullOrBlank()) {
+                    printerWarning = "Printer belum dipilih — struk tidak akan tercetak (atur di Settings)."
+                } else if (hasBluetoothPermissions()) {
+                    try {
+                        val bonded = bluetoothPrinter.bondedDevices()
+                        if (bonded.none { it.address == savedMac }) {
+                            printerWarning = "Printer tersimpan (${prefs.printerName ?: savedMac}) tidak ter-pair lagi — struk tidak akan tercetak (atur di Settings)."
+                        }
+                    } catch (_: Exception) {
+                        // Cannot check — do not block the cashier.
+                    }
+                }
                 // Open session for this POS config (never auto-open one).
                 val sessions = client.searchRead(
                     db, uid, password, "pos.session",
@@ -1014,6 +1361,18 @@ class MainActivity : Activity() {
                     }
                 }
                 runOnUiThread {
+                    // Cache the receipt header/footer + company details
+                    // so printing (and reprint) works from saved data.
+                    prefs.companyStreet = companyInfo.street.ifEmpty { null }
+                    prefs.companyStreet2 = companyInfo.street2.ifEmpty { null }
+                    prefs.companyCity = companyInfo.city.ifEmpty { null }
+                    prefs.companyZip = companyInfo.zip.ifEmpty { null }
+                    prefs.companyCountry = companyInfo.country.ifEmpty { null }
+                    prefs.companyPhone = companyInfo.phone.ifEmpty { null }
+                    prefs.companyEmail = companyInfo.email.ifEmpty { null }
+                    prefs.companyWebsite = companyInfo.website.ifEmpty { null }
+                    prefs.receiptHeader = companyInfo.receiptHeader.ifEmpty { null }
+                    prefs.receiptFooter = companyInfo.receiptFooter.ifEmpty { null }
                     shopProducts = loaded
                     categories = loadedCategories
                     paymentMethods = methods
@@ -1037,6 +1396,9 @@ class MainActivity : Activity() {
                     } else {
                         "Tidak ada sesi POS yang terbuka untuk ${prefs.posConfigName ?: "POS ini"}. " +
                             "Buka dulu sesinya di POS web Odoo, lalu ketuk Muat Ulang."
+                    }
+                    if (printerWarning.isNotEmpty()) {
+                        status.text = "${status.text}\n$printerWarning"
                     }
                     refreshCartView()
                     refreshPendingView()
@@ -1254,7 +1616,11 @@ class MainActivity : Activity() {
                     pending, ref,
                     prefs.companyName ?: "Distro SaJa",
                     prefs.posConfigName ?: "POS",
-                    prefs.paperWidth
+                    prefs.paperWidth,
+                    prefs.currentReceiptInfo(),
+                    // Orders are sent with amount_tax 0.0 (no tax
+                    // configured in this Odoo) — no "Pajak" line.
+                    0.0
                 )
                 lastReceipt = receiptBytes
                 lastReceiptOrder = pending
@@ -1324,7 +1690,9 @@ class MainActivity : Activity() {
                                 order, ref,
                                 prefs.companyName ?: "Distro SaJa",
                                 prefs.posConfigName ?: "POS",
-                                prefs.paperWidth
+                                prefs.paperWidth,
+                                prefs.currentReceiptInfo(),
+                                0.0
                             )
                         }
                     } catch (e: Exception) {
@@ -2153,8 +2521,39 @@ class MainActivity : Activity() {
     private fun showSettings() {
         titleView.text = "Settings"
         val view = inflater.inflate(R.layout.screen_settings, container, false)
-        view.findViewById<Button>(R.id.btn_printer_settings).setOnClickListener {
+        view.findViewById<Button>(R.id.btn_change_company).setOnClickListener {
+            showScreen(Routes.COMPANY)
+        }
+        view.findViewById<Button>(R.id.btn_change_printer).setOnClickListener {
+            // Back from the printer screen returns to the Cashier.
+            printerReturnTo = Routes.CASHIER
             showScreen(Routes.PRINTER)
+        }
+        view.findViewById<Button>(R.id.btn_change_server).setOnClickListener {
+            // Saving a different URL in Onboarding clears the old
+            // server's login/company/config (see showOnboarding).
+            showScreen(Routes.ONBOARDING)
+        }
+        view.findViewById<Button>(R.id.btn_change_icon).setOnClickListener {
+            showIconDialog()
+        }
+        view.findViewById<Button>(R.id.btn_reset_setup).setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Atur Ulang Pengaturan Awal")
+                .setMessage(
+                    "Semua pengaturan awal akan dihapus (server, login, " +
+                        "unit bisnis, POS, dan printer) dan aplikasi " +
+                        "kembali ke layar pertama.\n\nPesanan offline " +
+                        "yang belum terkirim dan ukuran kertas tetap " +
+                        "tersimpan."
+                )
+                .setPositiveButton("Atur Ulang") { _, _ ->
+                    prefs.clearAllSetup()
+                    sessionPassword = null
+                    showScreen(Routes.ONBOARDING)
+                }
+                .setNegativeButton("Batal", null)
+                .show()
         }
         view.findViewById<Button>(R.id.btn_back).setOnClickListener {
             showScreen(Routes.CASHIER)

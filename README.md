@@ -17,6 +17,9 @@ kali aplikasi dibuka.
 1. **Onboarding** — pertama kali dibuka, aplikasi meminta **URL server
    Odoo** lalu menyimpannya. URL yang sama dipakai untuk semua Odoo
    lain, jadi aplikasi ini bisa dipakai pemilik Odoo mana pun.
+   Sejak v0.6.0 onboarding hanya sekali: buka aplikasi berikutnya
+   langsung ke Login (langkah 2), dan sesudah login langsung ke
+   Kasir bila unit bisnis/POS/printer sudah dipilih.
 2. **Login** — username + password + nama database Odoo.
 3. **Pilih perusahaan / POS** — aplikasi membaca dulu perusahaan
    (multi-company) yang punya konfigurasi POS di server itu, lalu
@@ -60,14 +63,15 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.5.0** (6 Des 2026) — absensi dan dashboard pendapatan
-harian sudah berfungsi: absensi memakai hr.attendance/hr.employee
-bawaan Odoo (pilih karyawan → Check In/Check Out, waktu tampil
-dalam WIB); dashboard menampilkan pendapatan hari ini dari sesi POS
-yang terbuka, dipecah per metode bayar (Tunai/Bank) + total dan
-jumlah order, dengan daftar order hari ini. Tutup sesi TIDAK
-dilakukan dari aplikasi (harus dari POS web Odoo) — lihat
-BUILD_LOG.md v0.4.0.
+ditulis: **v0.6.0** (6 Des 2026) — struk cetak kini sama dengan struk
+POS web Odoo (nama + alamat/kontak perusahaan dari res.company,
+header/footer dari pos.config, "No. Struk:" + tanggal WIB, nama
+kasir, Subtotal bila ada diskon, tanpa baris Pajak bila pajak 0);
+unit bisnis, POS, dan printer dipilih sekali saja — buka aplikasi
+berikutnya langsung ke Login, sesudah login langsung ke Kasir;
+ikon launcher baru (struk hijau) dan bisa diganti di Settings
+(pilihan bawaan Struk/Keranjang/Toko, atau gambar sendiri sebagai
+logo di aplikasi + shortcut layar utama).
 
 File APK hasil build dicatat per versi di CHANGELOG.md (nama file,
 ukuran, SHA-256). APK adalah build debug (signed dengan debug keystore
@@ -116,7 +120,7 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (147 assert di v0.5.0)
+  tests/LogicTests.kt   # tes logika JVM (177 assert di v0.6.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK
@@ -124,6 +128,12 @@ CHANGELOG.md            # riwayat versi + APK
 
 ## Yang belum / keputusan terbuka
 
+- Ikon launcher bisa diganti ke gambar sendiri? Tidak — Android
+  tidak mengizinkan launcher icon diganti ke bitmap sembarang saat
+  aplikasi jalan. Yang bisa: tiga ikon bawaan (Struk/Keranjang/Toko)
+  lewat activity-alias, dan gambar sendiri dipakai sebagai logo di
+  dalam aplikasi + shortcut layar utama (Settings > "Ubah Ikon
+  Aplikasi").
 - Identifikasi karyawan saat absen: pilih nama dari daftar, atau pakai
   PIN supaya tidak bisa absen atas nama orang lain (belum diputuskan).
 - Tutup sesi dari aplikasi: sengaja TIDAK dibuat — method penutup

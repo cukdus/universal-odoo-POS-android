@@ -7,14 +7,49 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Ubah URL server, ganti unit bisnis, dan konfigurasi ulang printer (termasuk ukuran kertas 58mm / 80mm)." />
+        android:text="Unit bisnis, printer, dan server sudah dipilih sekali saat pengaturan awal — ubah di sini bila perlu." />
 
     <Button
-        android:id="@+id/btn_printer_settings"
+        android:id="@+id/btn_change_company"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:text="Setting Printer" />
+        android:text="Ganti Unit Bisnis" />
+
+    <Button
+        android:id="@+id/btn_change_printer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Ganti Printer" />
+
+    <Button
+        android:id="@+id/btn_change_server"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Ubah Server" />
+
+    <Button
+        android:id="@+id/btn_change_icon"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Ubah Ikon Aplikasi" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Ikon launcher hanya bisa diganti ke pilihan bawaan (Struk / Keranjang / Toko). Gambar sendiri dipakai sebagai logo di dalam aplikasi + shortcut layar utama."
+        android:textSize="12sp" />
+
+    <Button
+        android:id="@+id/btn_reset_setup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Atur Ulang Pengaturan Awal" />
 
     <Button
         android:id="@+id/btn_back"
