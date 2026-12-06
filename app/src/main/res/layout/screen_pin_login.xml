@@ -1,31 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PIN login (v0.7.0), like the Odoo web POS login page: pick a
-     cashier, type the PIN on the numeric pad. The pad buttons are
-     built in code (MainActivity.showPinLogin) into pin_pad. -->
+<!-- PIN login (v0.9.0): cashier in a DROPDOWN (Spinner) instead of
+     a list — the design (Penpot "01 — PIN Login") uses a dropdown
+     because many cashiers may work each day. The pad buttons are
+     built in code (MainActivity.showPinLogin) into pin_pad.
+     Landscape variant: layout-land/screen_pin_login.xml, same IDs. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:background="@color/pos_background"
+    android:padding="16dp">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Pilih kasir, lalu masukkan PIN." />
+        android:text="Pilih kasir, lalu masukkan PIN."
+        android:textSize="17sp"
+        android:textStyle="bold" />
 
-    <ListView
-        android:id="@+id/list_cashiers"
+    <Spinner
+        android:id="@+id/cashier_spinner"
         android:layout_width="match_parent"
-        android:layout_height="180dp"
-        android:layout_marginTop="12dp" />
+        android:layout_height="56dp"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/input_bg"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:text="Ketuk untuk mengganti kasir"
+        android:textColor="@color/pos_text_secondary"
+        android:textSize="13sp" />
 
     <TextView
         android:id="@+id/pin_dots"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="16dp"
         android:gravity="center"
         android:text=""
-        android:textSize="24sp" />
+        android:textSize="28sp" />
 
     <GridLayout
         android:id="@+id/pin_pad"
@@ -40,17 +58,22 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="" />
+        android:gravity="center"
+        android:text=""
+        android:textColor="@color/pos_text_secondary"
+        android:textSize="14sp" />
 
     <Button
         android:id="@+id/btn_pin_enter"
+        style="@style/PosButtonPrimary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="16dp"
         android:text="Masuk" />
 
     <Button
         android:id="@+id/btn_pin_retry"
+        style="@style/PosButtonSecondary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -58,6 +81,7 @@
 
     <Button
         android:id="@+id/btn_password_login"
+        style="@style/PosButtonSecondary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -65,6 +89,7 @@
 
     <Button
         android:id="@+id/btn_back"
+        style="@style/PosButtonSecondary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"

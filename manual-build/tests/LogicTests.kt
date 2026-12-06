@@ -736,6 +736,59 @@ fun main() {
     check("pin verify dispatch wrong algo", !PinLogin.verifyPin("1234", 4L, sha1Hash, "sha256"))
     check("pin verify dispatch unknown algo", !PinLogin.verifyPin("1234", 4L, sha1Hash, "md5"))
 
+    // ---- Cashier dropdown (v0.9.0) ----
+    // The PIN screen shows cashiers in a dropdown (Spinner) instead
+    // of a list, so it scales to many cashiers per day. Position 0
+    // is the "— Pilih kasir —" placeholder, not a cashier.
+    val dropdownCashiers = listOf(
+        PinCashier(4L, "Kasir Distro", "Cashier", true, "cashier"),
+        PinCashier(1L, "cukdus", "", true, "manager"),
+        PinCashier(9L, "Rusmiasih", "", false, "cashier")
+    )
+    check(
+        "dropdown label plain",
+        PinLogin.cashierLabel(dropdownCashiers[0], -1L) == "Kasir Distro (Cashier)"
+    )
+    check(
+        "dropdown label manager + you",
+        PinLogin.cashierLabel(dropdownCashiers[1], 1L) == "cukdus (Manager) — Anda"
+    )
+    check(
+        "dropdown label no pin",
+        PinLogin.cashierLabel(dropdownCashiers[2], -1L) == "Rusmiasih — Belum ada PIN"
+    )
+    check(
+        "dropdown labels list",
+        PinLogin.cashierLabels(dropdownCashiers, 1L) ==
+            listOf("Kasir Distro (Cashier)", "cukdus (Manager) — Anda", "Rusmiasih — Belum ada PIN")
+    )
+    val choicePlaceholder = PinLogin.chooseCashier(dropdownCashiers, 0, null, -1L)
+    check("dropdown placeholder keeps no selection", choicePlaceholder.selected == null)
+    val choiceOk = PinLogin.chooseCashier(dropdownCashiers, 1, null, -1L)
+    check("dropdown choose first cashier", choiceOk.selected == dropdownCashiers[0])
+    check("dropdown choose prompts for pin", choiceOk.status.contains("Kasir Distro"))
+    val choiceNoPin = PinLogin.chooseCashier(dropdownCashiers, 3, dropdownCashiers[0], -1L)
+    check("dropdown no-pin keeps previous", choiceNoPin.selected == dropdownCashiers[0])
+    check("dropdown no-pin explains", choiceNoPin.status.contains("belum punya PIN"))
+    val choiceBadIndex = PinLogin.chooseCashier(dropdownCashiers, 99, dropdownCashiers[1], -1L)
+    check("dropdown bad index keeps previous", choiceBadIndex.selected == dropdownCashiers[1])
+    val choiceNegative = PinLogin.chooseCashier(dropdownCashiers, -1, null, -1L)
+    check("dropdown negative index keeps no selection", choiceNegative.selected == null)
+
+    // ---- Cart bar (v0.9.0) ----
+    // Phone portrait shows the cart as a bottom bar: item count and
+    // total, with a Pay button. Pure text, no Android classes.
+    val barCart = Cart()
+    check("cart bar empty", Cart.cartBarText(barCart) == "Keranjang · 0 barang — Total Rp0")
+    barCart.add(CartProduct(1L, "NS Kempol", 170000.0, emptyList(), 1L), 2.0)
+    barCart.add(CartProduct(2L, "NS Cinos", 135000.0, emptyList(), 1L), 1.0)
+    check(
+        "cart bar with items",
+        Cart.cartBarText(barCart) == "Keranjang · 3 barang — Total Rp475.000"
+    )
+    check("cart bar pay label", Cart.cartBarPayLabel(barCart) == "Bayar · Rp475.000")
+    check("cart bar pay label empty", Cart.cartBarPayLabel(Cart()) == "Bayar")
+
     // ---- ESC/POS QR (v0.7.1) ----
     check("qr module size 96 -> 2", EscPos.qrModuleSize(96) == 2)
     check("qr module size 200 -> 4", EscPos.qrModuleSize(200) == 4)

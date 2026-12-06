@@ -3,6 +3,7 @@ package id.distrosaja.pos
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.AdapterView
@@ -428,7 +430,10 @@ class MainActivity : Activity() {
     private fun showPinLogin() {
         titleView.text = "Login Kasir"
         val view = inflater.inflate(R.layout.screen_pin_login, container, false)
-        val listView = view.findViewById<ListView>(R.id.list_cashiers)
+        // v0.9.0: cashiers in a DROPDOWN (Spinner) instead of a
+        // ListView — the design uses a dropdown because many
+        // cashiers may work each day.
+        val spinner = view.findViewById<Spinner>(R.id.cashier_spinner)
         val dotsView = view.findViewById<TextView>(R.id.pin_dots)
         val pad = view.findViewById<android.widget.GridLayout>(R.id.pin_pad)
         val status = view.findViewById<TextView>(R.id.status_text)
@@ -441,6 +446,7 @@ class MainActivity : Activity() {
         var pinHashes: Map<Long, String> = emptyMap()
         var pinAlgos: Map<Long, String> = emptyMap()
         var selected: PinCashier? = null
+        var selectedPosition = 0
         val enteredPin = StringBuilder()
         var offlineMode = false
 
@@ -449,17 +455,56 @@ class MainActivity : Activity() {
             enterButton.isEnabled = enteredPin.isNotEmpty() && selected != null
         }
 
-        fun renderCashiers() {
-            val labels = cashiers.map { cashier ->
-                val job = if (cashier.jobTitle.isEmpty()) "" else " (${cashier.jobTitle})"
-                val role = if (cashier.role == "manager") " (Manager)" else ""
-                val noPin = if (!cashier.hasPin) " — Belum ada PIN" else ""
-                val you = if (cashier.employeeId == prefs.cashierEmployeeId) " — Anda" else ""
-                "${cashier.name}$job$role$noPin$you"
+        // Dropdown selection: PinLogin.chooseCashier is the pure
+        // state machine (see LogicTests); the listener only wires
+        // it to the Spinner. A cashier without a PIN cannot be
+        // chosen — the spinner reverts to the previous position.
+        val cashierSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?, view: View?, position: Int, id: Long
+            ) {
+                if (position == selectedPosition) return
+                val cashier = cashiers.getOrNull(position - 1)
+                if (position > 0 && cashier != null && !cashier.hasPin) {
+                    val choice = PinLogin.chooseCashier(
+                        cashiers, position, selected, prefs.cashierEmployeeId
+                    )
+                    status.text = choice.status
+                    spinner.setSelection(selectedPosition)
+                    return
+                }
+                val choice = PinLogin.chooseCashier(
+                    cashiers, position, selected, prefs.cashierEmployeeId
+                )
+                selected = choice.selected
+                selectedPosition = position
+                enteredPin.clear()
+                refreshDots()
+                if (choice.status.isNotEmpty()) status.text = choice.status
             }
-            listView.adapter = ArrayAdapter(
-                this, android.R.layout.simple_list_item_1, labels
-            )
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        var spinnerListenerAttached = false
+
+        fun renderCashiers() {
+            val previousId = selected?.employeeId
+            val labels = listOf("— Pilih kasir —") +
+                PinLogin.cashierLabels(cashiers, prefs.cashierEmployeeId)
+            spinner.adapter = ArrayAdapter(
+                this, android.R.layout.simple_spinner_item, labels
+            ).apply {
+                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            val restore = cashiers.indexOfFirst { it.employeeId == previousId }
+            selectedPosition = if (restore >= 0) restore + 1 else 0
+            spinner.setSelection(selectedPosition, false)
+            // Attach the listener only after the first render, so
+            // the initial adapter/selection never fires as a choice.
+            if (!spinnerListenerAttached) {
+                spinner.onItemSelectedListener = cashierSelectedListener
+                spinnerListenerAttached = true
+            }
         }
 
         fun verifyAndEnter() {
@@ -559,7 +604,7 @@ class MainActivity : Activity() {
                                 "dari sesi POS ini. Periksa hak akses / koneksi, atau " +
                                 "login dengan password."
                             loaded.employees.none { it.hasPin } -> "Daftar kasir dimuat, tapi tidak ada yang punya PIN — atur PIN di Odoo (Employees), atau login dengan password."
-                            else -> "Ketuk nama kasir, lalu masukkan PIN."
+                            else -> "Pilih kasir dari dropdown, lalu masukkan PIN."
                         }
                         renderCashiers()
                     }
@@ -601,6 +646,7 @@ class MainActivity : Activity() {
             val button = Button(this).apply {
                 text = key
                 textSize = 20f
+                setBackgroundResource(R.drawable.key_bg)
             }
             button.setOnClickListener {
                 when (key) {
@@ -621,24 +667,13 @@ class MainActivity : Activity() {
             pad.addView(button)
         }
 
-        listView.setOnItemClickListener { _, _, position, _ ->
-            val cashier = cashiers.getOrNull(position) ?: return@setOnItemClickListener
-            if (!cashier.hasPin) {
-                status.text = "${cashier.name} belum punya PIN — atur PIN-nya di Odoo " +
-                    "(Employees), atau login dengan password."
-                return@setOnItemClickListener
-            }
-            selected = cashier
-            enteredPin.clear()
-            refreshDots()
-            status.text = "Masukkan PIN untuk ${cashier.name}."
-        }
         enterButton.setOnClickListener { verifyAndEnter() }
         // v0.7.1: retry the cashier load (e.g. after opening the POS
         // session in web Odoo, or after a transient failure) — the
         // screen must never strand the user on a bare pad.
         view.findViewById<Button>(R.id.btn_pin_retry).setOnClickListener {
             selected = null
+            selectedPosition = 0
             enteredPin.clear()
             refreshDots()
             load()
@@ -1300,16 +1335,50 @@ class MainActivity : Activity() {
         val subcategoryScroll = view.findViewById<View>(R.id.subcategory_scroll)
         val subcategoryBar = view.findViewById<LinearLayout>(R.id.subcategory_bar)
         val gridView = view.findViewById<GridView>(R.id.grid_products)
-        val cartListView = view.findViewById<ListView>(R.id.list_cart)
-        val discountText = view.findViewById<TextView>(R.id.discount_text)
-        val totalText = view.findViewById<TextView>(R.id.total_text)
-        val methodSpinner = view.findViewById<Spinner>(R.id.method_spinner)
-        val tenderedInput = view.findViewById<EditText>(R.id.tendered_input)
-        val changeText = view.findViewById<TextView>(R.id.change_text)
+        // v0.9.0: the cart/payment panel lives in different places
+        // per layout — inline in the main view (landscape + tablet),
+        // or in a bottom sheet on phone portrait (layout/ has the
+        // cart bar). One panel reference keeps a single cashier
+        // logic for all three layouts.
+        val cartSheetMode = view.findViewById<View>(R.id.cart_bar) != null
+        val cartSheetView = if (cartSheetMode) {
+            inflater.inflate(R.layout.dialog_cart, null)
+        } else {
+            null
+        }
+        val cartPanel: View = cartSheetView ?: view
+        val cartListView = cartPanel.findViewById<ListView>(R.id.list_cart)
+        val discountText = cartPanel.findViewById<TextView>(R.id.discount_text)
+        val totalText = cartPanel.findViewById<TextView>(R.id.total_text)
+        val methodSpinner = cartPanel.findViewById<Spinner>(R.id.method_spinner)
+        val tenderedInput = cartPanel.findViewById<EditText>(R.id.tendered_input)
+        val changeText = cartPanel.findViewById<TextView>(R.id.change_text)
+        // Phone portrait only: the cart bar at the bottom of the screen.
+        val cartBarTextView = view.findViewById<TextView>(R.id.cart_bar_text)
+        val cartBarPayButton = view.findViewById<Button>(R.id.cart_bar_pay)
 
         var shopProducts: List<ShopProduct> = emptyList()
         var filteredProducts: List<ShopProduct> = emptyList()
         var selectedMethod: PaymentMethod? = null
+
+        // The bottom-sheet dialog (phone portrait only), created on
+        // first open so the sheet view keeps its state between opens.
+        var cartDialog: Dialog? = null
+        fun openCartSheet() {
+            val sheet = cartSheetView ?: return
+            if (cartDialog == null) {
+                cartDialog = Dialog(this).apply {
+                    setContentView(sheet)
+                    setCancelable(true)
+                    window?.setGravity(Gravity.BOTTOM)
+                    window?.setLayout(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+            }
+            cartDialog?.show()
+        }
 
         // Adapters are created after the local refresh functions below,
         // so they are declared here (lateinit) to avoid forward references.
@@ -1343,6 +1412,9 @@ class MainActivity : Activity() {
             }
             totalText.text = "Total: ${Money.formatRupiah(cart.total())}"
             updateChangeText()
+            // Phone portrait: the cart bar mirrors count + total.
+            cartBarTextView?.text = Cart.cartBarText(cart)
+            cartBarPayButton?.text = Cart.cartBarPayLabel(cart)
         }
 
         fun refreshPendingView() {
@@ -1386,9 +1458,9 @@ class MainActivity : Activity() {
                     if (selected) android.graphics.Color.WHITE
                     else resources.getColor(R.color.pos_chip_text, theme)
                 )
-                setBackgroundColor(
-                    if (selected) resources.getColor(R.color.pos_accent, theme)
-                    else resources.getColor(R.color.pos_chip_bg, theme)
+                setBackgroundResource(
+                    if (selected) R.drawable.chip_selected
+                    else R.drawable.chip_unselected
                 )
                 val params = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1991,7 +2063,7 @@ class MainActivity : Activity() {
             }
         })
 
-        view.findViewById<Button>(R.id.btn_pay).setOnClickListener {
+        cartPanel.findViewById<Button>(R.id.btn_pay).setOnClickListener {
             val url = prefs.serverUrl
             val db = prefs.database
             val uid = prefs.uid
@@ -2083,6 +2155,7 @@ class MainActivity : Activity() {
                     val queued = PendingOrders.decode(prefs.pendingOrdersJson) + pending
                     prefs.pendingOrdersJson = PendingOrders.encode(queued)
                     runOnUiThread {
+                        cartDialog?.dismiss()
                         cart.clear()
                         tenderedInput.setText("")
                         selectedPartnerId = -1
@@ -2111,6 +2184,7 @@ class MainActivity : Activity() {
                     tryPrint(mac, receiptBytes)
                 }
                 runOnUiThread {
+                    cartDialog?.dismiss()
                     cart.clear()
                     tenderedInput.setText("")
                     selectedPartnerId = -1
@@ -2203,7 +2277,7 @@ class MainActivity : Activity() {
             }
         }
 
-        view.findViewById<Button>(R.id.btn_reprint).setOnClickListener {
+        cartPanel.findViewById<Button>(R.id.btn_reprint).setOnClickListener {
             val bytes = lastReceipt
             val mac = prefs.printerMac
             when {
@@ -2227,7 +2301,7 @@ class MainActivity : Activity() {
             }
         }
 
-        view.findViewById<Button>(R.id.btn_clear).setOnClickListener {
+        cartPanel.findViewById<Button>(R.id.btn_clear).setOnClickListener {
             cart.clear()
             tenderedInput.setText("")
             refreshCartView()
@@ -2249,6 +2323,12 @@ class MainActivity : Activity() {
             prefs.cashierName = null
             prefs.cashierEmployeeId = -1
             showScreen(Routes.LOGIN)
+        }
+        // Phone portrait only: the cart bar opens the cart sheet.
+        view.findViewById<View>(R.id.cart_bar)?.setOnClickListener { openCartSheet() }
+        cartBarPayButton?.setOnClickListener { openCartSheet() }
+        cartSheetView?.findViewById<Button>(R.id.btn_close_cart)?.setOnClickListener {
+            cartDialog?.dismiss()
         }
         refreshCartView()
         refreshPendingView()
@@ -2301,6 +2381,8 @@ class MainActivity : Activity() {
         val addButton = Button(this).apply {
             text = "Tambah ke Keranjang"
             textSize = 14f
+            setBackgroundResource(R.drawable.btn_primary)
+            setTextColor(android.graphics.Color.WHITE)
             isEnabled = false
         }
 
@@ -2319,9 +2401,9 @@ class MainActivity : Activity() {
                     if (selected) android.graphics.Color.WHITE
                     else resources.getColor(R.color.pos_chip_text, theme)
                 )
-                button.setBackgroundColor(
-                    if (selected) resources.getColor(R.color.pos_accent, theme)
-                    else resources.getColor(R.color.pos_chip_bg, theme)
+                button.setBackgroundResource(
+                    if (selected) R.drawable.chip_selected
+                    else R.drawable.chip_unselected
                 )
             }
             val matched = variantsForSelection()

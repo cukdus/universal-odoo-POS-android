@@ -3,6 +3,7 @@
      texts are saved in Prefs; the preview below shows a sample
      receipt rendered with the current settings. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:background="@color/pos_background"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -151,6 +152,7 @@
             android:textSize="12sp" />
 
         <Button
+        style="@style/PosButtonPrimary"
             android:id="@+id/btn_save_design"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -158,6 +160,7 @@
             android:text="Simpan" />
 
         <Button
+        style="@style/PosButtonDanger"
             android:id="@+id/btn_reset_design"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -165,6 +168,7 @@
             android:text="Kembalikan ke Bawaan" />
 
         <Button
+        style="@style/PosButtonSecondary"
             android:id="@+id/btn_back"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -3,6 +3,60 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.9.0 — 7 Desember 2026
+
+- **Implementasi desain Penpot "Universal Odoo POS — Polish" yang
+  disetujui pemilik** (Apple iOS system colors, BUKAN neubrutalism;
+  font tetap sans-serif platform — Inter di Figma/Penpot hanya
+  pengganti SF Pro, tidak dibundel): `colors.xml` palet iOS Light
+  (Blue #007AFF, Green #34C759, Red #FF3B30, Orange #FF9500,
+  Yellow #FFCC00, Teal #5AC8FA, Grey1 #8E8E93 … Grey6 #F2F2F7;
+  nama lama dipetakan ulang — pos_accent kini #007AFF dst.),
+  drawable baru (card 16dp, tombol primary/secondary/success/
+  danger dengan state pressed + disabled, chip aktif/nonaktif,
+  input, keypad key, tile) + styles `PosButton*` / `PosTitle` /
+  `PosSectionTitle` / `PosCaption` di themes.xml
+  (windowBackground Grey6). Hijau #02AB37 tinggal di logo "SAJA".
+- **PIN login — dropdown kasir** (bukan list): Spinner
+  `cashier_spinner` + placeholder "— Pilih kasir —" + hint
+  "Ketuk untuk mengganti kasir"; kasir tanpa PIN -> pesan
+  penjelasan + seleksi kembali ke kasir sebelumnya; PIN tetap
+  diverifikasi **SHA-1 via `pos.session.load_data`** persis v0.7.1
+  (logika di PinLogin.kt: `cashierLabel` / `cashierLabels` /
+  `chooseCashier`). Varian landscape dua kolom, ID view sama.
+- **Kasir responsif, satu logika `showCashier()`** (tidak ada
+  fork per layout):
+  - Portrait HP (`layout/screen_cashier.xml`): satu kolom —
+    header + status sesi + pencarian + chip kategori +
+    grid 2 kolom — dengan **cart bar di bawah** (jumlah barang +
+    total + tombol Bayar) yang membuka **bottom sheet keranjang**
+    (`layout/dialog_cart.xml`: baris keranjang, Subtotal/Total,
+    Tunai/Bank, uang diterima, kembalian, Bayar, Cetak Ulang,
+    Bersihkan, Tutup); baris navigasi Absensi/Pendapatan/
+    Settings/Ganti Kasir di atas cart bar. Sheet ditutup setelah
+    bayar berhasil / antre offline.
+  - Landscape HP (`layout-land/`): dua kolom dipadatkan, panel
+    keranjang berupa kartu putih; tile produk horizontal
+    (`layout-land/item_product_tile.xml`: gambar 64dp kiri,
+    nama+harga kanan).
+  - Tablet (`layout-sw600dp/`, kedua orientasi): dua kolom
+    seperti landscape, panel keranjang kartu putih.
+  - Chip kategori + tombol nilai dialog varian kini memakai
+    drawable chip (bukan `setBackgroundColor`); tombol "Tambah
+    ke Keranjang" memakai style primary.
+- **Restyle semua layar lain** (XML saja, ID tidak berubah):
+  login, onboarding, company, printer, attendance, dashboard,
+  settings, receipt design, session orders, order detail,
+  customer dialog, item tile/cart line — background Grey6 +
+  style tombol (aksi utama primary, sisanya secondary, reset
+  danger). **Struk cetak (ESC/POS) TIDAK berubah** — monokrom;
+  `pos.receipt.design` tetap tidak dibaca (0 kemunculan di dex).
+- **Tes:** LogicTests.kt 329 assert, SEMUA LOLOS (313 lama +
+  16 baru: label dropdown kasir, pilih kasir, tanpa PIN kembali
+  ke sebelumnya, teks cart bar + label tombol Bayar).
+- **APK:** `Universal-Odoo-POS-v0.9.0.apk`, 3.937.083 byte,
+  SHA-256 `4515fcf7da368a0723f90170fe7df95ff51643270294b15b5e885412e67e84ea`.
+
 ## v0.8.1 — 6 Desember 2026
 
 - **Logo struk di tengah + jarak ke info toko dipangkas (foto struk

@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cashier, landscape (tablet miring, seperti POS web Odoo): grid
-     produk di kiri, panel keranjang di kanan. ID view sama persis
-     dengan layout/screen_cashier.xml (portrait). -->
+<!-- Cashier, landscape (v0.9.0, desain Penpot "02 — Kasir
+     (Landscape)" + "HP — Kasir (Landscape)"): grid produk di kiri,
+     panel keranjang di kanan. ID view sama persis dengan
+     layout/screen_cashier.xml (portrait) dan
+     layout-sw600dp/screen_cashier.xml (tablet). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="horizontal"
+    android:background="@color/pos_background"
     android:padding="12dp">
 
     <LinearLayout
@@ -29,26 +32,26 @@
 
             <Button
                 android:id="@+id/btn_session_orders"
+                style="@style/PosButtonSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Pesanan"
-                android:textSize="12sp" />
+                android:text="Pesanan" />
 
             <Button
                 android:id="@+id/btn_close_session"
+                style="@style/PosButtonSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
-                android:text="Tutup Sesi"
-                android:textSize="12sp" />
+                android:text="Tutup Sesi" />
 
             <Button
                 android:id="@+id/btn_reload"
+                style="@style/PosButtonSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
-                android:text="Muat Ulang"
-                android:textSize="12sp" />
+                android:text="Muat Ulang" />
 
         </LinearLayout>
 
@@ -57,17 +60,22 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Memuat…" />
+            android:text="Memuat…"
+            android:textColor="@color/pos_text_secondary"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/pending_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="" />
+            android:text=""
+            android:textColor="@color/pos_warning"
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/btn_retry"
+            style="@style/PosButtonSecondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
@@ -90,10 +98,10 @@
 
             <Button
                 android:id="@+id/btn_customer"
+                style="@style/PosButtonSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Pilih Pelanggan"
-                android:textSize="12sp" />
+                android:text="Pilih Pelanggan" />
 
         </LinearLayout>
 
@@ -102,9 +110,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:background="@drawable/input_bg"
             android:hint="Cari produk / barcode… (Enter untuk barcode)"
             android:inputType="text"
-            android:imeOptions="actionSearch" />
+            android:imeOptions="actionSearch"
+            android:padding="10dp" />
 
         <HorizontalScrollView
             android:layout_width="match_parent"
@@ -145,7 +155,7 @@
             android:layout_weight="1"
             android:layout_marginTop="8dp"
             android:numColumns="auto_fit"
-            android:columnWidth="150dp"
+            android:columnWidth="140dp"
             android:stretchMode="columnWidth"
             android:horizontalSpacing="8dp"
             android:verticalSpacing="8dp" />
@@ -156,12 +166,15 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
-        android:layout_marginStart="12dp">
+        android:layout_marginStart="12dp"
+        android:background="@drawable/card_bg"
+        android:elevation="2dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:padding="12dp">
 
             <TextView
                 android:layout_width="match_parent"
@@ -180,7 +193,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="" />
+                android:text=""
+                android:textColor="@color/pos_danger" />
 
             <TextView
                 android:id="@+id/total_text"
@@ -207,8 +221,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:background="@drawable/input_bg"
                 android:hint="Uang diterima (Rp)"
-                android:inputType="number" />
+                android:inputType="number"
+                android:padding="10dp" />
 
             <TextView
                 android:id="@+id/change_text"
@@ -219,6 +235,7 @@
 
             <Button
                 android:id="@+id/btn_pay"
+                style="@style/PosButtonSuccess"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -226,6 +243,7 @@
 
             <Button
                 android:id="@+id/btn_reprint"
+                style="@style/PosButtonSecondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
@@ -233,6 +251,7 @@
 
             <Button
                 android:id="@+id/btn_clear"
+                style="@style/PosButtonSecondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
@@ -240,6 +259,7 @@
 
             <Button
                 android:id="@+id/btn_attendance"
+                style="@style/PosButtonSecondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
@@ -247,6 +267,7 @@
 
             <Button
                 android:id="@+id/btn_dashboard"
+                style="@style/PosButtonSecondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
@@ -254,6 +275,7 @@
 
             <Button
                 android:id="@+id/btn_settings"
+                style="@style/PosButtonSecondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
@@ -261,6 +283,7 @@
 
             <Button
                 android:id="@+id/btn_switch_cashier"
+                style="@style/PosButtonSecondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"

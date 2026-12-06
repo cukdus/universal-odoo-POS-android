@@ -1,11 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- iOS system colors (v0.9.0, dari desain Penpot "Universal Odoo
+     POS — Polish" / tokens.json — Apple iOS Light; BUKAN
+     neubrutalism). Nama lama dipertahankan dan dipetakan ulang
+     supaya pemakaian lama (chip kategori, variant picker) ikut
+     berubah ke palet baru. Hijau #02AB37 hanya untuk logo "SAJA"
+     (pos_brand_green), bukan aksen UI. -->
 <resources>
-    <color name="pos_accent">#2E7D32</color>
-    <color name="pos_accent_dark">#1B5E20</color>
-    <color name="pos_tile_bg">#EEEEEE</color>
-    <color name="pos_initial">#9E9E9E</color>
-    <color name="pos_price">#1B5E20</color>
-    <color name="pos_chip_bg">#E0E0E0</color>
-    <color name="pos_chip_text">#212121</color>
-    <color name="pos_danger">#C62828</color>
+    <!-- Legacy names, remapped to iOS Light -->
+    <color name="pos_accent">#007AFF</color>
+    <color name="pos_accent_dark">#0051D5</color>
+    <color name="pos_tile_bg">#F2F2F7</color>
+    <color name="pos_initial">#8E8E93</color>
+    <color name="pos_price">#000000</color>
+    <color name="pos_chip_bg">#E5E5EA</color>
+    <color name="pos_chip_text">#000000</color>
+    <color name="pos_danger">#FF3B30</color>
+
+    <!-- iOS Light tokens -->
+    <color name="ios_blue">#007AFF</color>
+    <color name="ios_blue_dark">#0051D5</color>
+    <color name="ios_green">#34C759</color>
+    <color name="ios_green_dark">#248A3D</color>
+    <color name="ios_red">#FF3B30</color>
+    <color name="ios_orange">#FF9500</color>
+    <color name="ios_yellow">#FFCC00</color>
+    <color name="ios_teal">#5AC8FA</color>
+    <color name="ios_indigo">#5856D6</color>
+    <color name="ios_purple">#AF52DE</color>
+    <color name="ios_pink">#FF2D55</color>
+    <color name="ios_grey1">#8E8E93</color>
+    <color name="ios_grey2">#AEAEB2</color>
+    <color name="ios_grey3">#C7C7CC</color>
+    <color name="ios_grey4">#D1D1D6</color>
+    <color name="ios_grey5">#E5E5EA</color>
+    <color name="ios_grey6">#F2F2F7</color>
+
+    <!-- Roles (see tokens.json) -->
+    <color name="pos_success">#34C759</color>
+    <color name="pos_background">#F2F2F7</color>
+    <color name="pos_surface">#FFFFFF</color>
+    <color name="pos_separator">#E5E5EA</color>
+    <color name="pos_text_primary">#000000</color>
+    <color name="pos_text_secondary">#8E8E93</color>
+    <color name="pos_warning">#FF9500</color>
+    <color name="pos_brand_green">#02AB37</color>
 </resources>

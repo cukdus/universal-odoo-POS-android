@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Customer picker dialog: search by name/phone, tap to choose. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:background="@color/pos_background"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"

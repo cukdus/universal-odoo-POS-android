@@ -1,6 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.SaJaPOS" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowBackground">@color/pos_background</item>
+        <item name="android:textColor">@color/pos_text_primary</item>
+        <item name="android:textColorSecondary">@color/pos_text_secondary</item>
+    </style>
+
+    <!-- iOS-style buttons (v0.9.0). Apply with style="..." on Button. -->
+    <style name="PosButtonPrimary" parent="android:Widget.Material.Button">
+        <item name="android:background">@drawable/btn_primary</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <style name="PosButtonSuccess" parent="android:Widget.Material.Button">
+        <item name="android:background">@drawable/btn_success</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <style name="PosButtonSecondary" parent="android:Widget.Material.Button">
+        <item name="android:background">@drawable/btn_secondary</item>
+        <item name="android:textColor">@color/pos_text_primary</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <style name="PosButtonDanger" parent="android:Widget.Material.Button">
+        <item name="android:background">@drawable/btn_danger</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <!-- Small secondary button (header rows, nav row). -->
+    <style name="PosButtonSmall" parent="android:Widget.Material.Button">
+        <item name="android:background">@drawable/btn_secondary</item>
+        <item name="android:textColor">@color/pos_text_primary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:minHeight">36dp</item>
+    </style>
+
+    <style name="PosTitle">
+        <item name="android:textSize">28sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/pos_text_primary</item>
+    </style>
+
+    <style name="PosSectionTitle">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/pos_text_primary</item>
+    </style>
+
+    <style name="PosCaption">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/pos_text_secondary</item>
     </style>
 </resources>

@@ -45,6 +45,7 @@
         android:orientation="horizontal">
 
         <Button
+        style="@style/PosButtonSmall"
             android:id="@+id/btn_minus"
             android:layout_width="48dp"
             android:layout_height="36dp"
@@ -61,6 +62,7 @@
             android:textStyle="bold" />
 
         <Button
+        style="@style/PosButtonSmall"
             android:id="@+id/btn_plus"
             android:layout_width="48dp"
             android:layout_height="36dp"
@@ -68,6 +70,7 @@
             android:textSize="16sp" />
 
         <Button
+        style="@style/PosButtonSmall"
             android:id="@+id/btn_discount"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
@@ -76,6 +79,7 @@
             android:textSize="12sp" />
 
         <Button
+        style="@style/PosButtonSecondary"
             android:id="@+id/btn_remove"
             android:layout_width="wrap_content"
             android:layout_height="36dp"

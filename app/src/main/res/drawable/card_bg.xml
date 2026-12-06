@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- White card, iOS style: corner radius 16dp, soft shadow comes
+     from android:elevation on the view using this background. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/pos_surface" />
+    <corners android:radius="16dp" />
+</shape>

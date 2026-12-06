@@ -93,4 +93,20 @@ class Cart {
     fun clear() {
         lines.clear()
     }
+
+    companion object {
+        /**
+         * Phone-portrait cart bar text (v0.9.0): item count + total,
+         * e.g. "Keranjang · 3 barang — Total Rp475.000".
+         */
+        fun cartBarText(cart: Cart): String {
+            val count = Receipt.formatQty(cart.itemCount())
+            return "Keranjang · $count barang — Total ${Money.formatRupiah(cart.total())}"
+        }
+
+        /** Label for the cart bar's Pay button; plain "Bayar" when empty. */
+        fun cartBarPayLabel(cart: Cart): String =
+            if (cart.isEmpty()) "Bayar"
+            else "Bayar · ${Money.formatRupiah(cart.total())}"
+    }
 }

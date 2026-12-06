@@ -1405,3 +1405,126 @@ Rencana (Superpowers: brainstorm -> plan -> TDD -> verifikasi):
   ESC * di printer ini (QR yang tercetak di tengah adalah GS ( k,
   bukan ESC *), langkah berikut adalah memberi offset kiri
   (paperDots - imageDots) / 2 pada bitmap sebelum encode.
+
+## v0.9.0 — Terapkan desain Penpot (Apple iOS) ke aplikasi (plan, Superpowers)
+
+### Brainstorm (keputusan pemilik, 7 Des 2026)
+- Pemilik meninjau desain Penpot "Universal Odoo POS — Polish" dan
+  menyetujui: "sudah oke, sekarang terapkan pada apk-nya".
+- Sumber desain: file Penpot (migrasi dari Figma
+  0T5oAUEduaQmVGJ4O4X9Th) + paket lokal
+  ~/workspace/penpot-migration/ (tokens.json, frames-inventory.md,
+  MIGRATION-REPORT.md). Warna sistem Apple iOS Light — BUKAN
+  neubrutalism. Hijau #02AB37 hanya di logo "SAJA".
+- Font: Inter di desain; aplikasi memakai sans-serif bawaan
+  platform (Roboto) — tidak membundel file font (butuh unduhan +
+  verifikasi checksum; Inter di Figma/Penpot pun hanya pengganti
+  SF Pro). Dicatat sebagai penyederhanaan.
+
+### Plan
+1. TDD dulu: logika dropdown kasir di PinLogin.kt
+   (cashierLabel, chooseCashier, cashierLabels) + teks cart bar
+   di Cart.kt — tulis assert di LogicTests.kt, jalankan, HARUS
+   gagal compile dulu (fungsi belum ada).
+2. colors.xml: palet iOS Light; nama warna lama dipertahankan dan
+   dipetakan ulang (pos_accent -> #007AFF dst.) supaya pemakaian
+   lama (chip, variant picker) ikut berubah. Tambah warna baru
+   (success, background, surface, separator, text_secondary,
+   warning, brand_green logo-only).
+3. Drawable baru (rounded card 16dp, tombol primary/secondary/
+   success/danger, chip aktif/nonaktif, input, keypad key) +
+   styles di themes.xml (windowBackground Grey6).
+4. PIN login: ListView diganti Spinner (dropdown) — label sama
+   seperti sebelumnya + placeholder "— Pilih kasir —"; pilih
+   kasir tanpa PIN -> pesan + seleksi kembali ke sebelumnya;
+   PIN tetap diverifikasi SHA-1 via load_data (v0.7.1). Varian
+   landscape (layout-land/screen_pin_login.xml) dua kolom, ID sama.
+5. Kasir responsif, satu logika showCashier():
+   - Portrait HP (layout/): satu kolom + cart bar bawah (jumlah
+     barang + total + tombol Bayar) yang membuka sheet keranjang
+     (dialog_cart.xml: baris keranjang, Subtotal/Total, Tunai/Bank,
+     uang diterima, kembalian, Bayar) + baris navigasi
+     (Absensi/Pendapatan/Settings/Ganti Kasir) di atas cart bar.
+   - Landscape HP (layout-land/): dua kolom dipadatkan seperti
+     sekarang + tile horizontal (layout-land/item_product_tile.xml).
+   - Tablet (layout-sw600dp/): dua kolom seperti landscape
+     sekarang, di kedua orientasi.
+   - ID view cart/pembayaran diikat dari panel yang aktif (view
+     utama atau view sheet); refreshCartView() ikut memperbarui
+     cart bar. Sheet ditutup setelah bayar berhasil / antre offline.
+6. Restyle semua layar lain (login, onboarding, company, printer,
+   attendance, dashboard, settings, receipt design, session
+   orders, order detail, customer dialog, item tile/cart line):
+   warna + style tombol, ID tidak berubah. Struk cetak (ESC/POS)
+   TIDAK berubah — monokrom.
+7. Bump versi 0.9.0 / code 13 di build.gradle.kts + build.sh.
+8. Verifikasi: LogicTests hijau, build.sh, badging (sdk 26 /
+   target 34, code 13, name 0.9.0), apksigner verify, aapt2 dump
+   resources (ketiga varian screen_cashier + dialog_cart ada).
+   Render di perangkat hanya bisa dipastikan pemilik (tablet +
+   HP, portrait + landscape).
+
+## v0.9.0 — Hasil implementasi (7 Des 2026)
+
+- TDD: 16 assert baru di LogicTests.kt (dropdown kasir + teks cart
+  bar) — gagal compile dulu seperti rencana, lalu 329 assert
+  SEMUA LOLOS setelah PinLogin.kt (cashierLabel/cashierLabels/
+  chooseCashier) + Cart.kt (cartBarText/cartBarPayLabel) diisi.
+- colors.xml: palet iOS Light; nama lama dipetakan ulang
+  (pos_accent #007AFF, pos_tile_bg #F2F2F7, pos_initial #8E8E93,
+  pos_price #000000, pos_chip_bg #E5E5EA, pos_chip_text #000000,
+  pos_danger #FF3B30) + token baru (ios_blue/green/red/orange/
+  yellow/teal/indigo/purple/pink, ios_grey1-6, pos_success
+  #34C759, pos_background #F2F2F7, pos_surface, pos_separator,
+  pos_text_primary/secondary, pos_warning #FF9500,
+  pos_brand_green #02AB37 — logo saja).
+- Drawable baru: card_bg (16dp), btn_primary/secondary/success/
+  danger (selector pressed + disabled, 12dp), chip_selected/
+  unselected (18dp), input_bg, key_bg, tile_bg. themes.xml:
+  windowBackground Grey6 + styles PosButtonPrimary/Success/
+  Secondary/Danger/Small, PosTitle, PosSectionTitle, PosCaption.
+- Font: sans-serif platform dengan weight (bukan bundel Inter —
+  Inter di Figma/Penpot hanya pengganti SF Pro).
+- PIN login: ListView -> Spinner (cashier_spinner) + placeholder
+  "— Pilih kasir —" + hint; tanpa PIN -> pesan + seleksi kembali;
+  PIN tetap SHA-1 via pos.session.load_data. Layout landscape
+  dua kolom, ID sama. showPinLogin: listener dipasang setelah
+  render pertama (render awal tidak memicu pilihan); tombol Coba
+  Lagi juga mereset spinner ke placeholder.
+- Kasir responsif, satu showCashier(): layout/ portrait HP
+  (satu kolom + nav row + cart bar bawah -> bottom sheet
+  dialog_cart.xml), layout-land/ landscape HP (dua kolom, panel
+  keranjang kartu putih, tile horizontal), layout-sw600dp/
+  tablet (salinan layout-land, kedua orientasi). Panel keranjang
+  diikat dari cartPanel (view utama / view sheet); refreshCartView
+  ikut memperbarui cart bar; sheet ditutup setelah bayar berhasil
+  dan setelah antre offline. Chip kategori + tombol nilai dialog
+  varian memakai drawable chip; tombol Tambah memakai btn_primary.
+- Restyle 13 layout lain (XML saja, ID tidak berubah): root
+  background Grey6 + style tombol (utama primary, sisanya
+  secondary, reset danger); item_cart_line tanpa background
+  (item list transparan); tile portrait memakai tile_bg.
+- Build: ./manual-build/build.sh sukses. Jejak stack R8
+  ("Should never be called") muncul di tengah log tapi build
+  lanjut sampai DONE dan APK hasil akhirnya lolos semua
+  verifikasi (badging, apksigner, xmltree) — diperlakukan sebagai
+  peringatan internal d8/R8 yang tidak fatal, bukan kegagalan.
+  Perbaikan kecil saat build: deklarasi var
+  shopProducts/filteredProducts/selectedMethod sempat ganda
+  setelah edit showCashier — dihapus duplikatnya, build lolos.
+- Verifikasi: badging package id.distrosaja.pos versionCode 13
+  versionName 0.9.0 sdkVersion 26 targetSdkVersion 34;
+  apksigner verify: 1 signer; aapt2 dump resources + xmltree:
+  layout/screen_cashier, layout-land/screen_cashier,
+  layout-sw600dp-v13/screen_cashier, layout/dialog_cart,
+  layout-land/item_product_tile semua ada; dex: 0 kemunculan
+  "pos.receipt.design" (string "ReceiptDesign" yang ada berasal
+  dari Routes.RECEIPT_DESIGN / showReceiptDesign milik aplikasi
+  sendiri, bukan model Odoo).
+- APK: 3.937.083 byte, SHA-256
+  4515fcf7da368a0723f90170fe7df95ff51643270294b15b5e885412e67e84ea.
+- Masih belum bisa diverifikasi dari VM (hanya pemilik di
+  perangkat): tampilan warna/kartu di tablet + HP, dropdown kasir
+  dengan banyak kasir, cart bar + bottom sheet di portrait HP,
+  tile horizontal di landscape HP, padding/overflow teks di layar
+  sempit.

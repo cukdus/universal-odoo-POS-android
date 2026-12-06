@@ -162,6 +162,56 @@ object PinLogin {
     fun resolveLoginMode(hasSavedCredentials: Boolean, onboardingDone: Boolean): LoginMode =
         if (hasSavedCredentials && onboardingDone) LoginMode.PIN else LoginMode.PASSWORD
 
+    /**
+     * Cashier dropdown (v0.9.0): the PIN screen shows cashiers in a
+     * Spinner instead of a ListView, so it scales to many cashiers
+     * per day. Spinner position 0 is the "— Pilih kasir —"
+     * placeholder, not a cashier; real cashiers start at 1.
+     */
+
+    /** One row label for the dropdown, as the old list showed it. */
+    fun cashierLabel(cashier: PinCashier, currentEmployeeId: Long): String {
+        val job = if (cashier.jobTitle.isEmpty()) "" else " (${cashier.jobTitle})"
+        val role = if (cashier.role == "manager") " (Manager)" else ""
+        val noPin = if (!cashier.hasPin) " — Belum ada PIN" else ""
+        val you = if (cashier.employeeId == currentEmployeeId) " — Anda" else ""
+        return "${cashier.name}$job$role$noPin$you"
+    }
+
+    /** Dropdown labels for all cashiers, in spinner order. */
+    fun cashierLabels(cashiers: List<PinCashier>, currentEmployeeId: Long): List<String> =
+        cashiers.map { cashierLabel(it, currentEmployeeId) }
+
+    /** Result of choosing a row in the cashier dropdown. */
+    data class CashierChoice(val selected: PinCashier?, val status: String)
+
+    /**
+     * Pure dropdown state machine: [spinnerPosition] 0 is the
+     * placeholder (keeps the previous selection, or none). Choosing
+     * a cashier without a PIN keeps the previous selection and
+     * explains why; choosing one with a PIN selects them. An
+     * out-of-range position keeps the previous selection.
+     */
+    fun chooseCashier(
+        cashiers: List<PinCashier>,
+        spinnerPosition: Int,
+        previous: PinCashier?,
+        currentEmployeeId: Long
+    ): CashierChoice {
+        if (spinnerPosition <= 0 || spinnerPosition > cashiers.size) {
+            return CashierChoice(previous, "")
+        }
+        val cashier = cashiers[spinnerPosition - 1]
+        if (!cashier.hasPin) {
+            return CashierChoice(
+                previous,
+                "${cashier.name} belum punya PIN — atur PIN-nya di Odoo " +
+                    "(Employees), atau login dengan password."
+            )
+        }
+        return CashierChoice(cashier, "Masukkan PIN untuk ${cashier.name}.")
+    }
+
     /** Serialises offline PIN-login cache entries to JSON. */
     fun encodeCache(entries: List<PinCacheEntry>): String {
         val array = JSONArray()
