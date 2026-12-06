@@ -1793,51 +1793,361 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Attendance (Absensi).
+     * Attendance (Absensi) — real, using standard Odoo models.
      *
-     * Odoo models (standard, no custom logic in Odoo):
-     * - hr.employee: the shopkeeper (employee record).
-     * - hr.attendance: one record per check-in/check-out, fields
-     *   employee_id, check_in, check_out.
-     * The hr_attendance module is INSTALLED in production (6 Dec 2026).
-     * Known employees at Distro SaJa: "Kasir Distro" (id 4) and "cukdus"
-     * (id 1), both checked_out when the module was installed.
-     * Employee identification on the device (employee selection vs PIN)
-     * is still to be decided with the owner.
+     * - hr.employee: active employees with attendance_state.
+     * - hr.attendance: one record per check-in; check_out empty while
+     *   the employee is checked in. Datetimes are UTC in Odoo, shown
+     *   in WIB here (see Attendance.kt).
+     *
+     * The write (create on check-in, write on check-out) happens only
+     * from the owner's tap in this screen — never from development or
+     * testing. Employee identification is a plain selection list; a
+     * PIN was left open with the owner and is NOT implemented here.
      */
     private fun showAttendance() {
-        titleView.text = "Absensi"
+        titleView.text = "Absensi — ${Attendance.todayLabelWib()}"
         val view = inflater.inflate(R.layout.screen_attendance, container, false)
-        view.findViewById<Button>(R.id.btn_check_in).setOnClickListener {
-            // TODO: create hr.attendance with check_in for the employee.
+        val status = view.findViewById<TextView>(R.id.status_text)
+        val listView = view.findViewById<ListView>(R.id.list_employees)
+        var employees: List<EmployeeAttendance> = emptyList()
+
+        fun employeeLabel(emp: EmployeeAttendance): String {
+            val job = if (emp.jobTitle.isEmpty()) "" else " (${emp.jobTitle})"
+            return when {
+                emp.isCheckedIn -> {
+                    val inTime = Attendance.formatWib(emp.todayCheckIn)
+                    val worked = Attendance.formatDuration(Attendance.workedMinutes(emp))
+                    "${emp.name}$job — Masuk $inTime ($worked)"
+                }
+                emp.todayCheckOut.isNotEmpty() -> {
+                    val inTime = Attendance.formatWib(emp.todayCheckIn)
+                    val outTime = Attendance.formatWib(emp.todayCheckOut)
+                    val worked = Attendance.formatDuration(Attendance.workedMinutes(emp))
+                    "${emp.name}$job — Pulang $outTime (Masuk $inTime, $worked)"
+                }
+                else -> "${emp.name}$job — Belum absen hari ini"
+            }
         }
-        view.findViewById<Button>(R.id.btn_check_out).setOnClickListener {
-            // TODO: write check_out on today's open hr.attendance record.
+
+        fun load() {
+            val url = prefs.serverUrl
+            val db = prefs.database
+            val uid = prefs.uid
+            val password = sessionPassword
+            if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 ||
+                password.isNullOrBlank()
+            ) {
+                status.text = "Sesi login tidak lengkap — silakan login ulang."
+                showScreen(Routes.LOGIN)
+                return
+            }
+            status.text = "Memuat daftar karyawan…"
+            runBg(onError = { e -> status.text = friendlyError(e) }) {
+                val client = OdooClient(url)
+                val empRows = client.searchRead(
+                    db, uid, password, "hr.employee",
+                    listOf("id", "name", "job_title", "attendance_state"),
+                    odooDomain(Triple("active", "=", true)),
+                    limit = 100
+                )
+                val todayStart = Attendance.todayStartUtcString()
+                val loaded = ArrayList<EmployeeAttendance>()
+                for (i in 0 until empRows.length()) {
+                    val row = empRows.getJSONObject(i)
+                    val empId = row.getLong("id")
+                    val attRows = client.searchRead(
+                        db, uid, password, "hr.attendance",
+                        listOf("id", "check_in", "check_out"),
+                        odooDomain(
+                            Triple("employee_id", "=", empId),
+                            Triple("check_in", ">=", todayStart)
+                        ),
+                        limit = 10
+                    )
+                    val triples = ArrayList<Triple<Long, String, String>>()
+                    for (k in 0 until attRows.length()) {
+                        val a = attRows.getJSONObject(k)
+                        triples.add(
+                            Triple(
+                                a.getLong("id"),
+                                a.optString("check_in"),
+                                a.optString("check_out")
+                            )
+                        )
+                    }
+                    loaded.add(
+                        Attendance.buildEmployee(
+                            empId,
+                            row.optString("name"),
+                            row.optString("job_title"),
+                            row.optString("attendance_state"),
+                            triples
+                        )
+                    )
+                }
+                loaded.sortBy { it.name.lowercase() }
+                runOnUiThread {
+                    employees = loaded
+                    status.text = if (loaded.isEmpty()) {
+                        "Tidak ada karyawan aktif di Odoo."
+                    } else {
+                        "Ketuk nama karyawan untuk Check In / Check Out."
+                    }
+                    listView.adapter = ArrayAdapter(
+                        this, android.R.layout.simple_list_item_1,
+                        loaded.map { employeeLabel(it) }
+                    )
+                }
+            }
         }
+
+        fun doCheckIn(emp: EmployeeAttendance) {
+            val url = prefs.serverUrl
+            val db = prefs.database
+            val uid = prefs.uid
+            val password = sessionPassword
+            if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 ||
+                password.isNullOrBlank()
+            ) return
+            status.text = "Mencatat Check In ${emp.name}…"
+            runBg(onError = { e -> status.text = friendlyError(e) }) {
+                val client = OdooClient(url)
+                val values = JSONObject().apply {
+                    put("employee_id", emp.id)
+                    put("check_in", Attendance.nowUtcString())
+                }
+                client.executeKw(
+                    db, uid, password, "hr.attendance", "create",
+                    JSONArray().put(values)
+                )
+                runOnUiThread {
+                    status.text = "${emp.name} Check In tercatat."
+                    load()
+                }
+            }
+        }
+
+        fun doCheckOut(emp: EmployeeAttendance) {
+            val url = prefs.serverUrl
+            val db = prefs.database
+            val uid = prefs.uid
+            val password = sessionPassword
+            if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 ||
+                password.isNullOrBlank() || emp.openRecordId <= 0
+            ) return
+            status.text = "Mencatat Check Out ${emp.name}…"
+            runBg(onError = { e -> status.text = friendlyError(e) }) {
+                val client = OdooClient(url)
+                val values = JSONObject().apply {
+                    put("check_out", Attendance.nowUtcString())
+                }
+                client.executeKw(
+                    db, uid, password, "hr.attendance", "write",
+                    JSONArray()
+                        .put(JSONArray().put(emp.openRecordId))
+                        .put(values)
+                )
+                runOnUiThread {
+                    status.text = "${emp.name} Check Out tercatat."
+                    load()
+                }
+            }
+        }
+
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val emp = employees.getOrNull(position) ?: return@setOnItemClickListener
+            val dialog = AlertDialog.Builder(this)
+                .setTitle(emp.name)
+                .setMessage(
+                    if (emp.isCheckedIn) {
+                        "Masuk: ${Attendance.formatWib(emp.todayCheckIn)} WIB\n" +
+                            "Sudah bekerja: ${Attendance.formatDuration(Attendance.workedMinutes(emp))}"
+                    } else if (emp.todayCheckOut.isNotEmpty()) {
+                        "Masuk: ${Attendance.formatWib(emp.todayCheckIn)} WIB\n" +
+                            "Pulang: ${Attendance.formatWib(emp.todayCheckOut)} WIB\n" +
+                            "Total bekerja: ${Attendance.formatDuration(Attendance.workedMinutes(emp))}"
+                    } else {
+                        "Belum absen hari ini."
+                    }
+                )
+            if (emp.isCheckedIn) {
+                dialog.setPositiveButton("Check Out") { _, _ -> doCheckOut(emp) }
+            } else {
+                dialog.setPositiveButton("Check In") { _, _ -> doCheckIn(emp) }
+            }
+            dialog.setNegativeButton("Batal", null)
+            dialog.show()
+        }
+        view.findViewById<Button>(R.id.btn_refresh).setOnClickListener { load() }
         view.findViewById<Button>(R.id.btn_back).setOnClickListener {
             showScreen(Routes.CASHIER)
         }
         container.addView(view)
+        load()
     }
 
     /**
-     * Daily revenue dashboard (Pendapatan Hari Ini).
+     * Daily revenue dashboard (Pendapatan Hari Ini) — real, read-only.
      *
-     * Odoo models read (no writes):
-     * - pos.session: the current (open) POS session.
-     * - pos.order: today's orders of that session.
-     * - pos.payment: payments of those orders, grouped by payment method
-     *   (Cash / Bank) for the breakdown, plus the grand total.
+     * Reads the current open pos.session (never opens one), then
+     * today's pos.order rows of that session plus their pos.payment
+     * rows, and aggregates with Revenue.kt: totals per payment method
+     * (Tunai / Bank / other), grand total, and order counts. Only
+     * paid orders count toward revenue; drafts are shown but excluded.
+     * Reuses the SessionOrder shape from the session-orders list.
      */
     private fun showDashboard() {
-        titleView.text = "Pendapatan Hari Ini"
+        titleView.text = "Pendapatan Hari Ini — ${Attendance.todayLabelWib()}"
         val view = inflater.inflate(R.layout.screen_dashboard, container, false)
-        view.findViewById<TextView>(R.id.revenue_text).text =
-            "Tunai: —\nBank: —\nTotal: —"
+        val revenueText = view.findViewById<TextView>(R.id.revenue_text)
+        val listView = view.findViewById<ListView>(R.id.list_orders)
+        var orders: List<SessionOrder> = emptyList()
+
+        fun load() {
+            val url = prefs.serverUrl
+            val db = prefs.database
+            val uid = prefs.uid
+            val password = sessionPassword
+            val configId = prefs.posConfigId
+            if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 ||
+                password.isNullOrBlank() || configId <= 0
+            ) {
+                revenueText.text = "Sesi login / POS belum lengkap — silakan login ulang."
+                showScreen(Routes.LOGIN)
+                return
+            }
+            revenueText.text = "Memuat pendapatan hari ini…"
+            runBg(onError = { e -> revenueText.text = friendlyError(e) }) {
+                val client = OdooClient(url)
+                // Open session for this POS config (never auto-open one).
+                val sessions = client.searchRead(
+                    db, uid, password, "pos.session",
+                    listOf("id", "name"),
+                    odooDomain(
+                        Triple("config_id", "=", configId),
+                        Triple("state", "=", "opened")
+                    ), limit = 1
+                )
+                if (sessions.length() == 0) {
+                    runOnUiThread {
+                        revenueText.text = "Tidak ada sesi POS yang terbuka.\n" +
+                            "Buka sesi dulu di POS web Odoo, lalu muat ulang."
+                        listView.adapter = null
+                    }
+                    return@runBg
+                }
+                val sessionId = sessions.getJSONObject(0).getLong("id")
+                val sessionName = sessions.getJSONObject(0).optString("name")
+                openSessionId = sessionId
+                openSessionName = sessionName
+                val orderRows = client.searchRead(
+                    db, uid, password, "pos.order",
+                    listOf("id", "name", "pos_reference", "date_order", "amount_total", "state", "partner_id"),
+                    odooDomain(
+                        Triple("session_id", "=", sessionId),
+                        // Only today's orders (date_order is UTC in Odoo).
+                        Triple("date_order", ">=", Attendance.todayStartUtcString())
+                    ),
+                    limit = 200
+                )
+                val orderTriples = ArrayList<Triple<Long, Double, String>>()
+                val loadedOrders = ArrayList<SessionOrder>()
+                val orderIds = JSONArray()
+                for (i in 0 until orderRows.length()) {
+                    val row = orderRows.getJSONObject(i)
+                    val id = row.getLong("id")
+                    orderIds.put(id)
+                    orderTriples.add(
+                        Triple(id, row.optDouble("amount_total"), row.optString("state"))
+                    )
+                    val partnerRef = row.optJSONArray("partner_id")
+                    loadedOrders.add(
+                        SessionOrder(
+                            id = id,
+                            ref = row.optString("pos_reference").ifEmpty { row.optString("name") },
+                            dateOrder = row.optString("date_order"),
+                            total = row.optDouble("amount_total"),
+                            state = row.optString("state"),
+                            partnerName = if (partnerRef != null && partnerRef.length() > 1) {
+                                partnerRef.optString(1)
+                            } else {
+                                ""
+                            }
+                        )
+                    )
+                }
+                val paymentTriples = ArrayList<Triple<Long, String, Double>>()
+                if (orderIds.length() > 0) {
+                    val payRows = client.searchRead(
+                        db, uid, password, "pos.payment",
+                        listOf("pos_order_id", "payment_method_id", "amount"),
+                        odooDomain(Triple("pos_order_id", "in", orderIds)),
+                        limit = 500
+                    )
+                    for (i in 0 until payRows.length()) {
+                        val row = payRows.getJSONObject(i)
+                        val orderRef = row.optJSONArray("pos_order_id")
+                        val methodRef = row.optJSONArray("payment_method_id")
+                        if (orderRef == null || orderRef.length() == 0) continue
+                        paymentTriples.add(
+                            Triple(
+                                orderRef.getLong(0),
+                                if (methodRef != null && methodRef.length() > 1) {
+                                    methodRef.optString(1)
+                                } else {
+                                    ""
+                                },
+                                row.optDouble("amount")
+                            )
+                        )
+                    }
+                }
+                val summary = Revenue.aggregate(orderTriples, paymentTriples)
+                loadedOrders.sortByDescending { it.dateOrder }
+                runOnUiThread {
+                    orders = loadedOrders
+                    val text = StringBuilder()
+                    text.append("Sesi: $sessionName\n")
+                    text.append("Pesanan: ${summary.paidOrderCount} dibayar")
+                    if (summary.orderCount != summary.paidOrderCount) {
+                        text.append(" (${summary.orderCount - summary.paidOrderCount} belum dibayar)")
+                    }
+                    text.append("\n\n")
+                    text.append("Tunai: ${Money.formatRupiah(summary.cashTotal)}\n")
+                    text.append("Bank: ${Money.formatRupiah(summary.bankTotal)}\n")
+                    if (summary.otherTotal > 0) {
+                        text.append("Lainnya: ${Money.formatRupiah(summary.otherTotal)}\n")
+                    }
+                    for (method in summary.methodTotals) {
+                        if (Revenue.isCashMethod(method.methodName) ||
+                            Revenue.isBankMethod(method.methodName)
+                        ) continue
+                        text.append("${method.methodName}: ${Money.formatRupiah(method.total)} (${method.count}x)\n")
+                    }
+                    text.append("Total: ${Money.formatRupiah(summary.grandTotal)}")
+                    revenueText.text = text.toString()
+                    listView.adapter = ArrayAdapter(
+                        this, android.R.layout.simple_list_item_1,
+                        loadedOrders.map { order ->
+                            val partner = if (order.partnerName.isEmpty()) "" else " — ${order.partnerName}"
+                            "${order.ref} — ${Money.formatRupiah(order.total)} (${order.state})$partner"
+                        }
+                    )
+                }
+            }
+        }
+
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val order = orders.getOrNull(position) ?: return@setOnItemClickListener
+            showOrderDetail(order)
+        }
+        view.findViewById<Button>(R.id.btn_refresh).setOnClickListener { load() }
         view.findViewById<Button>(R.id.btn_back).setOnClickListener {
             showScreen(Routes.CASHIER)
         }
         container.addView(view)
+        load()
     }
 
     private fun showSettings() {

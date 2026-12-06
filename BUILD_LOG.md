@@ -551,3 +551,64 @@ diskon, daftar order sesi, barcode, info sesi.
 - Atribut di dialog varian diurutkan menurut id atribut (Size,
   Lengan, Color) — bukan urutan baris atribut Odoo; urutan ini
   deterministik dan sama untuk semua produk di toko ini.
+
+## 2026-12-06 — v0.5.0: Absensi + Dashboard Pendapatan (plan, Superpowers)
+
+Brainstorm: dua layar placeholder terakhir. Absensi = daftar karyawan +
+state + create/write hr.attendance (aksi tulis pertama selain order
+POS; hanya terjadi dari ketukan pemilik di aplikasi, tidak pernah dari
+pengembangan). Dashboard = agregasi read-only pos.order + pos.payment
+sesi terbuka. Keduanya memakai ulang pola yang sudah ada: runBg +
+OdooClient.searchRead/executeKw, adapter ListView sederhana, Money.
+
+Riset model (read-only, 6 Des 2026):
+- hr.employee: name, attendance_state (selection checked_in /
+  checked_out), job_title, company_id, active. Karyawan aktif: Kasir
+  Distro (id 4, Cashier, checked_out), cukdus (id 1, checked_out).
+- hr.attendance: employee_id, check_in, check_out, worked_hours,
+  date. Odoo menyimpan datetime dalam UTC.
+- pos.payment: payment_method_id, amount, pos_order_id, session_id,
+  payment_date. Dashboard: agregasi per nama metode + total + jumlah
+  order; Tunai/Bank dikenali dari nama metode (Cash/Tunai, Bank).
+
+Plan:
+1. File logika murni baru: Attendance.kt (parse datetime UTC Odoo,
+   format WIB, status hari ini dari record terbuka, domain "hari ini"
+   dalam UTC) + Revenue.kt (agregasi order + payment per metode).
+2. TDD: tambah assert di manual-build/tests/LogicTests.kt, jalankan
+   dulu sebelum UI disambungkan.
+3. UI: tulis ulang showAttendance (daftar karyawan + status + dialog
+   Check In/Out) dan showDashboard (total per metode + daftar order
+   sesi + tombol Refresh); update screen_attendance.xml dan
+   screen_dashboard.xml. PIN karyawan TIDAK dibuat (keputusan pemilik
+   masih terbuka) — absensi memakai daftar pilih nama saja.
+4. Bump 0.5.0 / versionCode 6, update README + CHANGELOG, build
+   manual, verifikasi badging (sdkVersion 26 / targetSdkVersion 34)
+   + apksigner verify.
+
+### Hasil build v0.5.0 (6 Des 2026)
+- TDD: 147 assert JVM hijau (29 baru: 18 Attendance + 11 Revenue)
+  sebelum UI disambungkan. Satu konstanta epoch di tes sempat salah
+  (1796506800000) dan diperbaiki ke nilai terverifikasi 1796526000000
+  via `date -d`; daftar file kompilasi tes juga diperbarui (VariantSelection.kt
+  + ShopProduct.kt kini ikut dikompilasi — header LogicTests.kt sudah
+  diperbaiki).
+- Build manual berhasil: APK 3.708.435 byte, SHA-256
+  0b3af2a1605af9f00be10cc73afd8e3d3620c1655a972feefcb74c6eeedcd2e9,
+  versionName 0.5.0 / versionCode 6, sdkVersion:'26',
+  targetSdkVersion:'34', `apksigner verify` lolos. Class baru
+  (Attendance, Revenue, EmployeeAttendance) + lambda showAttendance /
+  showDashboard terkonfirmasi di classes.dex.
+- Dashboard memfilter order hari ini saja (date_order >= awal hari
+  WIB dalam UTC) — sesi SaJa sudah terbuka sejak 2 Des, jadi tanpa
+  filter ini "hari ini" akan salah. Status absensi mengutamakan
+  record terbuka hari itu di atas attendance_state tersimpan (bisa
+  tertinggal bila ditulis dari perangkat lain).
+- TIDAK dilakukan: tidak satu pun record hr.attendance / order /
+  payment / session dibuat di produksi selama pengembangan (riset
+  hanya search_read/fields_get read-only). PIN karyawan tidak dibuat
+  (keputusan pemilik masih terbuka). Tidak ada GitHub release (pemilik
+  menunda). Tidak ada yang dipublikasikan.
+- Belum bisa diverifikasi dari VM: tampilan absensi/dashboard di
+  tablet dan aksi nyata (check-in/out, dashboard setelah penjualan)
+  — baru bisa dipastikan lewat uji pemilik di perangkat.

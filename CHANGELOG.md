@@ -3,6 +3,32 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.5.0 — 6 Desember 2026
+
+- **Absensi (berfungsi):** daftar karyawan aktif dari `hr.employee`
+  dengan status hari ini (Masuk jam berapa + lama bekerja, atau
+  Pulang, atau Belum absen). Ketuk karyawan → dialog Check In /
+  Check Out: Check In membuat `hr.attendance` (check_in = sekarang,
+  UTC), Check Out menulis check_out pada record terbuka hari itu.
+  Waktu tampil dalam WIB; identifikasi karyawan memakai daftar
+  pilih nama (PIN tidak dibuat — keputusan pemilik masih terbuka).
+- **Dashboard Pendapatan Hari Ini (berfungsi, read-only):** dari
+  sesi POS yang terbuka — total per metode bayar (Tunai/Bank/Lainnya),
+  total keseluruhan, jumlah order dibayar, plus daftar order hari
+  ini (ketuk untuk detail). Hanya order berstatus paid/done yang
+  dihitung; draft ditampilkan tapi tidak masuk total. Tombol Muat
+  Ulang. Bila tidak ada sesi terbuka, tampil pesan untuk membuka
+  sesi di POS web Odoo.
+- Tes logika JVM: 147 assert (29 baru: 18 Attendance + 11 Revenue).
+
+APK (debug, signed dengan debug keystore):
+
+- File: `app-debug.apk` (build `app/build/outputs/apk/debug/`)
+- versionName `0.5.0`, versionCode `6`
+- Ukuran: **3.708.435 byte (±3,6 MB)**
+- SHA-256:
+  `0b3af2a1605af9f00be10cc73afd8e3d3620c1655a972feefcb74c6eeedcd2e9`
+
 ## v0.4.1 — 6 Desember 2026
 
 - **Kategori berhirarki (dua baris):** baris 1 = "Semua" + kategori

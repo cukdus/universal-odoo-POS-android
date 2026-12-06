@@ -35,7 +35,7 @@ echo "== 2. aapt2 link (manifest + resources -> base APK + R.java) =="
     -I "$PLATFORM" \
     --manifest "$APP/src/main/AndroidManifest.xml" \
     --min-sdk-version 26 --target-sdk-version 34 \
-    --version-code 5 --version-name 0.4.1 \
+    --version-code 6 --version-name 0.5.0 \
     "$WORK/res.zip" \
     --java "$WORK/r" --auto-add-overlay
 

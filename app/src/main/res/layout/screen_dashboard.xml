@@ -5,22 +5,30 @@
     android:orientation="vertical">
 
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Total pendapatan hari ini dari sesi POS yang sedang berjalan, dipecah per metode bayar (Tunai / Bank) plus total keseluruhan." />
-
-    <TextView
         android:id="@+id/revenue_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="Tunai: —&#10;Bank: —&#10;Total: —" />
+        android:text="Memuat pendapatan hari ini…" />
+
+    <ListView
+        android:id="@+id/list_orders"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp" />
+
+    <Button
+        android:id="@+id/btn_refresh"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Muat Ulang" />
 
     <Button
         android:id="@+id/btn_back"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="8dp"
         android:text="Kembali" />
 
 </LinearLayout>

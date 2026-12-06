@@ -5,23 +5,24 @@
     android:orientation="vertical">
 
     <TextView
+        android:id="@+id/status_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Pilih karyawan, lalu Check In / Check Out. Status absensi hari ini ditampilkan di sini (hr.attendance di Odoo)." />
+        android:text="Memuat daftar karyawan…" />
 
-    <Button
-        android:id="@+id/btn_check_in"
+    <ListView
+        android:id="@+id/list_employees"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="Check In (placeholder)" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp" />
 
     <Button
-        android:id="@+id/btn_check_out"
+        android:id="@+id/btn_refresh"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Check Out (placeholder)" />
+        android:text="Muat Ulang" />
 
     <Button
         android:id="@+id/btn_back"

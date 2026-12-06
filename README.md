@@ -60,14 +60,14 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.4.1** (6 Des 2026) — hierarki kategori dua baris
-(induk → sub-kategori) dan pemilih varian: satu tile per template,
-ketuk produk bervarian membuka dialog pilihan atribut (Lengan,
-Warna, Size) dengan harga varian yang terpilih; varian terpilih
-masuk keranjang dengan label dan diteruskan ke order Odoo + struk.
-Yang masih placeholder: absensi dan dashboard pendapatan harian.
-Tutup sesi TIDAK dilakukan dari aplikasi (harus dari POS web Odoo)
-— lihat BUILD_LOG.md v0.4.0.
+ditulis: **v0.5.0** (6 Des 2026) — absensi dan dashboard pendapatan
+harian sudah berfungsi: absensi memakai hr.attendance/hr.employee
+bawaan Odoo (pilih karyawan → Check In/Check Out, waktu tampil
+dalam WIB); dashboard menampilkan pendapatan hari ini dari sesi POS
+yang terbuka, dipecah per metode bayar (Tunai/Bank) + total dan
+jumlah order, dengan daftar order hari ini. Tutup sesi TIDAK
+dilakukan dari aplikasi (harus dari POS web Odoo) — lihat
+BUILD_LOG.md v0.4.0.
 
 File APK hasil build dicatat per versi di CHANGELOG.md (nama file,
 ukuran, SHA-256). APK adalah build debug (signed dengan debug keystore
@@ -111,10 +111,12 @@ app/src/main/java/id/distrosaja/pos/
   PosOrderDict.kt       # dict sync_from_ui (diskon + pelanggan)
   PendingOrders.kt      # antrean offline (diskon + pelanggan)
   Receipt.kt            # struk ESC/POS (diskon + pelanggan)
+  Attendance.kt         # logika absensi (UTC Odoo <-> WIB, status hari ini)
+  Revenue.kt            # agregasi pendapatan per metode bayar
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (117 assert di v0.4.1)
+  tests/LogicTests.kt   # tes logika JVM (147 assert di v0.5.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

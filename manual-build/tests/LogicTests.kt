@@ -14,6 +14,10 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/PendingOrders.kt \
  *     app/src/main/java/id/distrosaja/pos/PosOrderDict.kt \
  *     app/src/main/java/id/distrosaja/pos/Receipt.kt \
+ *     app/src/main/java/id/distrosaja/pos/Attendance.kt \
+ *     app/src/main/java/id/distrosaja/pos/Revenue.kt \
+ *     app/src/main/java/id/distrosaja/pos/VariantSelection.kt \
+ *     app/src/main/java/id/distrosaja/pos/ShopProduct.kt \
  *     manual-build/tests/LogicTests.kt
  *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
  *     id.distrosaja.pos.LogicTestsKt
@@ -298,6 +302,74 @@ fun main() {
     val singleVariant = listOf(ProductVariant(900L, setOf(587L), 135000.0))
     check("variant single groups empty", VariantSelection.attributeGroups(listOf(kempolPtavs[0])).isEmpty())
     check("variant single price text", VariantSelection.priceText(singleVariant) == "Rp135.000")
+
+    // ---- Attendance ----
+    // Odoo stores UTC; 2026-12-06 10:00 WIB = 03:00 UTC.
+    check(
+        "attendance format WIB",
+        Attendance.formatWib("2026-12-06 03:00:00") == "2026-12-06 10:00"
+    )
+    check("attendance format empty", Attendance.formatWib("") == "")
+    check("attendance format false", Attendance.formatWib("false") == "")
+    check(
+        "attendance parse UTC millis",
+        Attendance.parseUtcMillis("2026-12-06 03:00:00") == 1796526000000L
+    )
+    check("attendance parse bad", Attendance.parseUtcMillis("bukan tanggal") == -1L)
+    check(
+        "attendance today start UTC",
+        Attendance.todayStartUtcString(java.util.Date(1796526000000L)) == "2026-12-05 17:00:00"
+    )
+    val openRows = listOf(Triple(11L, "2026-12-06 02:00:00", ""))
+    val empOpen = Attendance.buildEmployee(4L, "Kasir Distro", "Cashier", "checked_in", openRows)
+    check("attendance open record is checked in", empOpen.isCheckedIn)
+    check("attendance open record id", empOpen.openRecordId == 11L)
+    check("attendance open check-in kept", empOpen.todayCheckIn == "2026-12-06 02:00:00")
+    check("attendance open no check-out", empOpen.todayCheckOut == "")
+    val closedRows = listOf(Triple(10L, "2026-12-06 01:00:00", "2026-12-06 09:00:00"))
+    val empClosed = Attendance.buildEmployee(4L, "Kasir Distro", "Cashier", "checked_out", closedRows)
+    check("attendance closed is checked out", !empClosed.isCheckedIn)
+    check("attendance closed check-out kept", empClosed.todayCheckOut == "2026-12-06 09:00:00")
+    check(
+        "attendance worked minutes closed",
+        Attendance.workedMinutes(empClosed) == 480L
+    )
+    check(
+        "attendance worked minutes open",
+        Attendance.workedMinutes(empOpen, java.util.Date(1796526000000L)) == 60L
+    )
+    check("attendance duration hours", Attendance.formatDuration(135) == "2j 15m")
+    check("attendance duration minutes", Attendance.formatDuration(45) == "45m")
+    check("attendance duration zero", Attendance.formatDuration(0) == "0m")
+    // Stale stored state is corrected by the open record.
+    val empStale = Attendance.buildEmployee(4L, "Kasir Distro", "Cashier", "checked_out", openRows)
+    check("attendance open record wins over stale state", empStale.state == "checked_in")
+
+    // ---- Revenue ----
+    val revOrders = listOf(
+        Triple(1L, 100000.0, "paid"),
+        Triple(2L, 50000.0, "paid"),
+        Triple(3L, 20000.0, "draft")
+    )
+    val revPayments = listOf(
+        Triple(1L, "Cash", 100000.0),
+        Triple(2L, "Bank", 50000.0),
+        Triple(3L, "Cash", 20000.0)
+    )
+    val rev = Revenue.aggregate(revOrders, revPayments)
+    check("revenue grand total", rev.grandTotal == 150000.0)
+    check("revenue order count", rev.orderCount == 3)
+    check("revenue paid count", rev.paidOrderCount == 2)
+    check("revenue cash total", rev.cashTotal == 100000.0)
+    check("revenue bank total", rev.bankTotal == 50000.0)
+    check("revenue draft payment ignored", rev.otherTotal == 0.0)
+    check("revenue method rows", rev.methodTotals.size == 2)
+    check("revenue method sorted desc", rev.methodTotals[0].methodName == "Cash")
+    check("revenue cash method name", Revenue.isCashMethod("Tunai") && Revenue.isCashMethod("Cash (Tunai)"))
+    check("revenue bank method name", Revenue.isBankMethod("Bank Mandiri") && Revenue.isBankMethod("BCA"))
+    check("revenue other method name", !Revenue.isCashMethod("QRIS") && !Revenue.isBankMethod("QRIS"))
+    val revEmpty = Revenue.aggregate(emptyList(), emptyList())
+    check("revenue empty", revEmpty.grandTotal == 0.0 && revEmpty.paidOrderCount == 0)
 
     println()
     if (failures == 0) {
