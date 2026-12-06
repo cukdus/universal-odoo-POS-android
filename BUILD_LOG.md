@@ -1916,3 +1916,56 @@ ImageButton + AlertDialog konfirmasi.
   Ulang" tetap memuat dari server seperti biasa; data memori
   tidak bertahan bila aplikasi ditutup total (proses mati) —
   saat dibuka lagi, cache disk yang dipakai bila offline.
+
+## v0.13.0 — 7 Desember 2026 (Figma single-box PIN)
+
+- Perintah pemilik: lanjutkan Kotlin dengan desain dari Figma
+  (file "Universal Odoo POS — Polish", salinan impor di akun
+  belajar, fileKey v64ZeDHwjX28IuGq1sibKk). Figma dibaca ulang
+  secukupnya (limit MCP Starter berulang — hanya metadata 2
+  halaman + konteks frame PIN tablet + dialog varian).
+- Diff Figma vs APK v0.12.0: SATU perubahan — login PIN kini
+  SATU field (bukan 12 kotak per digit). Alasan pemilik: panjang
+  PIN tiap pekerja tidak diketahui, jadi kotak per digit tidak
+  cocok. Frame PIN tablet (6:147, Field PIN 33:2 480x44) dan HP
+  portrait (20:2, 33:4 342x36) + landscape (20:46, 33:6 360x36)
+  semuanya sudah single-box ("• • • •" di dalamnya). Dialog
+  varian Figma sudah "M — 3" / "L — 0" (angka saja, cocok
+  v0.12.0); kasir (badge stok, lonceng, saklar habis, BAYAR +
+  tong sampah, modal bayar, banner offline, tab Pesanan Web)
+  semuanya sudah cocok — tidak ada delta lain.
+- Implementasi: `pin_field` (EditText, numberPassword,
+  letterSpacing 0.35 seperti "• • • •" Figma, hint "Masukkan
+  PIN", 48dp, drawable baru `pin_field_bg.xml` — putih, stroke
+  Grey4 #D1D1D6, radius 8dp persis Figma) di layout portrait +
+  landscape, di posisi yang sama (dropdown → field → Masuk →
+  keypad). Field display-only (tidak focusable, tanpa keyboard
+  lunak); pad numerik satu-satunya input. `pin_box.xml` dihapus
+  (tidak ada referensi tersisa). `PinLogin.pinBoxStates`
+  diganti helper murni baru: `maskedPin` ("•" × digit, clamp
+  12), `appendPinDigit` (hanya 0-9, cap 12), `backspacePin`,
+  `canSubmitPin` (Masuk aktif bila PIN terisi + kasir dipilih).
+  MainActivity memakai helper itu; verifikasi SHA-1 via
+  load_data TIDAK berubah; max 12 digit TIDAK berubah.
+- TDD: LogicTests.kt 447 assert, SEMUA LOLOS (435 lama − 5 tes
+  kotak PIN + 17 tes field baru: masking 0/1/4/12/lebih,
+  append digit/cap/non-digit, backspace, Masuk aktif/nonaktif).
+- Verifikasi: badging package id.distrosaja.pos versionCode 17
+  versionName 0.13.0 sdkVersion 26 targetSdkVersion 34;
+  apksigner verify lolos; resources: pin_field 3 ref, pin_boxes
+  0; kedua layout berisi EditText pin_field; dex: maskedPin ada,
+  pinBoxStates 0; manifest configChanges hanya keyboardHidden.
+  APK: app-debug.apk, 4.040.471 byte, SHA-256
+  32a6d5b995cb45377590083183d1718edbf177f0c9f8c3fafbfa8a3fc1f905b9.
+- Satu kali build gagal dulu: warna `pos_text` tidak ada —
+  nama benar `pos_text_primary` (diperbaiki di kedua layout).
+- Tersisa (sisi Figma, bukan APK): frame "01 — PIN Login
+  (Dropdown Terbuka)" (15:9) masih menampilkan PIN dot 1–4
+  lama — perlu diperbarui di Figma bila frame itu dipakai lagi.
+- Masih belum bisa diverifikasi dari VM (hanya pemilik di
+  perangkat): field PIN menampilkan "•" berjarak saat mengetik,
+  Masuk di bawah field di portrait + landscape HP/tablet,
+  PIN pendek (4 digit) dan panjang (mis. 8–12 digit) sama-sama
+  lolos, backspace + tombol C, rotasi saat PIN terisi (field
+  kembali kosong setelah recreate — perilaku sama seperti
+  v0.10.0; PIN tidak dipertahankan saat rotasi).

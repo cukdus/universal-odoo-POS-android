@@ -66,19 +66,39 @@ object PinLogin {
 
     /**
      * Maximum PIN digits the pad accepts (v0.7.0: the pad capped
-     * entry at 12). v0.10.0 renders one box per digit (revisi 7),
-     * so the box count follows this constant — the verification
-     * logic (SHA-1 via load_data) is untouched.
+     * entry at 12). v0.10.0 rendered one box per digit; v0.13.0
+     * shows ONE field (Figma, single-box PIN — worker PIN lengths
+     * are unknown, so per-digit boxes do not fit). The cap and the
+     * verification logic (SHA-1 via load_data) are untouched.
      */
     const val MAX_PIN_LENGTH = 12
 
     /**
-     * Which of the MAX_PIN_LENGTH boxes show a filled dot for
-     * [enteredLength] typed digits (v0.10.0, revisi 7). Out-of-range
-     * lengths are clamped.
+     * What the single PIN field (v0.13.0) shows for [entered]
+     * typed digits: one "•" per digit, clamped to
+     * [MAX_PIN_LENGTH]. The field is display-only — the numeric
+     * pad is the only input — and Android's numberPassword
+     * transformation masks the same way; this pure form is what
+     * the tests pin down.
      */
-    fun pinBoxStates(enteredLength: Int): List<Boolean> =
-        List(MAX_PIN_LENGTH) { it < enteredLength.coerceIn(0, MAX_PIN_LENGTH) }
+    fun maskedPin(entered: String): String =
+        "•".repeat(entered.length.coerceIn(0, MAX_PIN_LENGTH))
+
+    /**
+     * Appends one pad digit to the entered PIN. Non-digits and
+     * digits past [MAX_PIN_LENGTH] are ignored (the pad never
+     * grows the PIN past the cap).
+     */
+    fun appendPinDigit(entered: String, digit: Char): String =
+        if (digit in '0'..'9' && entered.length < MAX_PIN_LENGTH) entered + digit else entered
+
+    /** Removes the last typed digit; "" stays "". */
+    fun backspacePin(entered: String): String =
+        if (entered.isEmpty()) "" else entered.dropLast(1)
+
+    /** "Masuk" is enabled only with a PIN typed AND a cashier chosen. */
+    fun canSubmitPin(entered: String, hasSelectedCashier: Boolean): Boolean =
+        entered.isNotEmpty() && hasSelectedCashier
 
     /** Lowercase hex SHA-256 of [input] (UTF-8). */
     fun sha256Hex(input: String): String {

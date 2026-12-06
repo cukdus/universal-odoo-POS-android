@@ -3,6 +3,49 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.13.0 — 7 Desember 2026
+
+Satu perubahan dari Figma (perintah pemilik: lanjutkan Kotlin
+dengan desain dari Figma — file "Universal Odoo POS — Polish",
+salinan impor di akun belajar). Diff Figma vs APK v0.12.0 hanya
+menemukan satu delta: **login PIN kini SATU field** (bukan 12
+kotak per digit). Alasan pemilik: panjang PIN tiap pekerja
+tidak diketahui, jadi kotak per digit tidak cocok.
+
+- **Field PIN tunggal:** `pin_field` (EditText, `numberPassword`
+  — digit tampil sebagai "•", `letterSpacing` 0.35 seperti
+  "• • • •" di Figma, hint "Masukkan PIN", tinggi 48dp, drawable
+  baru `pin_field_bg.xml` — putih, stroke Grey4 #D1D1D6, radius
+  8dp persis Figma) di layout portrait + landscape, di posisi
+  yang sama: dropdown → field → Masuk → keypad. Field hanya
+  tampilan (tidak focusable, tanpa keyboard lunak); pad numerik
+  satu-satunya input. Tombol "Masuk" tetap di bawah field di
+  kolom kiri. `pin_box.xml` dihapus (tidak ada referensi
+  tersisa). Verifikasi PIN (SHA-1 via `pos.session.load_data`)
+  TIDAK berubah; batas 12 digit TIDAK berubah; perilaku rotasi
+  dan semua fitur v0.10.0–v0.12.0 dipertahankan.
+- **Logika murni baru di `PinLogin.kt`:** `maskedPin` ("•" ×
+  digit, clamp 12), `appendPinDigit` (hanya 0–9, cap 12),
+  `backspacePin`, `canSubmitPin` (Masuk aktif bila PIN terisi +
+  kasir dipilih). `pinBoxStates` (kotak per digit) dihapus.
+  MainActivity memakai helper itu untuk keypad (C / ⌫ / digit)
+  dan tombol Masuk.
+- **Figma yang dibaca ulang:** frame PIN tablet (Field PIN
+  480×44) + HP portrait (342×36) + HP landscape (360×36)
+  semuanya single-box; dialog varian Figma sudah "M — 3" /
+  "L — 0" (angka saja, cocok v0.12.0); kasir (badge stok,
+  lonceng, saklar habis, BAYAR + tong sampah, modal bayar,
+  banner offline, tab Pesanan Web, cetak ulang per pesanan)
+  semuanya sudah cocok — tidak ada delta lain. Tersisa sisi
+  Figma (bukan APK): frame "01 — PIN Login (Dropdown Terbuka)"
+  masih menampilkan PIN dot 1–4 lama.
+- Tes JVM: **447 assert lolos, 0 gagal** — bagian baru: masking
+  PIN (0/1/4/12/lebih dari 12), append (digit, cap, non-digit),
+  backspace, Masuk aktif/nonaktif (17 tes baru menggantikan 5
+  tes kotak PIN lama).
+- APK: `app-debug.apk`, 4.040.471 byte, SHA-256
+  `32a6d5b995cb45377590083183d1718edbf177f0c9f8c3fafbfa8a3fc1f905b9`.
+
 ## v0.12.0 — 7 Desember 2026
 
 Sembilan revisi dari pemilik setelah menguji v0.11.0 di tablet

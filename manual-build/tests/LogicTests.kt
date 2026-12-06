@@ -1143,17 +1143,30 @@ fun main() {
         DataCache.offlineBannerText(1796500000000L) == "Offline — data terakhir 6 Des 2026, 02:46"
     )
 
-    // ---- v0.10.0: PIN boxes (revisi 7) ----
-    // PIN ditampilkan sebagai kotak per digit (bukan titik-titik
-    // flat): jumlah kotak = panjang PIN yang didukung (12, batas
-    // yang dipakai pad sejak v0.7.0 — logika verifikasi tidak
-    // berubah). Kotak terisi menunjukkan "•".
+    // ---- v0.13.0: PIN field tunggal (Figma, single-box PIN) ----
+    // PIN ditampilkan sebagai SATU field (bukan kotak per digit):
+    // digit tampil sebagai "•" (masking numberPassword), panjang
+    // PIN pekerja tidak diketahui sehingga kotak per digit tidak
+    // cocok. Pad tetap membatasi 12 digit; verifikasi SHA-1 tidak
+    // berubah. Field hanya tampilan — pad numerik satu-satunya input.
     check("pin max length 12", PinLogin.MAX_PIN_LENGTH == 12)
-    check("pin boxes empty", PinLogin.pinBoxStates(0) == List(12) { false })
-    check("pin boxes 3 filled", PinLogin.pinBoxStates(3) == List(12) { it < 3 })
-    check("pin boxes full", PinLogin.pinBoxStates(12).all { it })
-    check("pin boxes over max capped", PinLogin.pinBoxStates(99) == List(12) { true })
-    check("pin boxes negative empty", PinLogin.pinBoxStates(-1) == List(12) { false })
+    check("pin masked empty", PinLogin.maskedPin("") == "")
+    check("pin masked 1 digit", PinLogin.maskedPin("7") == "•")
+    check("pin masked 4 digits", PinLogin.maskedPin("1234") == "••••")
+    check("pin masked full 12", PinLogin.maskedPin("123456789012") == "•".repeat(12))
+    check("pin masked over max capped", PinLogin.maskedPin("1234567890123") == "•".repeat(12))
+    check("pin append digit", PinLogin.appendPinDigit("123", '4') == "1234")
+    check("pin append at max ignored", PinLogin.appendPinDigit("123456789012", '3') == "123456789012")
+    check("pin append non-digit ignored", PinLogin.appendPinDigit("12", 'x') == "12")
+    check("pin append empty start", PinLogin.appendPinDigit("", '5') == "5")
+    check("pin backspace", PinLogin.backspacePin("1234") == "123")
+    check("pin backspace to empty", PinLogin.backspacePin("1") == "")
+    check("pin backspace empty stays", PinLogin.backspacePin("") == "")
+    check("pin submit empty no cashier", !PinLogin.canSubmitPin("", false))
+    check("pin submit typed no cashier", !PinLogin.canSubmitPin("1234", false))
+    check("pin submit empty with cashier", !PinLogin.canSubmitPin("", true))
+    check("pin submit typed with cashier", PinLogin.canSubmitPin("1234", true))
+    check("pin submit 1 digit with cashier", PinLogin.canSubmitPin("7", true))
 
     // ---- v0.11.0: web orders (pesanan web) ----
     // Data nyata dari probe 7 Des 2026: S00007 sale/full Rp525.000

@@ -22,10 +22,13 @@ kali aplikasi dibuka.
    Kasir bila unit bisnis/POS/printer sudah dipilih.
 2. **Login** — sejak v0.7.0, login untuk pemakaian sehari-hari
    adalah **PIN kasir** seperti halaman login POS web Odoo: pilih
-   nama kasir, masukkan PIN di pad numerik. Panggilan API Odoo
-   tetap memakai akun service yang tersimpan; PIN hanya menandai
-   siapa yang menjaga kasir (nama kasir dipakai di struk "Served
-   by" dan ditandai "— Anda" di Absensi). PIN mentah tidak pernah
+   nama kasir, masukkan PIN di pad numerik. Sejak v0.13.0 PIN
+   ditampilkan di **satu field** (digit tampil sebagai "•",
+   seperti Figma) — bukan lagi kotak per digit — karena panjang
+   PIN tiap pekerja tidak diketahui. Panggilan API Odoo tetap
+   memakai akun service yang tersimpan; PIN hanya menandai siapa
+   yang menjaga kasir (nama kasir dipakai di struk "Served by"
+   dan ditandai "— Anda" di Absensi). PIN mentah tidak pernah
    disimpan/di-log — yang di-cache hanya hash SHA-256-nya untuk
    login offline. Kasir tanpa PIN tampil "Belum ada PIN" dan tidak
    bisa login PIN. **"Login dengan password"** tetap ada sebagai
@@ -91,23 +94,10 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.12.0** (7 Des 2026) — sembilan revisi pemilik dari uji
-v0.11.0: muat produk sekali per sesi aplikasi (rotasi/pindah halaman
-tanpa muat ulang), keranjang landscape hanya daftar barang yang
-bergulir + BAYAR dan hapus-keranjang satu baris, saklar "Tampilkan
-barang habis", bayar lewat modal ("Bayar & Cetak Struk"), header satu
-baris berlogo, stok varian angka saja, hapus baris jadi ikon, sheet
-keranjang portrait bisa ditarik sampai 2/3 layar, dan tombol × di
-pencarian. Sebelumnya v0.11.0: notifikasi pesanan web: ikon
-lonceng + badge di header kasir, tab "Pesanan Web" di halaman
-Pesanan, detail pesanan web dengan data pelanggan, dan cetak slip
-pengepakan (bukan struk POS). Sebelumnya v0.10.0: tujuh revisi
-pemilik dari uji v0.9.0: badge stok di tile produk, cetak ulang
-per pesanan + menu hamburger (☰), stok varian di dialog pilih
-varian, tablet portrait 1 kolom + layout mengikuti rotasi
-(orientasi TIDAK dikunci), cache data lokal agar kasir tetap
-jalan saat offline, dan tombol "Masuk" login PIN di bawah kotak
-PIN per digit.
+ditulis: **v0.13.0** (7 Des 2026) — login PIN kini satu field
+(digit tampil "•", seperti Figma) menggantikan 12 kotak per
+digit v0.10.0, karena panjang PIN tiap pekerja tidak diketahui;
+verifikasi SHA-1 dan semua perilaku lain tidak berubah.
 Struk cetak tidak berubah. Logo struk tetap **di tengah**
 dan border transparannya dipangkas sebelum di-scale (v0.8.1), jadi
 tidak ada lagi jarak kosong yang jauh ke info toko (foto struk order
@@ -204,7 +194,7 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (435 assert di v0.12.0)
+  tests/LogicTests.kt   # tes logika JVM (447 assert di v0.13.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

@@ -573,26 +573,17 @@ class MainActivity : Activity() {
         // ListView — the design uses a dropdown because many
         // cashiers may work each day.
         val spinner = view.findViewById<Spinner>(R.id.cashier_spinner)
-        val pinBoxesRow = view.findViewById<LinearLayout>(R.id.pin_boxes)
+        val pinField = view.findViewById<android.widget.EditText>(R.id.pin_field)
         val pad = view.findViewById<android.widget.GridLayout>(R.id.pin_pad)
         val status = view.findViewById<TextView>(R.id.status_text)
         val enterButton = view.findViewById<Button>(R.id.btn_pin_enter)
 
-        // v0.10.0 (revisi 7): the PIN is shown as one bordered box
-        // per digit (PinLogin.MAX_PIN_LENGTH boxes); a filled digit
-        // shows "•", an empty box stays visible. The old flat dots
-        // (pin_dots) are gone.
+        // v0.13.0 (Figma single-box PIN): the PIN is shown in ONE
+        // field (numberPassword — digits masked as "•", spaced by
+        // letterSpacing like Figma's "• • • •"). The field is
+        // display-only; the numeric pad below is the only input.
+        // The old per-digit boxes (pin_boxes, v0.10.0) are gone.
         fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-        val pinBoxViews = (0 until PinLogin.MAX_PIN_LENGTH).map {
-            TextView(this).apply {
-                textSize = 24f
-                gravity = android.view.Gravity.CENTER
-                setBackgroundResource(R.drawable.pin_box)
-                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                    setMargins(dp(2), 0, dp(2), 0)
-                }
-            }.also { pinBoxesRow.addView(it) }
-        }
 
         var cashiers: List<PinCashier> = emptyList()
         // employeeId -> SHA-1 hash of the PIN (from load_data), in
@@ -605,12 +596,12 @@ class MainActivity : Activity() {
         val enteredPin = StringBuilder()
         var offlineMode = false
 
-        fun refreshDots() {
-            val states = PinLogin.pinBoxStates(enteredPin.length)
-            for (i in pinBoxViews.indices) {
-                pinBoxViews[i].text = if (states[i]) "•" else ""
-            }
-            enterButton.isEnabled = enteredPin.isNotEmpty() && selected != null
+        fun refreshPinField() {
+            // The field holds the raw digits; its numberPassword
+            // transformation masks them as "•". The raw PIN lives
+            // only in enteredPin (memory) and is never logged.
+            pinField.setText(enteredPin.toString())
+            enterButton.isEnabled = PinLogin.canSubmitPin(enteredPin.toString(), selected != null)
         }
 
         // Dropdown selection: PinLogin.chooseCashier is the pure
@@ -637,7 +628,7 @@ class MainActivity : Activity() {
                 selected = choice.selected
                 selectedPosition = position
                 enteredPin.clear()
-                refreshDots()
+                refreshPinField()
                 if (choice.status.isNotEmpty()) status.text = choice.status
             }
 
@@ -673,7 +664,7 @@ class MainActivity : Activity() {
             if (expected.isNullOrEmpty()) {
                 status.text = "Kasir ini belum punya PIN — atur PIN-nya di Odoo (Employees)."
                 enteredPin.clear()
-                refreshDots()
+                refreshPinField()
                 return
             }
             if (PinLogin.verifyPin(pin, cashier.employeeId, expected, pinAlgos[cashier.employeeId] ?: "sha1")) {
@@ -686,7 +677,7 @@ class MainActivity : Activity() {
             } else {
                 status.text = "PIN salah — coba lagi."
                 enteredPin.clear()
-                refreshDots()
+                refreshPinField()
             }
         }
 
@@ -819,12 +810,18 @@ class MainActivity : Activity() {
             button.setOnClickListener {
                 when (key) {
                     "C" -> enteredPin.clear()
-                    "⌫" -> if (enteredPin.isNotEmpty()) {
-                        enteredPin.deleteCharAt(enteredPin.length - 1)
+                    "⌫" -> {
+                        val shortened = PinLogin.backspacePin(enteredPin.toString())
+                        enteredPin.clear()
+                        enteredPin.append(shortened)
                     }
-                    else -> if (enteredPin.length < PinLogin.MAX_PIN_LENGTH) enteredPin.append(key)
+                    else -> {
+                        val extended = PinLogin.appendPinDigit(enteredPin.toString(), key[0])
+                        enteredPin.clear()
+                        enteredPin.append(extended)
+                    }
                 }
-                refreshDots()
+                refreshPinField()
             }
             val params = android.widget.GridLayout.LayoutParams().apply {
                 width = keyWidth
@@ -843,7 +840,7 @@ class MainActivity : Activity() {
             selected = null
             selectedPosition = 0
             enteredPin.clear()
-            refreshDots()
+            refreshPinField()
             load()
         }
         view.findViewById<Button>(R.id.btn_password_login).setOnClickListener {
@@ -854,7 +851,7 @@ class MainActivity : Activity() {
             showScreen(Routes.ONBOARDING)
         }
         container.addView(view)
-        refreshDots()
+        refreshPinField()
         load()
     }
 

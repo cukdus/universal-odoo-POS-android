@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PIN login (v0.10.0, revisi 7): cashier in a DROPDOWN (Spinner).
-     The PIN is shown as one bordered BOX per digit (pin_boxes,
-     built in code — 12 boxes = PinLogin.MAX_PIN_LENGTH; a filled
-     digit shows "•", an empty box stays visible) instead of flat
-     dots. The "Masuk" button sits DIRECTLY UNDER the PIN boxes.
-     The whole screen scrolls, so Masuk is always reachable.
-     Order (portrait, one column): dropdown, PIN boxes, Masuk,
+<!-- PIN login (v0.13.0, Figma single-box PIN): cashier in a
+     DROPDOWN (Spinner). The PIN is shown in ONE field
+     (pin_field, numberPassword — digits masked as "•", spaced
+     by letterSpacing like Figma's "• • • •") instead of one box
+     per digit. The field is display-only (not focusable, no soft
+     keyboard); the numeric pad below is the only input. The
+     "Masuk" button sits DIRECTLY UNDER the PIN field.
+     Order (portrait, one column): dropdown, PIN field, Masuk,
      keypad, status, Coba Lagi, Login dengan password, Kembali.
      Landscape variant: layout-land/screen_pin_login.xml, same IDs. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
@@ -45,14 +46,29 @@
             android:textColor="@color/pos_text_secondary"
             android:textSize="13sp" />
 
-        <!-- PIN boxes (v0.10.0, revisi 7): one bordered box per
-             digit, filled in code from PinLogin.pinBoxStates. -->
-        <LinearLayout
-            android:id="@+id/pin_boxes"
+        <!-- PIN field (v0.13.0, Figma single-box PIN): one white
+             field, digits masked as "•" (numberPassword). Display
+             only — the pad below is the input; no soft keyboard.
+             Text set from PinLogin.maskedPin / entered digits. -->
+        <EditText
+            android:id="@+id/pin_field"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_marginTop="16dp"
-            android:orientation="horizontal" />
+            android:background="@drawable/pin_field_bg"
+            android:cursorVisible="false"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:gravity="center_vertical"
+            android:hint="Masukkan PIN"
+            android:inputType="numberPassword"
+            android:letterSpacing="0.35"
+            android:paddingStart="15dp"
+            android:paddingEnd="15dp"
+            android:textColor="@color/pos_text_primary"
+            android:textColorHint="@color/pos_text_secondary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
 
         <Button
             android:id="@+id/btn_pin_enter"
