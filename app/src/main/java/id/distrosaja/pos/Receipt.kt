@@ -65,6 +65,24 @@ data class ReceiptInfo(
         if (website.isNotBlank()) lines.add(website)
         return lines
     }
+
+    /**
+     * Company Info lines exactly as Odoo's receipt designer renders
+     * them (verified against the "Standard 80 mm" preview_html):
+     * street, "{zip} {city}", "Tel: {phone}". The designer does NOT
+     * print email, website, or country — v0.7.0 printed them, which
+     * made the receipt differ from the design.
+     */
+    fun designCompanyLines(): List<String> {
+        val lines = ArrayList<String>()
+        if (street.isNotBlank()) lines.add(street)
+        if (street2.isNotBlank()) lines.add(street2)
+        val zipCity = listOf(zip, city)
+            .filter { it.isNotBlank() }.joinToString(" ")
+        if (zipCity.isNotBlank()) lines.add(zipCity)
+        if (phone.isNotBlank()) lines.add("Tel: $phone")
+        return lines
+    }
 }
 
 object Receipt {
@@ -151,19 +169,32 @@ object Receipt {
     }
 
     /**
+     * Short note for the cashier screen saying which layout the
+     * receipts use — so a silently-failed design load (v0.7.0: the
+     * owner printed the fallback layout without knowing) is visible
+     * instead of silent.
+     */
+    fun layoutNote(design: ReceiptDesign?): String =
+        if (design != null) "Struk: desain '${design.name}'."
+        else "Struk: layout standar (desain tidak termuat)."
+
+    /**
      * Builds the receipt from an Odoo receipt design (v0.7.0):
      * renders the design's blocks in sequence order, skipping blocks
      * whose condition does not apply (no customer / no tax / no
      * change). Labels follow the design as Odoo renders it ("Order",
      * "Served by", "TOTAL", "Change"); the Custom Text block prints
-     * verbatim. The QR block is skipped — pos.order has no portal
-     * URL (access_url is "#"), so there is nothing to encode.
+     * verbatim.
      *
      * [logoRaster] is the pre-built GS v 0 raster bytes for the
      * company logo (see RasterImage); null/empty skips the Logo
      * block. [taxAmount] > 0 renders the Tax Breakdown block as one
      * "Pajak" line — the per-rate breakdown is not available at
      * print time (the app sends amount_tax 0.0; see BUILD_LOG.md).
+     *
+     * [qrUrl] (v0.7.1) is the ticket-validation URL for the QR
+     * block (`{base}/pos/ticket/validate?access_token=...`); null
+     * skips the block (e.g. the token could not be read).
      */
     fun buildWithDesign(
         order: PendingOrder,
@@ -173,7 +204,8 @@ object Receipt {
         info: ReceiptInfo = ReceiptInfo(),
         design: ReceiptDesign,
         logoRaster: ByteArray? = null,
-        taxAmount: Double = 0.0
+        taxAmount: Double = 0.0,
+        qrUrl: String? = null
     ): ByteArray {
         val esc = EscPos(width)
         esc.init()
@@ -194,7 +226,7 @@ object Receipt {
                     esc.bold(true)
                     esc.textLine(storeName)
                     esc.bold(false)
-                    for (line in info.addressLines()) esc.textLine(line)
+                    for (line in info.designCompanyLines()) esc.textLine(line)
                 }
                 "config_header" -> {
                     if (info.receiptHeader.isNotBlank()) esc.textLine(info.receiptHeader)
@@ -259,7 +291,16 @@ object Receipt {
                     }
                 }
                 "qrcode" -> {
-                    // Skipped: no portal URL to encode (see above).
+                    // v0.7.1: the designer QR block (qr_source portal)
+                    // encodes the ticket-validation URL. The printer
+                    // itself renders the QR (GS ( k); see EscPos.
+                    // Without a URL there is nothing to encode, so
+                    // the block is skipped rather than faked.
+                    if (!qrUrl.isNullOrBlank()) {
+                        esc.alignCenter()
+                        esc.qrCode(qrUrl, EscPos.qrModuleSize(block.qrSize))
+                        esc.feed(1)
+                    }
                 }
                 else -> {
                     // Unknown block type: ignore.

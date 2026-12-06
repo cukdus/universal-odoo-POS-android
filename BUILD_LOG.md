@@ -899,3 +899,189 @@ Plan:
   "Thank you for your purchase! Open Every Day 09.00 - 21.00".
   (4) "Ganti Kasir" -> kembali ke layar PIN; pilih kasir lain.
   (5) PIN salah -> pesan "PIN salah", boleh coba lagi.
+
+## v0.7.1 — PIN login via pos.session.load_data + logo alpha + QR (6 Des 2026)
+
+### Rencana (Superpowers: brainstorm -> plan -> TDD -> verifikasi)
+
+Umpan balik pemilik (uji v0.7.0 di tablet): (1) layar PIN tidak
+menampilkan daftar kasir — hanya tombol masukkan PIN — jadi login
+pakai password; (2) hasil print sangat tidak sesuai desain;
+(3) blok QR dipertanyakan — secara logika sesi POS harusnya bisa
+mengeluarkan QR.
+
+### Riset akar masalah (read-only, terverifikasi)
+
+1. **PIN list kosong — AKAR: hak akses akun kasir.** Akun service
+   (res.users id 7, distrosaja@gmail.com) TIDAK punya grup
+   "Employees / Officer" (hr.group_hr_user, id 65) — grupnya hanya
+   1, 9, 18, 21, 22, 41, 55, 59 (Point of Sale / User), 71, 73
+   (dicek langsung di DB). ir.model.access hr.employee: read hanya
+   untuk hr.group_hr_user + Administrator. Simulasi di odoo shell
+   sebagai user 7 membuktikan: `hr.employee.search_read` (dengan
+   ATAU tanpa field `pin`) GAGAL AccessError ("fields pin not
+   available for employee public profiles" / "field version_id").
+   Jadi load() layar PIN selalu masuk catch OdooException, daftar
+   tetap kosong, hanya pad + tombol Masuk yang terlihat.
+   **Jalur yang benar (dipakai POS web sendiri):**
+   `pos.session.load_data(['hr.employee'])` — pos_hr
+   (`pos_hr/models/hr_employee.py`) memuat hr.employee lewat
+   `pos.load.mixin` dengan `_load_pos_data_read` yang sengaja
+   bypass hak akses + `get_barcodes_and_pin_hashed()` (sudo,
+   hash SHA-1 PIN). Simulasi sebagai user 7: load_data pada sesi
+   terbuka 12 mengembalikan 2 karyawan (id '4'/'1' sebagai
+   STRING, name, user_id, work_contact_id, _role cashier/manager,
+   _barcode SHA-1, _pin SHA-1 40 hex). Syarat: grup
+   point_of_sale.group_pos_user (dipenuhi) + ada sesi terbuka.
+   Perbaikan: PIN login memakai load_data; verifikasi PIN jadi
+   SHA-1(entered) vs _pin (bukan SHA-256 "id:pin" v0.7.0); hash
+   SHA-1 yang di-cache untuk offline (sudah hash, aman disimpan).
+   Bila tidak ada sesi terbuka -> pesan jelas + fallback cache +
+   tombol login password. Layar PIN tidak pernah lagi tampil
+   kosong tanpa penjelasan: ada tombol "Coba Lagi".
+   Catatan terkait (di luar 3 isu, dilaporkan ke pemilik, TIDAK
+   diubah di Odoo): layar Absensi juga membaca hr.employee langsung
+   -> akan gagal dengan cara yang sama; daftarnya dialihkan ke
+   hasil load_data yang sama. Dan hr.attendance CREATE = False
+   untuk user 7 (hanya grup "Attendances / Officer" id 88 yang
+   boleh create) -> check-in lewat aplikasi akan ditolak Odoo
+   sampai pemilik memberi hak itu — keputusan pemilik, bukan kode.
+
+2. **Struk "sangat tidak sesuai" — AKAR UTAMA: logo.** Logo
+   perusahaan (res.company) adalah PNG 1920x1600 RGBA, 85%
+   pikselnya transparan (2.608.373 transparan vs 463.627 opaque,
+   dicek dengan PIL). RasterImage.encode MENGABAIKAN alpha:
+   piksel transparan RGB (0,0,0) -> luminance 0 -> dicetak HITAM.
+   Hasilnya: balok hitam raksasa di atas struk. Perbaikan: alpha
+   < 128 -> putih (kertas); hitam hanya bila alpha >= 128 DAN
+   luminance < 128.
+   Divergensi lain vs preview desain (preview_html id 1):
+   company_info desainer mencetak nama, street,
+   "{zip} {city}" ("65119 Malang"), "Tel: {phone}" — TANPA email /
+   website / negara. v0.7.0 mencetak "Malang 65119" + email +
+   website + negara. Perbaikan: blok company_info di
+   buildWithDesign memakai format desainer (zip dulu, prefix
+   "Tel: ", tanpa email/website/negara); layout fallback v0.6.0
+   tidak diubah. Tambahan: penanda layout di layar kasir
+   ("Struk: desain 'Standard 80 mm'" / "Struk: layout standar
+   (desain tidak termuat)") supaya fallback tidak lagi diam-diam.
+
+3. **QR — NILAI ASLI ADA.** Desainer struk adalah addon pihak
+   ketiga `sdlc_pos_receipt_designer` (bukan core Odoo). Blok QR
+   (id 18, qr_source "portal", qr_size 96) di
+   `designed_receipt.js:qrCodeSrc` meng-encode
+   `{baseUrl}/pos/ticket/validate?access_token={token}` — sama
+   dengan QR struk klasik Odoo (`order_receipt.js:qrCode`).
+   Perusahaan mengaktifkan ticket QR
+   (point_of_sale_use_ticket_qr_code=true, display
+   qr_code_and_url). Token ada di pos.order.access_token
+   (UUID, dibuat `_ensure_access_token()` saat sync_from_ui);
+   access_url "#" memang bukan URL-nya — itu jebakan v0.7.0.
+   Perbaikan: sesudah sync, baca access_token lewat readOrderRef
+   yang diperluas; URL dibangun dari serverUrl + token; blok
+   qrcode dirender dengan perintah ESC/POS QR standar GS ( k
+   (model 2, EC level M, ukuran modul diturunkan dari qr_size:
+   max(2, qr_size / 49)); URL tidak dicetak sebagai teks (blok
+   desain hanya QR). Bila token tidak didapat, blok dilewati.
+   Catatan: printer harus mendukung GS ( k (umumnya ya); bila
+   printer pemilik tidak mendukung, fallback berikutnya adalah
+   QR raster (butuh encoder QR di Kotlin) — dilaporkan bila
+   terjadi.
+
+### Bukti foto pemilik (19:25 & 19:26 WIB, 6 Des 2026) — mengonfirmasi + menambah akar masalah
+
+Screenshot layar PIN (19.25.17): judul "Login Kasir", teks "Pilih
+kasir, lalu masukkan PIN", pad tampil, daftar kasir KOSONG, pesan
+error persis seperti prediksi riset di atas: "Tidak bisa membaca
+PIN karyawan dari Odoo: The fields "pin", which you are trying to
+read, are not available for employee public profiles." Tombol MASUK
+nonaktif, "LOGIN DENGAN PASSWORD" tampil. BUKAN bug layout —
+ListView ada (tinggi 180dp) tapi load-nya gagal. Root cause #1
+TERBUKTI 100%.
+
+Foto struk (19.26.06): dua temuan baru.
+(a) Struk pertama tercetak dengan layout FALLBACK ("Terima kasih"
+hanya ada di layout v0.6.0, bukan di desain) — jadi pada penjualan
+itu desain TIDAK termuat. Penyebab pastinya tidak bisa dipastikan
+dari VM (load desain di-catch diam-diam di v0.7.0; semua field
+desain/blok dicek via ir.model.fields: TIDAK ada field groups,
+jadi bukan pembatasan field; kemungkinan transient). Perbaikan:
+kegagalan load desain kini DICATAT (designLoadError) dan tampil di
+layar Kasir; ada tombol "Muat Ulang" untuk retry (pesan "ketuk
+Muat Ulang" di v0.7.0 menunjuk tombol yang tidak ada).
+(b) Kotak hitam pekat setelah "Terima kasih" = logo raster dengan
+bug alpha (kotak hitam berisi coretan putih kecil = artwork logo
+yang terang di atas latar transparan yang tercetak hitam) —
+root cause #2 TERBUKTI oleh foto.
+(c) "Cetak Ulang" menghasilkan halaman panjang penuh huruf 'a'
+kecil berpola diagonal — BUKAN struk. Mekanisme: job print ditulis
+sekaligus lalu socket ditutup 300 ms kemudian; struk raster ~8 KB
+terpotong di tengah perintah GS v 0 (yang mendeklarasikan 7 KB
+data gambar), printer menunggu sisa data raster dan menelan teks
+berikutnya sebagai data gambar (pola diagonal = shear lebar
+baris). Perbaikan: tulis bertahap 1 KB + jeda 100 ms, tunggu drain
+(500 ms + 1 ms/8 byte, maks 3 detik; ~1,5 detik untuk 8 KB),
+satu kunci antrean untuk semua job print (payment/retry/reprint/
+test berjalan di thread berbeda dan bisa tumpang tindih).
+
+### Implementasi v0.7.1 (selesai 6 Des 2026)
+
+- PinLogin.kt: sha1Hex, verifySha1, verifyPin (dispatch sha1/
+  sha256), parseLoadDataEmployees + parseLoadDataResponse (id
+  string/angka, _pin SHA-1/false, _role), PinCacheEntry.hashAlgo
+  ("sha1" baru, "sha256" legacy), PinCashier.role.
+- MainActivity: loadPosEmployees() (pos.session.load_data pada
+  sesi terbuka; null bila tidak ada sesi), showPinLogin memakai
+  load_data + tombol "Coba Lagi" + pesan kosong yang jelas,
+  showAttendance memakai load_data yang sama (attendance_state
+  tidak tersedia dari load_data — buildEmployee percaya record
+  terbuka), readOrderRef mengembalikan (ref, ticketUrl),
+  buildReceiptBytes(qrUrl), designLoadError + penanda layout di
+  status Kasir, tombol "Muat Ulang" (btn_reload, portrait +
+  landscape), field "qr_size" ditambahkan ke pembacaan blok desain.
+- RasterImage.kt: alpha < 128 -> putih (kertas).
+- EscPos.kt: qrCode() (GS ( k), PrintPacing (chunkCount,
+  drainWaitMs) — logika murni, dites JVM.
+- BluetoothPrinter.kt: tulis bertahap + drain wait + PRINT_LOCK.
+- Receipt.kt: designCompanyLines() (zip dulu, "Tel: ", tanpa
+  email/website/negara), layoutNote(), buildWithDesign(qrUrl).
+- ReceiptDesign.kt: ReceiptBlock.qrSize (default 96).
+- Layout: screen_pin_login.xml (+btn_pin_retry), screen_cashier.xml
+  + layout-land (+btn_reload).
+- Versi: 0.7.1 / versionCode 9 (build.gradle.kts + build.sh).
+
+### TDD + verifikasi (6 Des 2026)
+
+- LogicTests.kt: 286 assert, SEMUA LOLOS (dijalankan ulang dari
+  compile bersih; 2 kegagalan awal adalah ekspektasi tes yang
+  salah — urutan sort nama di parse load_data, dan "Tel:" yang kini
+  benar berasal dari Company Info — diperbaiki tesnya, bukan kode
+  produksi).
+- Build: manual-build/build.sh, selesai; APK 3.899.082 byte,
+  SHA-256 ed9e13437c07084042355f7be691067c7c4c18ae49b5681f4ec550cd3300bd5c.
+  `aapt2 dump badging`: versionCode='9' versionName='0.7.1',
+  sdkVersion:'26', targetSdkVersion:'34'. (Jejak R8 "Should never
+  be called" di log build adalah peringatan non-fatal yang sudah
+  ada di build sebelumnya; classes.dex tetap terbentuk.)
+- TIDAK dibuat GitHub release (ditunda pemilik) dan TIDAK dikirim
+  via WAHA pada giliran ini — APK menunggu di
+  app/build/outputs/apk/debug/app-debug.apk.
+
+### Masih butuh pemilik (di Odoo — TIDAK dilakukan sendiri)
+
+- **Check-in Absensi akan ditolak Odoo** sampai pemilik memberi
+  hak: user Kasir Distro (id 7) belum punya grup "Attendances /
+  Officer: Manage all attendances" (id 88) — hr.attendance CREATE
+  = False untuknya. Cara memberi: Odoo -> Settings -> Users &
+  Companies -> Users -> Kasir Distro -> tab Access Rights ->
+  centang "Attendances / Officer" (atau via Employees -> Kasir
+  Distro -> Attendance). Sampai itu diberi, daftar Absensi kini
+  tampil (load_data), tapi tap Check In akan gagal dengan pesan
+  error.
+- **Tidak ada perubahan hak lain yang dibutuhkan:** PIN login dan
+  desain struk kini memakai jalur yang SUDAH bisa dibaca akun
+  kasir (load_data + pos.receipt.design); tidak perlu grup HR
+  Officer.
+- Bila QR tidak tercetak (kotak kosong / tidak ada QR): printer
+  mungkin tidak mendukung GS ( k — laporkan merek/model printer
+  (masih belum diketahui) supaya fallback QR raster bisa dibuat.

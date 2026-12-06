@@ -10,19 +10,23 @@ import org.json.JSONObject
  * numeric pad. Pure Kotlin — no Android dependencies, covered by
  * manual-build/tests/LogicTests.kt.
  *
- * How it works:
+ * How it works (v0.7.1):
  * - The Odoo API calls still use the saved service account (the
  *   Kasir Distro user) behind the scenes; the PIN only identifies
  *   WHO is operating the till, exactly like the web POS.
- * - Online, the app reads each active employee's `pin` from
- *   hr.employee into memory, hashes it, and verifies the entered
- *   PIN against the hash. The raw PIN is never logged, never stored,
- *   and never written to a file.
- * - For offline use, only the hash is cached (Prefs): sha256 of
- *   "<employeeId>:<pin>". A 4–6 digit PIN has little entropy, so the
- *   employee id is mixed in as a domain separator — the hash is
- *   still only a cache for a previously-seen cashier, and a cashier
- *   with no cached hash needs a connection to log in.
+ * - v0.7.0 read hr.employee directly — that CANNOT work: the
+ *   service account has no HR Officer group, and even a read
+ *   without the `pin` field fails (AccessError, "not available
+ *   for employee public profiles"). The cashier list came back
+ *   empty, so the owner only ever saw the PIN pad. v0.7.1 loads
+ *   cashiers the way the web POS does: `pos.session.load_data(
+ *   ['hr.employee'])` (pos_hr addon) — verified in odoo shell as
+ *   user 7, it returns the employees with `_pin` as a SHA-1 hex
+ *   hash and `_role` (cashier/manager). The app verifies the
+ *   entered PIN with SHA-1 against that hash.
+ * - The raw PIN is never logged, never stored, and never written
+ *   to a file. Online, the SHA-1 hash comes from load_data; for
+ *   offline use only the hash is cached (Prefs).
  * - Wrong PIN: clear message, PIN field cleared, retry allowed —
  *   no lockout, matching the web POS behaviour.
  * - Employees without a PIN are shown greyed out ("Belum ada PIN")
@@ -33,7 +37,9 @@ data class PinCashier(
     val employeeId: Long,
     val name: String,
     val jobTitle: String,
-    val hasPin: Boolean
+    val hasPin: Boolean,
+    /** Role from load_data ("cashier" / "manager"), "" when unknown. */
+    val role: String = ""
 )
 
 /** One cached cashier for offline PIN login: hash only, never the PIN. */
@@ -42,7 +48,16 @@ data class PinCacheEntry(
     val name: String,
     val jobTitle: String,
     val hasPin: Boolean,
-    val pinHash: String
+    val pinHash: String,
+    /** "sha1" for load_data hashes (v0.7.1), "sha256" for legacy v0.7.0 caches. */
+    val hashAlgo: String = "sha256"
+)
+
+/** Result of parsing a `pos.session.load_data` response. */
+data class LoadDataCashiers(
+    val employees: List<PinCashier>,
+    /** employeeId -> PIN hash (SHA-1 hex, as returned by load_data). */
+    val pinHashes: Map<Long, String>
 )
 
 enum class LoginMode { PIN, PASSWORD }
@@ -60,6 +75,76 @@ object PinLogin {
 
     /** Hash of one employee's PIN. The employee id is mixed in so two employees with the same PIN do not share a hash. */
     fun pinHash(employeeId: Long, pin: String): String = sha256Hex("$employeeId:$pin")
+
+    /** Lowercase hex SHA-1 of [input] (UTF-8). This is the hash Odoo's
+     *  pos_hr returns for PINs (`hashlib.sha1(pin)` in
+     *  get_barcodes_and_pin_hashed), so v0.7.1 verifies against it. */
+    fun sha1Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-1")
+        val bytes = digest.digest(input.toByteArray(Charsets.UTF_8))
+        val sb = StringBuilder(bytes.size * 2)
+        for (b in bytes) sb.append(String.format("%02x", b.toInt() and 0xFF))
+        return sb.toString()
+    }
+
+    /** True when the entered PIN matches the SHA-1 hash from load_data. */
+    fun verifySha1(entered: String, expectedHash: String): Boolean {
+        if (entered.isEmpty() || expectedHash.isEmpty()) return false
+        val enteredHash = sha1Hex(entered).toByteArray(Charsets.US_ASCII)
+        val expected = expectedHash.lowercase().toByteArray(Charsets.US_ASCII)
+        return MessageDigest.isEqual(enteredHash, expected)
+    }
+
+    /**
+     * Verifies an entered PIN against a cached hash, dispatching on
+     * the hash algorithm the cache entry was stored with ("sha1" for
+     * load_data hashes, "sha256" for legacy v0.7.0 caches).
+     */
+    fun verifyPin(entered: String, employeeId: Long, hash: String, algo: String): Boolean =
+        when (algo.lowercase()) {
+            "sha1" -> verifySha1(entered, hash)
+            "sha256" -> verify(entered, employeeId, hash)
+            else -> false
+        }
+
+    /**
+     * Parses the `hr.employee` rows of a `pos.session.load_data`
+     * response. load_data returns ids as strings or numbers, and
+     * `_pin` is a SHA-1 hex string or false when the employee has
+     * no PIN; `_role` is "cashier" / "manager". No `job_title` is
+     * returned by load_data, so it stays empty.
+     */
+    fun parseLoadDataEmployees(rows: JSONArray): LoadDataCashiers {
+        val employees = ArrayList<PinCashier>()
+        val hashes = HashMap<Long, String>()
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val id = when (val raw = row.opt("id")) {
+                is Number -> raw.toLong()
+                is String -> raw.toLongOrNull() ?: continue
+                else -> continue
+            }
+            val pinRaw = row.opt("_pin")
+            val pinHash = if (pinRaw is String && pinRaw.isNotEmpty() && pinRaw != "false") pinRaw else ""
+            val hasPin = pinHash.isNotEmpty()
+            if (hasPin) hashes[id] = pinHash
+            employees.add(
+                PinCashier(
+                    id,
+                    row.optString("name"),
+                    "",
+                    hasPin,
+                    row.optString("_role")
+                )
+            )
+        }
+        employees.sortBy { it.name.lowercase() }
+        return LoadDataCashiers(employees, hashes)
+    }
+
+    /** Extracts the `hr.employee` rows from a full load_data response object. */
+    fun parseLoadDataResponse(response: JSONObject): LoadDataCashiers =
+        parseLoadDataEmployees(response.optJSONArray("hr.employee") ?: JSONArray())
 
     /** True when the entered PIN matches the stored hash. */
     fun verify(entered: String, employeeId: Long, expectedHash: String): Boolean {
@@ -88,6 +173,7 @@ object PinLogin {
                     put("job_title", entry.jobTitle)
                     put("has_pin", entry.hasPin)
                     put("pin_hash", entry.pinHash)
+                    put("hash_algo", entry.hashAlgo)
                 }
             )
         }
@@ -108,7 +194,10 @@ object PinLogin {
                         name = obj.optString("name"),
                         jobTitle = obj.optString("job_title"),
                         hasPin = obj.optBoolean("has_pin", false),
-                        pinHash = obj.optString("pin_hash")
+                        pinHash = obj.optString("pin_hash"),
+                        // Legacy v0.7.0 caches have no hash_algo: they
+                        // are SHA-256 ("<employeeId>:<pin>").
+                        hashAlgo = obj.optString("hash_algo").ifEmpty { "sha256" }
                     )
                 )
             }

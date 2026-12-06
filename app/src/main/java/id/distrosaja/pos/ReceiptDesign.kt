@@ -34,7 +34,9 @@ data class ReceiptBlock(
     val showDiscount: Boolean,
     val showUnitPrice: Boolean,
     val showProductCode: Boolean,
-    val condition: String
+    val condition: String,
+    /** QR block size in px (design default 96); 96 when absent. */
+    val qrSize: Int = 96
 ) {
     /**
      * Whether this block renders for the given sale. Odoo
@@ -77,7 +79,8 @@ data class ReceiptDesign(
                         showDiscount = row.optBoolean("show_discount", true),
                         showUnitPrice = row.optBoolean("show_unit_price", true),
                         showProductCode = row.optBoolean("show_product_code", false),
-                        condition = row.optString("condition", "always").ifEmpty { "always" }
+                        condition = row.optString("condition", "always").ifEmpty { "always" },
+                        qrSize = row.optInt("qr_size", 96).takeIf { it > 0 } ?: 96
                     )
                 )
             }
@@ -109,6 +112,7 @@ data class ReceiptDesign(
                         put("show_unit_price", block.showUnitPrice)
                         put("show_product_code", block.showProductCode)
                         put("condition", block.condition)
+                        put("qr_size", block.qrSize)
                     }
                 )
             }

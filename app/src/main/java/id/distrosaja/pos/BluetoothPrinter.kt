@@ -89,25 +89,45 @@ class BluetoothPrinter(private val context: Context) {
     /**
      * Connects to [macAddress] over SPP, writes [data], then closes.
      * Throws IOException when the printer cannot be reached.
+     *
+     * Two v0.7.1 fixes (photo proof from the owner):
+     * - Jobs are written in 1 KB chunks with a small gap and the
+     *   socket is kept open until the printer has had time to drain
+     *   (see PrintPacing). The old code wrote everything at once
+     *   and closed 300 ms later; on a ~8 KB raster receipt the tail
+     *   was lost mid-raster-command and the printer consumed the
+     *   following text as image data (a page of diagonal 'a's).
+     * - Print jobs are serialised with one lock across ALL
+     *   instances: payment print, retry print, reprint and test
+     *   print run on different background threads, and two jobs on
+     *   the same printer at once would interleave their bytes.
      */
     @Throws(IOException::class)
     fun print(macAddress: String, data: ByteArray) {
-        val adapter = adapter ?: throw IOException("Bluetooth tidak tersedia di perangkat ini")
-        if (!adapter.isEnabled) throw IOException("Bluetooth belum dinyalakan")
-        val device = adapter.getRemoteDevice(macAddress)
-        val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
-        try {
-            adapter.cancelDiscovery()
-            socket.connect()
-            val out = socket.outputStream
-            out.write(data)
-            out.flush()
-            // Give the printer a moment to accept the last bytes.
-            Thread.sleep(300)
-        } finally {
+        synchronized(PRINT_LOCK) {
+            val adapter = adapter ?: throw IOException("Bluetooth tidak tersedia di perangkat ini")
+            if (!adapter.isEnabled) throw IOException("Bluetooth belum dinyalakan")
+            val device = adapter.getRemoteDevice(macAddress)
+            val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
             try {
-                socket.close()
-            } catch (_: IOException) {
+                adapter.cancelDiscovery()
+                socket.connect()
+                val out = socket.outputStream
+                var offset = 0
+                while (offset < data.size) {
+                    val end = minOf(offset + PrintPacing.CHUNK_SIZE, data.size)
+                    out.write(data, offset, end - offset)
+                    out.flush()
+                    offset = end
+                    if (offset < data.size) Thread.sleep(PrintPacing.CHUNK_GAP_MS)
+                }
+                // Let the printer drain the last bytes before closing.
+                Thread.sleep(PrintPacing.drainWaitMs(data.size))
+            } finally {
+                try {
+                    socket.close()
+                } catch (_: IOException) {
+                }
             }
         }
     }
@@ -115,5 +135,8 @@ class BluetoothPrinter(private val context: Context) {
     companion object {
         /** Standard Serial Port Profile UUID (SPP). */
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+
+        /** One lock for all print jobs, across all instances. */
+        private val PRINT_LOCK = Any()
     }
 }

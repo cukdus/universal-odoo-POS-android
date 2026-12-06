@@ -42,6 +42,14 @@
                 android:text="Tutup Sesi"
                 android:textSize="12sp" />
 
+            <Button
+                android:id="@+id/btn_reload"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="Muat Ulang"
+                android:textSize="12sp" />
+
         </LinearLayout>
 
         <TextView

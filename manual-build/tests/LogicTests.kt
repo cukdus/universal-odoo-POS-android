@@ -528,7 +528,10 @@ fun main() {
     val orderNoChange = order.copy(change = 0.0, tendered = 310000.0)
     val receipt70Plain = Receipt.buildWithDesign(orderNoChange, "2614-1-000020", "Distro SaJa", 32, sajaInfo, design, null, 0.0)
     val receipt70PlainText = String(receipt70Plain, Charsets.US_ASCII)
-    check("design receipt skips customer block", !receipt70PlainText.contains("Rusmiasih") && !receipt70PlainText.contains("Tel:"))
+    check("design receipt skips customer block", !receipt70PlainText.contains("Rusmiasih"))
+    // "Tel:" now comes from the Company Info block (designer format),
+    // not the customer block — it must be present even without a customer.
+    check("design receipt company info has Tel:", receipt70PlainText.contains("Tel:"))
     check("design receipt skips change block", !receipt70PlainText.contains("Change"))
     check("design receipt skips logo block", !receipt70PlainText.contains("\u001Dv0"))
     check("design receipt still has order + total", receipt70PlainText.contains("Order 2614-1-000020") && receipt70PlainText.contains("TOTAL"))
@@ -593,6 +596,134 @@ fun main() {
     check("pin cache offline verify", PinLogin.verify("1234", pinCacheBack[0].employeeId, pinCacheBack[0].pinHash))
     check("pin cache bad json -> empty", PinLogin.decodeCache("bukan json").isEmpty())
     check("pin cache blank -> empty", PinLogin.decodeCache("").isEmpty())
+
+    // ---- PinLogin via load_data (v0.7.1) ----
+    // SHA-1 test vectors (no real PINs — "abc" is a fake value).
+    check("pin sha1 vector abc", PinLogin.sha1Hex("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d")
+    check("pin sha1 vector empty", PinLogin.sha1Hex("") == "da39a3ee5e6b4b0d3255bfef95601890afd80709")
+    val sha1Hash = PinLogin.sha1Hex("1234")
+    check("pin verifySha1 correct", PinLogin.verifySha1("1234", sha1Hash))
+    check("pin verifySha1 wrong", !PinLogin.verifySha1("4321", sha1Hash))
+    check("pin verifySha1 empty", !PinLogin.verifySha1("", sha1Hash))
+    // load_data rows: id may come back as a STRING, _pin is a SHA-1
+    // hex string or false when the employee has no PIN.
+    val loadDataRows = org.json.JSONArray(
+        "[" +
+            "{\"id\": \"4\", \"name\": \"Kasir Distro\", \"user_id\": [7, \"Kasir Distro\"], " +
+            "\"work_contact_id\": 10, \"_role\": \"cashier\", " +
+            "\"_barcode\": \"ca70afe820bf48f7335609deebdd176755a38ec3\", " +
+            "\"_pin\": \"" + sha1Hash + "\"}," +
+            "{\"id\": 1, \"name\": \"cukdus\", \"user_id\": [2, \"cukdus\"], " +
+            "\"work_contact_id\": 3, \"_role\": \"manager\", " +
+            "\"_barcode\": false, \"_pin\": false}" +
+            "]"
+    )
+    val parsed = PinLogin.parseLoadDataEmployees(loadDataRows)
+    check("load_data parse size", parsed.employees.size == 2)
+    // parse sorts by name: "cukdus" (id 1) before "Kasir Distro" (id 4).
+    val kasir = parsed.employees.first { it.employeeId == 4L }
+    val owner = parsed.employees.first { it.employeeId == 1L }
+    check("load_data string id", kasir.employeeId == 4L)
+    check("load_data int id", owner.employeeId == 1L)
+    check("load_data hasPin true", kasir.hasPin)
+    check("load_data hasPin false", !owner.hasPin)
+    check("load_data role", kasir.role == "cashier" && owner.role == "manager")
+    check("load_data pin hash", parsed.pinHashes[4L] == sha1Hash)
+    check("load_data no hash without pin", !parsed.pinHashes.containsKey(1L))
+    check("load_data empty -> empty", PinLogin.parseLoadDataEmployees(org.json.JSONArray()).employees.isEmpty())
+    // Cache keeps the hash algorithm: load_data hashes are SHA-1,
+    // legacy v0.7.0 caches are SHA-256 ("id:pin").
+    val sha1Cache = PinLogin.encodeCache(
+        listOf(PinCacheEntry(4L, "Kasir Distro", "Cashier", true, sha1Hash, "sha1"))
+    )
+    val sha1Back = PinLogin.decodeCache(sha1Cache)
+    check("pin cache sha1 round-trip", sha1Back.size == 1 && sha1Back[0].hashAlgo == "sha1" && sha1Back[0].pinHash == sha1Hash)
+    check("pin cache legacy defaults to sha256", PinLogin.decodeCache("[{\"employee_id\": 4, \"name\": \"X\", \"job_title\": \"\", \"has_pin\": true, \"pin_hash\": \"abc\"}]")[0].hashAlgo == "sha256")
+    check("pin verify dispatch sha1", PinLogin.verifyPin("1234", 4L, sha1Hash, "sha1"))
+    check("pin verify dispatch sha256", PinLogin.verifyPin("1234", 4L, PinLogin.pinHash(4L, "1234"), "sha256"))
+    check("pin verify dispatch wrong algo", !PinLogin.verifyPin("1234", 4L, sha1Hash, "sha256"))
+    check("pin verify dispatch unknown algo", !PinLogin.verifyPin("1234", 4L, sha1Hash, "md5"))
+
+    // ---- RasterImage alpha (v0.7.1) ----
+    // Transparent black (alpha 0) must print WHITE (paper), not black.
+    val alphaPixels = intArrayOf(0x00000000, 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0x64000000)
+    val alphaRaster = RasterImage.encode(alphaPixels, 4, 1)
+    // Row data is 1 byte: only the opaque black pixel (x=1) sets a bit.
+    check("raster transparent -> white", alphaRaster.size == 9 && alphaRaster[8] == 0x40.toByte())
+    val opaqueWhite = RasterImage.encode(intArrayOf(0xFFFFFFFF.toInt()), 1, 1)
+    check("raster opaque white -> empty row", opaqueWhite.size == 9 && opaqueWhite[8] == 0.toByte())
+    val semiDark = RasterImage.encode(intArrayOf(0xC8000000.toInt()), 1, 1)
+    check("raster alpha 200 dark -> black", semiDark.size == 9 && semiDark[8] == 0x80.toByte())
+
+    // ---- Receipt design company lines (v0.7.1) ----
+    val info = ReceiptInfo(
+        street = "Jl. B. S. Riyadi 76A", city = "Malang", zip = "65119",
+        country = "Indonesia", phone = "+6285196167726",
+        email = "distrosaja@gmail.com", website = "https://distrosaja.id"
+    )
+    val designLines = info.designCompanyLines()
+    check("design company lines zip before city", designLines.contains("65119 Malang"))
+    check("design company lines no city-zip order", !designLines.contains("Malang 65119"))
+    check("design company lines Tel prefix", designLines.contains("Tel: +6285196167726"))
+    check("design company lines no email/website/country", !designLines.contains("distrosaja@gmail.com") && !designLines.contains("https://distrosaja.id") && !designLines.contains("Indonesia"))
+
+    // ---- ESC/POS QR (v0.7.1) ----
+    check("qr module size 96 -> 2", EscPos.qrModuleSize(96) == 2)
+    check("qr module size 200 -> 4", EscPos.qrModuleSize(200) == 4)
+    check("qr module size 0 -> 2", EscPos.qrModuleSize(0) == 2)
+    val qrUrl = "https://distrosaja.id/pos/ticket/validate?access_token=00000000-0000-0000-0000-000000000000"
+    val qrBytes = EscPos(48).qrCode(qrUrl, 2).bytes()
+    fun containsBytes(hay: ByteArray, needle: ByteArray): Boolean {
+        if (needle.isEmpty()) return true
+        outer@ for (i in 0..hay.size - needle.size) {
+            for (j in needle.indices) if (hay[i + j] != needle[j]) continue@outer
+            return true
+        }
+        return false
+    }
+    // GS ( k model 2: 1D 28 6B 04 00 31 41 32 00
+    check("qr framing model 2", containsBytes(qrBytes, byteArrayOf(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00)))
+    // GS ( k size 2: 1D 28 6B 03 00 31 43 02
+    check("qr framing size", containsBytes(qrBytes, byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x02)))
+    // GS ( k EC level M ('1'): 1D 28 6B 03 00 31 45 31
+    check("qr framing ec level M", containsBytes(qrBytes, byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31)))
+    // GS ( k print: 1D 28 6B 03 00 31 51 30
+    check("qr framing print", containsBytes(qrBytes, byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30)))
+    check("qr framing data", containsBytes(qrBytes, qrUrl.toByteArray(Charsets.US_ASCII)))
+    // ReceiptDesign parses qr_size; missing -> 96.
+    val qrBlockRow = org.json.JSONObject("{\"id\": 18, \"name\": \"QR Code\", \"sequence\": 180, \"block_type\": \"qrcode\", \"qr_size\": 96}")
+    val qrDesign = ReceiptDesign.fromJson(org.json.JSONObject("{\"id\": 1, \"name\": \"Standard 80 mm\"}"), org.json.JSONArray().put(qrBlockRow))
+    check("receipt design qr_size parsed", qrDesign.blocks.size == 1 && qrDesign.blocks[0].qrSize == 96)
+    val qrDesign2 = ReceiptDesign.fromJson(org.json.JSONObject("{\"id\": 1}"), org.json.JSONArray().put(org.json.JSONObject("{\"id\": 19, \"block_type\": \"qrcode\"}")))
+    check("receipt design qr_size default", qrDesign2.blocks[0].qrSize == 96)
+    // buildWithDesign renders the QR only when a URL is given.
+    val designWithQr = ReceiptDesign(1L, "Standard 80 mm", 72, 45, listOf(qrDesign.blocks[0]))
+    val withQr = Receipt.buildWithDesign(sampleOrder(), "00042-001-0001", "Distro SaJa", 48, ReceiptInfo(), designWithQr, null, 0.0, qrUrl)
+    check("receipt renders QR when url given", containsBytes(withQr, qrUrl.toByteArray(Charsets.US_ASCII)))
+    val withoutQr = Receipt.buildWithDesign(sampleOrder(), "00042-001-0001", "Distro SaJa", 48, ReceiptInfo(), designWithQr, null, 0.0, null)
+    check("receipt skips QR when no url", !containsBytes(withoutQr, "ticket/validate".toByteArray(Charsets.US_ASCII)))
+
+    // --- Print pacing (v0.7.1, from the owner's 'a' page photo) ---
+    check("pacing chunks empty", PrintPacing.chunkCount(0) == 0)
+    check("pacing chunks exact", PrintPacing.chunkCount(1024) == 1)
+    check("pacing chunks spill", PrintPacing.chunkCount(1025) == 2)
+    check("pacing chunks 8K", PrintPacing.chunkCount(8192) == 8)
+    check("pacing drain small", PrintPacing.drainWaitMs(0) == 500L)
+    check("pacing drain 1K", PrintPacing.drainWaitMs(1024) == 628L)
+    check("pacing drain 8K", PrintPacing.drainWaitMs(8000) == 1500L)
+    check("pacing drain capped", PrintPacing.drainWaitMs(100000) == 3000L)
+
+    // --- Receipt layout note (v0.7.1) ---
+    val noteDesign = ReceiptDesign(1L, "Standard 80 mm", 72, 45, emptyList())
+    check("layout note design", Receipt.layoutNote(noteDesign) == "Struk: desain 'Standard 80 mm'.")
+    check("layout note fallback", Receipt.layoutNote(null) == "Struk: layout standar (desain tidak termuat).")
+
+    // --- Legacy PIN cache decodes as sha256 (v0.7.1 migration) ---
+    val legacy = PinLogin.decodeCache(
+        "[{\"employee_id\": 4, \"name\": \"Kasir Distro\", \"job_title\": \"\", \"has_pin\": true, \"pin_hash\": \"abc\"}]"
+    )
+    check("legacy cache algo", legacy.size == 1 && legacy[0].hashAlgo == "sha256")
+    check("legacy cache verify dispatch", !PinLogin.verifyPin("1234", 4L, "abc", legacy[0].hashAlgo))
 
     println()
     if (failures == 0) {

@@ -3,6 +3,56 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.7.1 — 6 Desember 2026
+
+- **Login PIN diperbaiki (Issue 1):** daftar kasir kini dimuat lewat
+  `pos.session.load_data(['hr.employee'])` — cara POS web Odoo
+  memuat kasir — karena akun service tidak boleh membaca
+  `hr.employee` langsung (AccessError, terbukti dari screenshot
+  pemilik: "fields 'pin' ... not available for employee public
+  profiles"). PIN diverifikasi dengan SHA-1, hash yang dikembalikan
+  Odoo (`pos_hr.get_barcodes_and_pin_hashed`); cache offline
+  menyimpan hash + algoritmanya ("sha1", cache lama v0.7.0 tetap
+  dikenali sebagai "sha256"). Layar PIN tidak lagi menampilkan pad
+  kosong: bila daftar gagal dimuat / tidak ada sesi POS terbuka,
+  tampil pesan jelas + tombol **"Coba Lagi"** + "Login dengan
+  password" selalu terlihat. Peran kasir tampil di daftar
+  ("(Manager)" bila manager). Layar Absensi memakai jalur yang sama
+  untuk daftar karyawan (sebelumnya juga membaca `hr.employee`
+  langsung dan akan gagal dengan cara yang sama).
+- **Struk diperbaiki (Issue 2, bukti foto pemilik):** (a) logo kini
+  menghormati transparansi PNG — piksel transparan dicetak putih
+  (kertas), bukan hitam; sebelumnya logo 1920×1600 yang 85%-nya
+  transparan tercetak sebagai **kotak hitam pekat** (terlihat di
+  foto). (b) Company Info mengikuti desainer Odoo persis: "65119
+  Malang", "Tel: +6285196167726", tanpa email/website/negara.
+  (c) Layar Kasir kini menampilkan penanda layout yang dipakai
+  ("Struk: desain 'Standard 80 mm'." atau "Struk: layout standar
+  (desain tidak termuat).") + alasan bila desain gagal dimuat —
+  v0.7.0 memakai layout fallback secara diam-diam (struk di foto
+  pemilik bertuliskan "Terima kasih", yang hanya ada di fallback).
+  Tombol **"Muat Ulang"** baru di layar Kasir memuat ulang produk,
+  sesi, dan desain struk (pesan "ketuk Muat Ulang" sebelumnya
+  menunjuk tombol yang tidak ada). (d) Print Bluetooth ditulis
+  bertahap (1 KB per tulis + jeda 100 ms, kunci antrean satu job,
+  tunggu drain ~1,5 detik untuk struk raster 8 KB sebelum socket
+  ditutup) — sebelumnya job ditulis sekaligus dan socket ditutup
+  300 ms kemudian; ekor job raster terpotong di tengah perintah
+  GS v 0 dan printer menelan teks berikutnya sebagai data gambar
+  (**halaman penuh huruf 'a' diagonal** di hasil Cetak Ulang).
+- **Blok QR diimplementasikan (Issue 3):** nilai QR ternyata ADA —
+  `pos.order.access_token` (UUID per order) + URL
+  `{base}/pos/ticket/validate?access_token=…` (yang di-encode QR
+  struk POS web; `access_url` "#" memang bukan nilainya). Struk
+  kini mencetak QR (perintah ESC/POS GS ( k, model 2, EC level M,
+  ukuran modul dari `qr_size` desain, 96 -> 2 dot) bila token bisa
+  dibaca; bila tidak, blok dilewati — tidak pernah QR palsu.
+- **APK:** `app-debug.apk` — 3.899.082 byte, SHA-256
+  `ed9e13437c07084042355f7be691067c7c4c18ae49b5681f4ec550cd3300bd5c`
+  (versionCode 9, versionName 0.7.1, sdkVersion 26,
+  targetSdkVersion 34, terverifikasi via `aapt2 dump badging`).
+- **Tes:** 286 assert JVM lolos (LogicTests.kt).
+
 ## v0.7.0 — 6 Desember 2026
 
 - **Struk dari Receipt Design Odoo ("Standard 80 mm"):** struk

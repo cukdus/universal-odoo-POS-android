@@ -76,13 +76,18 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.7.0** (6 Des 2026) — struk kini dirender dari Receipt
-Design Odoo ("Standard 80 mm": Logo perusahaan, Company Info,
-Order Info, "Served by" kasir, Customer, Order Lines dengan diskon,
-Separator solid, Total, Payments, Change, footer + custom text —
-blok QR dilewati karena pos.order tidak punya URL portal); login
-sehari-hari memakai **PIN kasir** (pilih nama + pad numerik, seperti
-login POS web Odoo) dengan "Login dengan password" sebagai fallback.
+ditulis: **v0.7.1** (6 Des 2026) — login PIN diperbaiki (daftar
+kasir via `pos.session.load_data`, verifikasi SHA-1), logo struk
+menghormati transparansi PNG, Company Info mengikuti desainer Odoo,
+layar Kasir menampilkan penanda layout struk yang dipakai, print
+Bluetooth ditulis bertahap supaya tidak terpotong, dan blok QR
+kini tercetak dari URL tiket `pos/ticket/validate?access_token=…`.
+Struk dirender dari Receipt Design Odoo ("Standard 80 mm": Logo
+perusahaan, Company Info, Order Info, "Served by" kasir, Customer,
+Order Lines dengan diskon, Separator solid, Total, Payments,
+Change, footer + custom text, QR); login sehari-hari memakai
+**PIN kasir** (pilih nama + pad numerik, seperti login POS web
+Odoo) dengan "Login dengan password" sebagai fallback.
 Tetap berlaku dari v0.6.0: unit bisnis, POS, dan printer dipilih
 sekali saja (buka berikutnya langsung ke Login), dan ikon launcher
 bisa diganti di Settings.
@@ -145,7 +150,7 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (234 assert di v0.7.0)
+  tests/LogicTests.kt   # tes logika JVM (286 assert di v0.7.1)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

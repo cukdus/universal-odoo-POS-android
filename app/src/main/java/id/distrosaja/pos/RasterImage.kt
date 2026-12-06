@@ -13,6 +13,13 @@ package id.distrosaja.pos
  * Command: GS v 0 m xL xH yL yH d1..dk, m = 0 (normal), x = bytes
  * per row = ceil(width / 8), y = height in dots. A black dot is a 1
  * bit, most-significant bit first. Luminance threshold is 128.
+ *
+ * Transparency (v0.7.1 fix): pixels with alpha < 128 are PAPER
+ * (white), not black. The company logo is a PNG with a mostly
+ * transparent background — the old code ignored alpha, so every
+ * transparent pixel (RGB 0,0,0) printed BLACK and the logo came
+ * out as a solid black block (photo proof, v0.7.0). Only pixels
+ * with alpha >= 128 AND luminance < 128 become black dots.
  * Degenerate input (empty array, width/height <= 0) returns an empty
  * array — the caller then skips the Logo block silently.
  */
@@ -27,6 +34,8 @@ object RasterImage {
                 val index = y * width + x
                 if (index >= argb.size) break
                 val pixel = argb[index]
+                val alpha = (pixel shr 24) and 0xFF
+                if (alpha < 128) continue // transparent -> paper, never black
                 val r = (pixel shr 16) and 0xFF
                 val g = (pixel shr 8) and 0xFF
                 val b = pixel and 0xFF

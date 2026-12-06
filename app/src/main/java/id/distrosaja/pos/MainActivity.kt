@@ -129,6 +129,13 @@ class MainActivity : Activity() {
     /** Receipt design of the chosen POS config (v0.7.0), loaded in the cashier; null = v0.6.0 layout fallback. */
     private var receiptDesign: ReceiptDesign? = null
 
+    /**
+     * Last receipt-design load failure (v0.7.1). The design load used
+     * to fail silently, so the owner printed the fallback layout
+     * without knowing; the cashier screen now shows this.
+     */
+    private var designLoadError: String? = null
+
     /** Pre-built GS v 0 raster bytes of the company logo (v0.7.0); null when the design has no Logo block or no logo. */
     private var receiptLogoRaster: ByteArray? = null
 
@@ -435,8 +442,11 @@ class MainActivity : Activity() {
         val enterButton = view.findViewById<Button>(R.id.btn_pin_enter)
 
         var cashiers: List<PinCashier> = emptyList()
-        // employeeId -> SHA-256 hash of the PIN, in memory only.
+        // employeeId -> SHA-1 hash of the PIN (from load_data), in
+        // memory only. The hash algorithm is kept per employee so
+        // legacy v0.7.0 SHA-256 caches still verify offline.
         var pinHashes: Map<Long, String> = emptyMap()
+        var pinAlgos: Map<Long, String> = emptyMap()
         var selected: PinCashier? = null
         val enteredPin = StringBuilder()
         var offlineMode = false
@@ -449,9 +459,10 @@ class MainActivity : Activity() {
         fun renderCashiers() {
             val labels = cashiers.map { cashier ->
                 val job = if (cashier.jobTitle.isEmpty()) "" else " (${cashier.jobTitle})"
+                val role = if (cashier.role == "manager") " (Manager)" else ""
                 val noPin = if (!cashier.hasPin) " — Belum ada PIN" else ""
                 val you = if (cashier.employeeId == prefs.cashierEmployeeId) " — Anda" else ""
-                "${cashier.name}$job$noPin$you"
+                "${cashier.name}$job$role$noPin$you"
             }
             listView.adapter = ArrayAdapter(
                 this, android.R.layout.simple_list_item_1, labels
@@ -469,7 +480,7 @@ class MainActivity : Activity() {
                 refreshDots()
                 return
             }
-            if (PinLogin.verify(pin, cashier.employeeId, expected)) {
+            if (PinLogin.verifyPin(pin, cashier.employeeId, expected, pinAlgos[cashier.employeeId] ?: "sha1")) {
                 prefs.cashierName = cashier.name
                 prefs.cashierEmployeeId = cashier.employeeId
                 enteredPin.clear()
@@ -497,60 +508,74 @@ class MainActivity : Activity() {
             status.text = "Memuat daftar kasir…"
             runBg(onError = { e -> status.text = friendlyError(e) }) {
                 val client = OdooClient(url)
+                val configId = prefs.posConfigId
                 try {
-                    val rows = client.searchRead(
-                        db, uid, password, "hr.employee",
-                        listOf("id", "name", "job_title", "pin"),
-                        odooDomain(Triple("active", "=", true)), limit = 100
-                    )
-                    val loaded = ArrayList<PinCashier>()
-                    val hashes = HashMap<Long, String>()
-                    val cache = ArrayList<PinCacheEntry>()
-                    for (i in 0 until rows.length()) {
-                        val row = rows.getJSONObject(i)
-                        val id = row.getLong("id")
-                        val pin = row.optString("pin")
-                        val hasPin = pin.isNotEmpty() && pin != "false"
-                        if (hasPin) hashes[id] = PinLogin.pinHash(id, pin)
-                        loaded.add(
-                            PinCashier(
-                                id,
-                                row.optString("name"),
-                                row.optString("job_title"),
-                                hasPin
-                            )
-                        )
-                        cache.add(
-                            PinCacheEntry(
-                                id,
-                                row.optString("name"),
-                                row.optString("job_title"),
-                                hasPin,
-                                hashes[id] ?: ""
-                            )
+                    // v0.7.1: cashiers come from pos.session.load_data
+                    // (see loadPosEmployees) — the way the web POS
+                    // loads them. A direct hr.employee read fails
+                    // for the service account (AccessError), which is
+                    // why v0.7.0 showed an empty list + bare pad.
+                    if (configId <= 0) {
+                        runOnUiThread {
+                            status.text = "Unit bisnis belum dipilih — " +
+                                "login dengan password dulu, lalu pilih unit bisnis."
+                        }
+                        return@runBg
+                    }
+                    val loaded = loadPosEmployees(client, db, uid, password, configId)
+                    if (loaded == null) {
+                        // No open POS session: load_data needs one.
+                        val cached = PinLogin.decodeCache(prefs.pinCacheJson)
+                        runOnUiThread {
+                            if (cached.isEmpty()) {
+                                status.text = "Belum ada sesi POS yang terbuka, jadi daftar " +
+                                    "kasir tidak bisa dimuat. Buka dulu sesinya di POS web " +
+                                    "Odoo, lalu ketuk “Coba Lagi” — atau login dengan password."
+                            } else {
+                                offlineMode = true
+                                cashiers = cached.map {
+                                    PinCashier(it.employeeId, it.name, it.jobTitle, it.hasPin)
+                                }
+                                pinHashes = cached
+                                    .filter { it.hasPin && it.pinHash.isNotEmpty() }
+                                    .associate { it.employeeId to it.pinHash }
+                                pinAlgos = cached.associate { it.employeeId to it.hashAlgo }
+                                status.text = "Belum ada sesi POS yang terbuka — memakai " +
+                                    "daftar kasir tersimpan. Buka sesinya di POS web Odoo, " +
+                                    "lalu ketuk “Coba Lagi”."
+                                renderCashiers()
+                            }
+                        }
+                        return@runBg
+                    }
+                    // Cache hashes only — the raw PIN never leaves memory.
+                    val cache = loaded.employees.map {
+                        PinCacheEntry(
+                            it.employeeId, it.name, it.jobTitle, it.hasPin,
+                            loaded.pinHashes[it.employeeId] ?: "", "sha1"
                         )
                     }
-                    loaded.sortBy { it.name.lowercase() }
-                    // Cache hashes only — the raw PIN never leaves memory.
                     prefs.pinCacheJson = PinLogin.encodeCache(cache)
                     runOnUiThread {
-                        cashiers = loaded
-                        pinHashes = hashes
+                        cashiers = loaded.employees
+                        pinHashes = loaded.pinHashes
+                        pinAlgos = loaded.pinHashes.keys.associateWith { "sha1" }
                         offlineMode = false
                         status.text = when {
-                            loaded.isEmpty() -> "Tidak ada karyawan aktif di Odoo."
-                            loaded.none { it.hasPin } -> "Daftar kasir dimuat, tapi tidak ada yang punya PIN — atur PIN di Odoo (Employees), atau login dengan password."
+                            loaded.employees.isEmpty() -> "Tidak ada kasir yang bisa dimuat " +
+                                "dari sesi POS ini. Periksa hak akses / koneksi, atau " +
+                                "login dengan password."
+                            loaded.employees.none { it.hasPin } -> "Daftar kasir dimuat, tapi tidak ada yang punya PIN — atur PIN di Odoo (Employees), atau login dengan password."
                             else -> "Ketuk nama kasir, lalu masukkan PIN."
                         }
                         renderCashiers()
                     }
                 } catch (e: OdooClient.OdooException) {
-                    // The server answered but refused (e.g. the
-                    // service account may not read the pin field):
-                    // say so clearly instead of pretending to be offline.
+                    // The server answered but refused: say so clearly
+                    // instead of pretending to be offline.
                     runOnUiThread {
-                        status.text = "Tidak bisa membaca PIN karyawan dari Odoo: ${e.message} " +
-                            "Coba “Login dengan password”."
+                        status.text = "Tidak bisa memuat daftar kasir dari Odoo: ${e.message} " +
+                            "Coba “Coba Lagi” atau “Login dengan password”."
                     }
                 } catch (e: java.io.IOException) {
                     // Network down: fall back to the cached cashiers + hashes.
@@ -568,6 +593,7 @@ class MainActivity : Activity() {
                             pinHashes = cached
                                 .filter { it.hasPin && it.pinHash.isNotEmpty() }
                                 .associate { it.employeeId to it.pinHash }
+                            pinAlgos = cached.associate { it.employeeId to it.hashAlgo }
                             status.text = "Offline — memakai daftar kasir tersimpan."
                             renderCashiers()
                         }
@@ -615,6 +641,15 @@ class MainActivity : Activity() {
             status.text = "Masukkan PIN untuk ${cashier.name}."
         }
         enterButton.setOnClickListener { verifyAndEnter() }
+        // v0.7.1: retry the cashier load (e.g. after opening the POS
+        // session in web Odoo, or after a transient failure) — the
+        // screen must never strand the user on a bare pad.
+        view.findViewById<Button>(R.id.btn_pin_retry).setOnClickListener {
+            selected = null
+            enteredPin.clear()
+            refreshDots()
+            load()
+        }
         view.findViewById<Button>(R.id.btn_password_login).setOnClickListener {
             forcePasswordLogin = true
             showScreen(Routes.LOGIN)
@@ -1094,24 +1129,83 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Reads an order back by uuid to get its reference (pos_reference). */
+    /**
+     * Loads cashiers the way the web POS does (v0.7.1):
+     * `pos.session.load_data(['hr.employee'])` on the currently open
+     * session. A direct hr.employee read FAILS for the cashier
+     * service account (no HR Officer group — AccessError, "fields
+     * 'pin' not available for employee public profiles"), which is
+     * why v0.7.0 showed an empty cashier list. load_data bypasses
+     * that (pos_hr `_load_pos_data_read`) and returns the employees
+     * with `_pin` as a SHA-1 hex hash and `_role` (cashier/manager).
+     * Returns null when there is no open POS session — PIN login
+     * then cannot load cashiers and must use the cached list.
+     * Note: on an AccessError for a model, load_data answers with
+     * an empty list for that model instead of raising, so an empty
+     * result is a valid (if useless) answer, not a crash.
+     */
+    private fun loadPosEmployees(
+        client: OdooClient,
+        db: String,
+        uid: Int,
+        password: String,
+        configId: Long
+    ): LoadDataCashiers? {
+        val sessions = client.searchRead(
+            db, uid, password, "pos.session",
+            listOf("id"),
+            odooDomain(
+                Triple("config_id", "=", configId),
+                Triple("state", "=", "opened")
+            ), limit = 1
+        )
+        if (sessions.length() == 0) return null
+        val sessionId = sessions.getJSONObject(0).getLong("id")
+        val args = JSONArray().apply {
+            put(JSONArray().put(sessionId))
+            put(JSONArray().put("hr.employee"))
+        }
+        val response = client.executeKw(
+            db, uid, password, "pos.session", "load_data", args
+        )
+        val obj = response as? JSONObject ?: return LoadDataCashiers(emptyList(), emptyMap())
+        return PinLogin.parseLoadDataResponse(obj)
+    }
+
+    /**
+     * Reads an order back by uuid to get its reference
+     * (pos_reference) AND its ticket-validation URL for the receipt
+     * QR block (v0.7.1): `{base}/pos/ticket/validate?access_token=…`.
+     * The URL is what the web POS receipt QR encodes (designer
+     * qr_source "portal"); pos.order.access_url itself is "#" and
+     * is useless. Returns (reference, ticketUrl); the URL is null
+     * when the token could not be read, and then the QR block is
+     * skipped rather than faked.
+     */
     private fun readOrderRef(
         client: OdooClient,
         db: String,
         uid: Int,
         password: String,
         uuid: String
-    ): String? {
+    ): Pair<String?, String?> {
         val rows = client.searchRead(
             db, uid, password, "pos.order",
-            listOf("name", "pos_reference", "state"),
+            listOf("name", "pos_reference", "state", "access_token"),
             odooDomain(Triple("uuid", "=", uuid)), limit = 1
         )
-        if (rows.length() == 0) return null
+        if (rows.length() == 0) return Pair(null, null)
         val row = rows.getJSONObject(0)
         val ref = row.optString("pos_reference").ifEmpty { null }
             ?: row.optString("name")
-        return ref.ifEmpty { null }
+        val token = row.optString("access_token").takeIf { it.isNotEmpty() && it != "false" }
+        val base = (prefs.serverUrl ?: "").trimEnd('/')
+        val ticketUrl = if (token != null && base.isNotEmpty()) {
+            "$base/pos/ticket/validate?access_token=$token"
+        } else {
+            null
+        }
+        return Pair(ref.ifEmpty { null }, ticketUrl)
     }
 
     /**
@@ -1119,7 +1213,7 @@ class MainActivity : Activity() {
      * Odoo receipt design when one is available (cached design
      * included), otherwise the v0.6.0 layout.
      */
-    private fun buildReceiptBytes(order: PendingOrder, ref: String): ByteArray {
+    private fun buildReceiptBytes(order: PendingOrder, ref: String, qrUrl: String? = null): ByteArray {
         val design = receiptDesign ?: prefs.currentReceiptDesign()
         return if (design != null) {
             Receipt.buildWithDesign(
@@ -1131,7 +1225,8 @@ class MainActivity : Activity() {
                 receiptLogoRaster,
                 // Orders are sent with amount_tax 0.0 (no tax
                 // configured in this Odoo) — no tax block.
-                0.0
+                0.0,
+                qrUrl
             )
         } else {
             Receipt.build(
@@ -1449,6 +1544,7 @@ class MainActivity : Activity() {
                 // layout is used instead (see buildReceiptBytes).
                 var design: ReceiptDesign? = prefs.currentReceiptDesign()
                 try {
+                    designLoadError = null
                     val useCustom = configRow.optBoolean("use_custom_receipt", false)
                     val designRef = configRow.optJSONArray("receipt_design_id")
                     val designId = if (designRef != null && designRef.length() > 0) {
@@ -1470,7 +1566,7 @@ class MainActivity : Activity() {
                                     "align", "bold", "separator_style",
                                     "content", "show_discount",
                                     "show_unit_price", "show_product_code",
-                                    "condition"
+                                    "condition", "qr_size"
                                 ),
                                 odooDomain(Triple("design_id", "=", designId)),
                                 limit = 50
@@ -1500,9 +1596,14 @@ class MainActivity : Activity() {
                             }
                         }
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // Design load is best-effort: the cached design
-                    // (or the v0.6.0 fallback) is used instead.
+                    // (or the v0.6.0 fallback) is used instead — but
+                    // the failure is now RECORDED and shown on the
+                    // cashier screen (v0.7.1). v0.7.0 swallowed it,
+                    // so the owner printed the fallback layout
+                    // without knowing the design had failed to load.
+                    designLoadError = "Desain struk gagal dimuat: ${friendlyError(e)}"
                 }
                 val logoRaster = buildReceiptLogoRaster(design)
                 // Non-blocking printer warning: a saved printer that is
@@ -1802,6 +1903,15 @@ class MainActivity : Activity() {
                         "Tidak ada sesi POS yang terbuka untuk ${prefs.posConfigName ?: "POS ini"}. " +
                             "Buka dulu sesinya di POS web Odoo, lalu ketuk Muat Ulang."
                     }
+                    // Which receipt layout is in use (v0.7.1): the
+                    // owner must be able to SEE it, so a failed
+                    // design load is never silent again.
+                    val layoutNote = Receipt.layoutNote(design)
+                    status.text = "${status.text}\n$layoutNote"
+                    val designErr = designLoadError
+                    if (designErr != null) {
+                        status.text = "${status.text}\n$designErr"
+                    }
                     if (printerWarning.isNotEmpty()) {
                         status.text = "${status.text}\n$printerWarning"
                     }
@@ -1890,6 +2000,15 @@ class MainActivity : Activity() {
                 )
                 .setPositiveButton("Mengerti", null)
                 .show()
+        }
+
+        // v0.7.1: reload products, session, receipt design and
+        // printer warning without leaving the cashier. This is the
+        // "Muat Ulang" the no-session message already mentions, and
+        // the way to retry a failed design load.
+        view.findViewById<Button>(R.id.btn_reload).setOnClickListener {
+            status.text = "Memuat ulang…"
+            loadData()
         }
 
         methodSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -2021,9 +2140,8 @@ class MainActivity : Activity() {
                     }
                     return@runBg
                 }
-                val ref = readOrderRef(client, db, uid, password, pending.uuid)
-                    ?: "?"
-                val receiptBytes = buildReceiptBytes(pending, ref)
+                val (ref, ticketUrl) = readOrderRef(client, db, uid, password, pending.uuid)
+                val receiptBytes = buildReceiptBytes(pending, ref ?: "?", ticketUrl)
                 lastReceipt = receiptBytes
                 lastReceiptOrder = pending
                 lastReceiptRef = ref
@@ -2087,11 +2205,11 @@ class MainActivity : Activity() {
                             JSONArray().put(PosOrderDict.build(order))
                         )
                         sent++
-                        val ref = readOrderRef(client, db, uid, password, order.uuid)
+                        val (ref, ticketUrl) = readOrderRef(client, db, uid, password, order.uuid)
                         if (ref != null) {
                             lastReceiptOrder = order
                             lastReceiptRef = ref
-                            lastReceipt = buildReceiptBytes(order, ref)
+                            lastReceipt = buildReceiptBytes(order, ref, ticketUrl)
                         }
                     } catch (e: Exception) {
                         remaining.add(order)
@@ -2604,7 +2722,8 @@ class MainActivity : Activity() {
     /**
      * Attendance (Absensi) — real, using standard Odoo models.
      *
-     * - hr.employee: active employees with attendance_state.
+     * - Employees: from pos.session.load_data (v0.7.1) — a direct
+     *   hr.employee read fails for the cashier service account.
      * - hr.attendance: one record per check-in; check_out empty while
      *   the employee is checked in. Datetimes are UTC in Odoo, shown
      *   in WIB here (see Attendance.kt).
@@ -2658,17 +2777,22 @@ class MainActivity : Activity() {
             status.text = "Memuat daftar karyawan…"
             runBg(onError = { e -> status.text = friendlyError(e) }) {
                 val client = OdooClient(url)
-                val empRows = client.searchRead(
-                    db, uid, password, "hr.employee",
-                    listOf("id", "name", "job_title", "attendance_state"),
-                    odooDomain(Triple("active", "=", true)),
-                    limit = 100
-                )
+                // v0.7.1: the employee list comes from
+                // pos.session.load_data, like the PIN screen — a
+                // direct hr.employee read fails for the cashier
+                // service account (no HR Officer group). The
+                // hr.attendance reads below are allowed for it.
+                val configId = prefs.posConfigId
+                val loadedEmployees = if (configId > 0) {
+                    loadPosEmployees(client, db, uid, password, configId)
+                } else {
+                    null
+                }
+                val empRows = loadedEmployees?.employees ?: emptyList()
                 val todayStart = Attendance.todayStartUtcString()
                 val loaded = ArrayList<EmployeeAttendance>()
-                for (i in 0 until empRows.length()) {
-                    val row = empRows.getJSONObject(i)
-                    val empId = row.getLong("id")
+                for (emp in empRows) {
+                    val empId = emp.employeeId
                     val attRows = client.searchRead(
                         db, uid, password, "hr.attendance",
                         listOf("id", "check_in", "check_out"),
@@ -2692,9 +2816,11 @@ class MainActivity : Activity() {
                     loaded.add(
                         Attendance.buildEmployee(
                             empId,
-                            row.optString("name"),
-                            row.optString("job_title"),
-                            row.optString("attendance_state"),
+                            emp.name,
+                            emp.jobTitle,
+                            // load_data has no attendance_state;
+                            // buildEmployee trusts the open record.
+                            "",
                             triples
                         )
                     )
@@ -2702,7 +2828,10 @@ class MainActivity : Activity() {
                 loaded.sortBy { it.name.lowercase() }
                 runOnUiThread {
                     employees = loaded
-                    status.text = if (loaded.isEmpty()) {
+                    status.text = if (loadedEmployees == null) {
+                        "Belum ada sesi POS yang terbuka, jadi daftar karyawan " +
+                            "tidak bisa dimuat. Buka dulu sesinya di POS web Odoo."
+                    } else if (loaded.isEmpty()) {
                         "Tidak ada karyawan aktif di Odoo."
                     } else {
                         "Ketuk nama karyawan untuk Check In / Check Out."

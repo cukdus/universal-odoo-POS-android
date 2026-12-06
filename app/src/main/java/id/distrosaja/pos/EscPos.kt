@@ -70,6 +70,41 @@ class EscPos(private val width: Int) {
     fun rasterImage(bytes: ByteArray): EscPos = rawBytes(bytes)
 
     /**
+     * QR code with the standard ESC/POS command GS ( k (v0.7.1).
+     * The printer itself encodes the data — the app only frames it:
+     * select model 2, set the module size, set error-correction
+     * level M, store the data, print. [url] must be ASCII (ticket
+     * URLs are). Returns this builder for chaining.
+     */
+    fun qrCode(url: String, moduleSize: Int): EscPos {
+        val data = url.toByteArray(Charsets.US_ASCII)
+        // Model 2: GS ( k 04 00 31 41 32 00
+        raw(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00)
+        // Module size: GS ( k 03 00 31 43 <size>
+        raw(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, moduleSize.coerceIn(1, 16))
+        // Error correction level M ('1'): GS ( k 03 00 31 45 31
+        raw(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31)
+        // Store data: GS ( k <pL> <pH> 31 50 30 <data>
+        val total = data.size + 3
+        raw(0x1D, 0x28, 0x6B, total and 0xFF, (total shr 8) and 0xFF, 0x31, 0x50, 0x30)
+        rawBytes(data)
+        // Print: GS ( k 03 00 31 51 30
+        raw(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30)
+        return this
+    }
+
+    companion object {
+        /**
+         * Module size (dots) for a QR block of [qrSizePx] pixels.
+         * A ticket URL (~96 chars) encodes as a version-6 QR at EC
+         * level M: 41 modules + 8 dots of quiet zone ~= 49 dots at
+         * module size 1. Clamped to 2..8 dots (2 is the smallest
+         * size that still scans reliably on thermal paper).
+         */
+        fun qrModuleSize(qrSizePx: Int): Int = (qrSizePx / 49).coerceIn(2, 8)
+    }
+
+    /**
      * Two-column line: [left] flush left, [right] flush right, spaces
      * in between. When they do not fit on one line, [right] moves to
      * its own right-aligned line below [left].
@@ -124,4 +159,34 @@ class EscPos(private val width: Int) {
     }
 
     private fun String.toAsciiBytes(): ByteArray = toAscii().toByteArray(Charsets.US_ASCII)
+}
+
+/**
+ * Pacing for Bluetooth thermal-printer jobs (v0.7.1, pure logic).
+ *
+ * Root cause of the v0.7.0 "reprint prints a page of 'a's": the
+ * printer job was written in one go and the socket closed 300 ms
+ * later. A raster receipt is ~8 KB; cheap Bluetooth printers
+ * accept data much slower than that, so the tail of the job was
+ * lost mid-raster-command (GS v 0 declares 7 KB of image data) and
+ * the printer then consumed the following text bytes as image
+ * data — dot garbage in a diagonal shear. The fix: send the job
+ * in 1 KB chunks with a small gap so the printer's buffer can
+ * drain, then wait proportional to the job size before closing.
+ */
+object PrintPacing {
+    const val CHUNK_SIZE = 1024
+    const val CHUNK_GAP_MS = 100L
+
+    /** Number of chunks needed for [byteCount] bytes (0 for empty). */
+    fun chunkCount(byteCount: Int, chunkSize: Int = CHUNK_SIZE): Int =
+        if (byteCount <= 0) 0 else (byteCount + chunkSize - 1) / chunkSize
+
+    /**
+     * Milliseconds to wait after the last byte before closing the
+     * socket: 500 ms base + 1 ms per 8 bytes, capped at 3000 ms.
+     * ~1.5 s for an 8 KB raster receipt.
+     */
+    fun drainWaitMs(byteCount: Int): Long =
+        (500L + byteCount / 8).coerceIn(500L, 3000L)
 }
