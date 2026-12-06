@@ -250,6 +250,109 @@ object Receipt {
     }
 
     /**
+     * Packing slip for a WEB order (v0.11.0) — NOT a POS receipt.
+     * The cashier prints it to pick and pack the order. It is
+     * clearly marked as a web order ("PESANAN WEB" + "Slip
+     * pengepakan — bukan struk penjualan") and has NO payment
+     * block, NO QR code, NO footer text and NO "Terima kasih":
+     * nothing about it may be mistaken for a sales receipt.
+     * Pure function of (order, storeName, info, design, hasLogo).
+     */
+    fun webSlipLines(
+        order: WebOrder,
+        storeName: String,
+        info: ReceiptInfo,
+        design: ReceiptDesignSettings,
+        hasLogo: Boolean
+    ): List<ReceiptLine> {
+        val out = ArrayList<ReceiptLine>()
+        if (design.showLogo && hasLogo) out.add(ReceiptLine.Logo)
+        out.add(ReceiptLine.Center(storeName, bold = true))
+        out.add(ReceiptLine.Center("PESANAN WEB", bold = true))
+        out.add(ReceiptLine.Separator("dashed"))
+        val wibDate = Attendance.formatWib(order.dateOrder)
+        if (wibDate.isNotEmpty()) {
+            out.add(ReceiptLine.Pair("No. Pesanan: ${order.ref}", wibDate))
+        } else {
+            out.add(ReceiptLine.Left("No. Pesanan: ${order.ref}"))
+        }
+        out.add(ReceiptLine.Left("Status: ${WebOrders.statusPill(order)}"))
+        val customerName = order.customer.name.ifEmpty { order.partnerName }
+        if (customerName.isNotBlank()) {
+            out.add(ReceiptLine.Left("Pelanggan: $customerName"))
+        }
+        if (order.customer.phone.isNotBlank()) {
+            out.add(ReceiptLine.Left("Telp: ${order.customer.phone}"))
+        }
+        if (order.customer.email.isNotBlank()) {
+            out.add(ReceiptLine.Left(order.customer.email))
+        }
+        for (line in order.customer.addressLines()) {
+            out.add(ReceiptLine.Left(line))
+        }
+        out.add(ReceiptLine.Separator("dashed"))
+        for (line in order.lines) {
+            out.add(ReceiptLine.Left(line.name))
+            out.add(
+                ReceiptLine.Pair(
+                    "  ${formatQty(line.qty)} x ${Money.formatRupiah(line.price)}",
+                    Money.formatRupiah(line.subtotal)
+                )
+            )
+        }
+        out.add(ReceiptLine.Separator("dashed"))
+        out.add(ReceiptLine.Pair("TOTAL", Money.formatRupiah(order.total), bold = true))
+        out.add(ReceiptLine.Separator("dashed"))
+        out.add(ReceiptLine.Center("Slip pengepakan — bukan struk penjualan"))
+        return out
+    }
+
+    /** Renders [webSlipLines] to ESC/POS bytes (same renderer as the receipt). */
+    fun buildWebSlip(
+        order: WebOrder,
+        storeName: String,
+        width: Int,
+        info: ReceiptInfo = ReceiptInfo(),
+        design: ReceiptDesignSettings = ReceiptDesignSettings.defaults(),
+        logoRaster: ByteArray? = null
+    ): ByteArray {
+        val hasLogo = logoRaster != null && logoRaster.isNotEmpty()
+        val content = webSlipLines(order, storeName, info, design, hasLogo)
+        val esc = EscPos(width)
+        esc.init()
+        for (line in content) {
+            when (line) {
+                is ReceiptLine.Logo -> {
+                    esc.alignCenter()
+                    esc.rasterImage(logoRaster!!)
+                    esc.feed(1)
+                    esc.alignLeft()
+                }
+                is ReceiptLine.Center -> {
+                    esc.alignCenter()
+                    if (line.bold) esc.bold(true)
+                    esc.textLine(line.text)
+                    if (line.bold) esc.bold(false)
+                    esc.alignLeft()
+                }
+                is ReceiptLine.Left -> esc.textLine(line.text)
+                is ReceiptLine.Pair -> {
+                    if (line.bold) esc.bold(true)
+                    esc.pair(line.left, line.right)
+                    if (line.bold) esc.bold(false)
+                }
+                is ReceiptLine.Separator -> esc.separator(line.style)
+                is ReceiptLine.Qr -> {
+                    // Never emitted by the packing slip.
+                }
+            }
+        }
+        esc.feed(2)
+        esc.cut()
+        return esc.bytes()
+    }
+
+    /**
      * The receipt as plain text, for the Settings preview. Renders
      * the SAME [lines] as [build] (logo as "[Logo]", QR as
      * "[Kode QR]"), so the preview is exactly what will print.

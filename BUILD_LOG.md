@@ -1690,3 +1690,119 @@ lalu KOREKSI revisi 5 (orientasi tidak dikunci):
   digit (batas lama sejak v0.7.0); bila PIN pemilik 4 digit,
   8 kotak sisanya tetap kosong — jumlah kotak bisa diubah satu
   baris bila pemilik mau.
+
+## v0.11.0 — Notifikasi pesanan web di aplikasi (7 Des 2026)
+
+### Brainstorm
+Pemilik: "pada aplikasi, tambahkan icon notifikasi adanya
+pembelian dalam web, dan masukkan informasi pembelian web pada
+pesanan POS sehingga kasir bisa segera memproses pesanan. detail
+pesanan juga ada detail pelanggan". Jadi: (1) ikon lonceng +
+badge jumlah pesanan web yang perlu diproses di header kasir,
+(2) pesanan web masuk ke halaman Pesanan (tab "Pesanan Web"
+di samping "Pesanan Kasir"), (3) detail pesanan web lengkap
+dengan data pelanggan + cetak slip pengepakan (bukan struk POS).
+Semua read-only — tidak ada perubahan status, tidak ada
+validasi delivery dari aplikasi.
+
+### Probe Odoo (read-only, 7 Des 2026, via Odoo Direct)
+- `sale.order` fields_get: `delivery_status` ADA (selection
+  pending/started/partial/full), `state` (draft/sent/sale/
+  cancel/reserve), `partner_shipping_id` ADA.
+- `sale.order.line` fields: product_id, product_uom_qty,
+  price_unit, price_subtotal, name — semua ada.
+- `res.partner` read (id 17 Rusmiasih): name, phone, email,
+  street, street2, city, zip, country_id — semua terbaca.
+- Data nyata: S00007 state sale, delivery_status full,
+  Rp525.000, 3 baris (termasuk baris pengiriman Rp0
+  "[Delivery_007] Standard delivery" / "Pengiriman standar").
+  S00009/S00010 cancel, delivery_status JSON false.
+- **Apakah akun kasir (Kasir Distro, res.users id 7) bisa
+  membaca sale.order? TIDAK BISA DIVERIFIKASI dari luar.**
+  JSON-2 mengembalikan HTTP 500 untuk SETIAP query yang
+  menyentuh `groups_id` (read/search_read res.users,
+  search res.groups, domain groups_id) dan MCP gateway gagal
+  untuk res.users. `ir.model.access` sale.order (perm_read):
+  Sales/User-Own-Documents-Only (22), Sales/Administrator
+  (24), Accounting/Invoicing (27), Accounting/Accountant (29),
+  Inventory/User (41), Portal (10), Show Accounting
+  Features-Readonly (26) — TIDAK ADA "Point of Sale / User".
+  Jadi bila Kasir Distro hanya punya akses POS, bacaan
+  sale.order dari aplikasi akan gagal (AccessError).
+- Keputusan: muat pesanan web BEST-EFFORT (try/catch seperti
+  qty_available v0.10.0) — gagal baca TIDAK menggagalkan
+  kasir; tab Pesanan Web menampilkan pesan yang jelas.
+  Bila lonceng tidak pernah muncul, tindakan pemilik di Odoo
+  web: Settings → Users → Kasir Distro → beri grup
+  "Inventory / User" (atau "Sales / User") — sama polanya
+  dengan pemberian grup Attendances/Officer dulu. Grup itu
+  TIDAK diubah dari sini (di luar wewenang tugas ini).
+
+### Plan
+1. `WebOrder.kt` (baru, murni): model WebOrder/WebOrderLine/
+   WebCustomer + logika `WebOrders` (badge count, grouping,
+   status pill, urutan tampil, baris alamat) + slip pengepakan
+   di `Receipt.kt` (`webSlipLines`/`buildWebSlip` — jelas
+   "PESANAN WEB", tanpa blok Bayar/QR/footer struk).
+2. `DataCache`: CachedShopData + `webOrders` (default
+   emptyList — cache lama v0.10.0 tetap bisa di-decode).
+3. `MainActivity`: `fetchWebOrders` (sale.order + bulk
+   res.partner + bulk sale.order.line, satu panggilan tiap
+   model), lonceng di 4 layout kasir, tab Kasir/Web di
+   halaman Pesanan, dialog detail pesanan web + cetak slip,
+   integrasi cache + refresh badge (muat kasir, Muat Ulang,
+   buka halaman Pesanan).
+4. Layout: `ic_bell.xml` (vector, BUKAN emoji), `badge_bg.xml`,
+   `item_web_order.xml`, `dialog_web_order.xml`, tab bar di
+   `screen_session_orders.xml`.
+5. TDD dulu (tes merah), lalu implementasi (hijau), build,
+   verifikasi badging/resources/dex, dokumen.
+
+### TDD + verifikasi (7 Des 2026)
+
+- Tes ditulis DULU (merah: `WebOrder.kt` belum ada — kotlinc
+  "source file or directory not found"), lalu implementasi
+  sampai hijau. 415 assert JVM LALU SEMUA (379 lama + 36 baru:
+  badge count, grouping/status pill, urutan tampil, baris
+  alamat, cache round-trip pesanan web + decode cache lama,
+  isi slip pengepakan). Satu gangguan saat tes merah: `java`
+  tidak ada di PATH exec — kotlinc butuh
+  `JAVA_HOME=/home/hatch/.local/jdk-17` di PATH.
+- Build: ./manual-build/build.sh sukses. Jejak stack R8
+  ("Should never be called") muncul di tengah log seperti
+  v0.9.0/v0.10.0 — peringatan internal d8/R8 yang tidak fatal,
+  build lanjut sampai DONE.
+- Verifikasi: badging package id.distrosaja.pos versionCode 15
+  versionName 0.11.0 sdkVersion 26 targetSdkVersion 34;
+  apksigner verify: 1 signer, Verified; aapt2 dump resources:
+  4 varian layout/screen_cashier (default, land,
+  sw600dp-port-v13, sw600dp-land-v13), layout/screen_session_orders,
+  layout/item_web_order, layout/dialog_web_order,
+  drawable/ic_bell, drawable/badge_bg; xmltree (id dicek lewat
+  nilai heksanya, karena xmltree hanya mencetak @0x…):
+  keempat layout kasir berisi btn_bell (0x7f030003, 1×) +
+  bell_badge (0x7f030001, 1×) + btn_menu (1×); session_orders
+  berisi btn_tab_kasir/btn_tab_web/web_scroll/web_list (1×);
+  item_web_order berisi web_order_pill (1×); dialog_web_order
+  berisi btn_print_web_slip/btn_close_web_detail/web_detail_header
+  (1×); dex: 0 kemunculan "pos.receipt.design".
+- APK: 4.023.790 byte, SHA-256
+  345dc5945460d744107adb61867a550afa4974b1de6e38ce8fc383bb20496e0f.
+- Perbaikan saat implementasi: blok lonceng yang disisipkan ke
+  4 layout kasir sempat berisi baris kosong ganda (escape `\n`
+  di heredoc exec berubah jadi newline ganda) — dibersihkan
+  dengan skrip triple-quoted, lalu diverifikasi ulang lewat
+  xmltree.
+- Masih belum bisa diverifikasi dari VM (hanya pemilik di
+  perangkat): lonceng + badge di tablet/HP, tab Pesanan Web,
+  detail pesanan web (data pelanggan), cetak slip pengepakan,
+  perilaku offline (lonceng dari cache).
+- Keputusan yang perlu diketahui pemilik: (1) muat pesanan web
+  best-effort — bila akun kasir tidak punya akses baca
+  sale.order, lonceng tidak pernah terisi dan tab Pesanan Web
+  menampilkan alasannya; perbaikannya adalah pemberian grup
+  "Inventory / User" (atau "Sales / User") ke Kasir Distro di
+  Odoo web, BUKAN dari aplikasi. (2) Draft/sent TIDAK dihitung
+  di badge (tindak lanjut pembayaran = tim WhatsApp). (3) Baris
+  pengiriman Rp0 ("Pengiriman standar") ikut tampil di detail
+  dan slip — itu baris order_line Odoo yang sebenarnya.

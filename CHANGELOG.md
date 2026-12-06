@@ -3,6 +3,61 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.11.0 — 7 Desember 2026
+
+Notifikasi pesanan web di aplikasi (permintaan pemilik 7 Des 2026
+01:20 WIB): kasir langsung tahu ada pembelian dari web dan bisa
+memprosesnya dari halaman Pesanan, lengkap dengan detail pelanggan.
+
+- **Ikon lonceng + badge di header kasir:** di samping menu ☰ di
+  keempat layout kasir (HP portrait/landscape, tablet portrait/
+  landscape). Lonceng berupa vector drawable (`ic_bell.xml`,
+  BUKAN emoji); badge merah menampilkan jumlah pesanan web yang
+  perlu diproses ("99+" di atas 99), hilang bila 0. Diketuk →
+  halaman Pesanan langsung di tab "Pesanan Web" (pesanan web
+  tidak butuh sesi POS terbuka). Badge diperbarui saat kasir
+  dimuat, saat Muat Ulang, dan saat halaman Pesanan dibuka.
+- **Tab "Pesanan Web" di halaman Pesanan:** di samping
+  "Pesanan Kasir" (pos.order sesi). Pesanan web dikelompokkan:
+  Perlu diproses dulu (terbaru dulu), lalu Menunggu pembayaran
+  (draft/sent — TIDAK dihitung di badge, tindak lanjut pembayaran
+  adalah tugas tim WhatsApp), lalu Sudah terkirim/selesai,
+  Dibatalkan terakhir dan redup. Setiap baris: nomor pesanan,
+  tanggal, nama pelanggan, total, dan pill status.
+- **Detail pesanan web:** diketuk → dialog berisi nomor + tanggal
+  + status, DETAIL PELANGGAN (nama, telepon, email, alamat kirim),
+  baris pesanan (produk + varian, qty, harga, subtotal), dan
+  Total. Tombol "Cetak Slip" mencetak SLIP PENGEPAKAN (bukan
+  struk POS): jelas tertulis "PESANAN WEB" dan "Slip pengepakan —
+  bukan struk penjualan", tanpa blok Bayar/QR/footer struk.
+  Read-only — aplikasi tidak pernah mengubah status pesanan atau
+  memvalidasi delivery.
+- **Offline:** pesanan web ikut tersimpan di `pos_cache.json`
+  (bagian `web_orders`: pelanggan + baris), jadi lonceng dan
+  detail tetap jalan saat offline dengan banner yang sama seperti
+  produk. Cache lama v0.10.0 (tanpa `web_orders`) tetap bisa
+  di-decode.
+- **Catatan akses (probe 7 Des 2026):** field sale.order
+  (`delivery_status`, `state`, `partner_shipping_id`),
+  sale.order.line, dan res.partner semuanya terbaca (data nyata:
+  S00007 sale/full Rp525.000, Rusmiasih). TAPI apakah akun kasir
+  (Kasir Distro) bisa membaca sale.order TIDAK BISA diverifikasi
+  dari luar — JSON-2 500 untuk setiap query `groups_id`, MCP
+  gagal untuk res.users; `ir.model.access` memberi baca
+  sale.order ke grup Sales/Accounting/Inventory/Portal, BUKAN
+  ke "Point of Sale / User". Karena itu muat pesanan web
+  BEST-EFFORT (try/catch): bila gagal, kasir tetap jalan dan tab
+  Pesanan Web menampilkan alasannya. Bila lonceng tidak pernah
+  terisi, pemilik perlu memberi grup "Inventory / User" (atau
+  "Sales / User") ke Kasir Distro di Odoo web — pemberian grup
+  itu TIDAK dilakukan dari aplikasi.
+- Logika murni di `WebOrder.kt` baru (`badgeCount`, grouping,
+  status pill, urutan tampil, baris alamat) + slip di
+  `Receipt.webSlipLines`/`buildWebSlip`; cache diperluas di
+  `DataCache.kt`.
+- APK: `app-debug.apk`, 4.023.790 byte, SHA-256
+  `345dc5945460d744107adb61867a550afa4974b1de6e38ce8fc383bb20496e0f`.
+
 ## v0.10.0 — 7 Desember 2026
 
 Tujuh revisi pemilik dari uji v0.9.0 di tabletnya (foto 7 Des 2026

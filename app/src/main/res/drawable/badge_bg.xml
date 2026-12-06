@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Red count badge on the bell icon (v0.11.0): a circle for
+     1-2 digits, stretching to a pill for "99+". -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/ios_red" />
+</shape>

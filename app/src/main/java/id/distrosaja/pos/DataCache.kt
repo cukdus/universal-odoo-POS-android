@@ -34,6 +34,8 @@ data class CachedShopData(
     val sessionId: Long,
     val sessionName: String?,
     val orders: List<SessionOrder>,
+    /** Web orders (sale.order) with customer + lines (v0.11.0) — the bell + Pesanan Web tab offline. */
+    val webOrders: List<WebOrder> = emptyList(),
     /** Epoch millis when the data was loaded from the server. */
     val cachedAt: Long
 )
@@ -108,6 +110,41 @@ object DataCache {
                 put("partner_name", order.partnerName)
             })
         }
+        // v0.11.0: web orders with customer + lines, so the bell
+        // and the Pesanan Web detail work offline too.
+        val webOrdersArray = JSONArray()
+        for (order in data.webOrders) {
+            val linesArray = JSONArray()
+            for (line in order.lines) {
+                linesArray.put(JSONObject().apply {
+                    put("name", line.name)
+                    put("qty", line.qty)
+                    put("price", line.price)
+                    put("subtotal", line.subtotal)
+                })
+            }
+            webOrdersArray.put(JSONObject().apply {
+                put("id", order.id)
+                put("ref", order.ref)
+                put("date_order", order.dateOrder)
+                put("state", order.state)
+                put("delivery_status", order.deliveryStatus)
+                put("total", order.total)
+                put("partner_id", order.partnerId)
+                put("partner_name", order.partnerName)
+                put("customer", JSONObject().apply {
+                    put("name", order.customer.name)
+                    put("phone", order.customer.phone)
+                    put("email", order.customer.email)
+                    put("street", order.customer.street)
+                    put("street2", order.customer.street2)
+                    put("city", order.customer.city)
+                    put("zip", order.customer.zip)
+                    put("country", order.customer.country)
+                })
+                put("lines", linesArray)
+            })
+        }
         return JSONObject().apply {
             put("products", productsArray)
             put("categories", categoriesArray)
@@ -115,6 +152,7 @@ object DataCache {
             put("session_id", data.sessionId)
             if (data.sessionName != null) put("session_name", data.sessionName)
             put("orders", ordersArray)
+            put("web_orders", webOrdersArray)
             put("cached_at", data.cachedAt)
         }.toString()
     }
@@ -234,6 +272,55 @@ object DataCache {
                     )
                 )
             }
+            // v0.11.0: "web_orders" is missing in v0.10.0 caches —
+            // a missing array decodes to an empty list, so old
+            // caches still load.
+            val webOrders = ArrayList<WebOrder>()
+            val webOrdersArray = obj.optJSONArray("web_orders") ?: JSONArray()
+            for (i in 0 until webOrdersArray.length()) {
+                val o = webOrdersArray.getJSONObject(i)
+                val customerObj = o.optJSONObject("customer")
+                val lines = ArrayList<WebOrderLine>()
+                val linesArray = o.optJSONArray("lines") ?: JSONArray()
+                for (j in 0 until linesArray.length()) {
+                    val l = linesArray.getJSONObject(j)
+                    lines.add(
+                        WebOrderLine(
+                            name = l.optOdooString("name"),
+                            qty = l.optDouble("qty", 0.0),
+                            price = l.optDouble("price", 0.0),
+                            subtotal = l.optDouble("subtotal", 0.0)
+                        )
+                    )
+                }
+                webOrders.add(
+                    WebOrder(
+                        id = o.getLong("id"),
+                        ref = o.optOdooString("ref"),
+                        dateOrder = o.optOdooString("date_order"),
+                        state = o.optOdooString("state"),
+                        deliveryStatus = o.optOdooString("delivery_status"),
+                        total = o.optDouble("total", 0.0),
+                        partnerId = o.optLong("partner_id", -1L),
+                        partnerName = o.optOdooString("partner_name"),
+                        customer = if (customerObj != null) {
+                            WebCustomer(
+                                name = customerObj.optOdooString("name"),
+                                phone = customerObj.optOdooString("phone"),
+                                email = customerObj.optOdooString("email"),
+                                street = customerObj.optOdooString("street"),
+                                street2 = customerObj.optOdooString("street2"),
+                                city = customerObj.optOdooString("city"),
+                                zip = customerObj.optOdooString("zip"),
+                                country = customerObj.optOdooString("country")
+                            )
+                        } else {
+                            WebCustomer(name = o.optOdooString("partner_name"))
+                        },
+                        lines = lines
+                    )
+                )
+            }
             CachedShopData(
                 products = products,
                 categories = categories,
@@ -245,6 +332,7 @@ object DataCache {
                     null
                 },
                 orders = orders,
+                webOrders = webOrders,
                 cachedAt = obj.optLong("cached_at", 0L)
             )
         } catch (_: Exception) {

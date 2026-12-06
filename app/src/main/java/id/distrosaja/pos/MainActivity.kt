@@ -27,6 +27,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -148,6 +149,20 @@ class MainActivity : Activity() {
 
     /** Last successfully loaded session orders, for the offline cache (v0.10.0, revisi 6). */
     private var cachedOrders: List<SessionOrder> = emptyList()
+
+    /**
+     * Web orders (sale.order) for the bell badge + Pesanan Web tab
+     * (v0.11.0). Loaded best-effort with the cashier load and
+     * refreshed when the Pesanan page opens; cached in
+     * pos_cache.json so the bell works offline too.
+     */
+    private var webOrders: List<WebOrder> = emptyList()
+
+    /** Last web-order load failure, if any (null = never attempted or last load OK). */
+    private var webOrdersError: String? = null
+
+    /** The bell badge view of the CURRENT cashier screen (null when another screen is shown). */
+    private var bellBadgeView: TextView? = null
 
     /** Local data cache file (v0.10.0, revisi 6): filesDir/pos_cache.json. */
     private fun cacheFile(): File = File(filesDir, "pos_cache.json")
@@ -343,6 +358,8 @@ class MainActivity : Activity() {
         currentRoute = route
         bluetoothPrinter.stopDiscovery()
         pendingPrinterRefresh = null
+        // The bell badge belongs to the cashier screen being left.
+        bellBadgeView = null
         container.removeAllViews()
         when (route) {
             Routes.ONBOARDING -> showOnboarding()
@@ -1677,6 +1694,11 @@ class MainActivity : Activity() {
             openSessionId = cached.sessionId
             openSessionName = cached.sessionName
             cachedOrders = cached.orders
+            // v0.11.0: web orders from the cache — the bell works
+            // offline too (badge from the last known list).
+            webOrders = cached.webOrders
+            webOrdersError = null
+            refreshBell()
             refreshCategoryBar()
             refreshSubcategoryBar()
             applyFilter(searchBox.text.toString())
@@ -2122,6 +2144,19 @@ class MainActivity : Activity() {
                         )
                     }
                 }
+                // v0.11.0: web orders for the bell + Pesanan Web
+                // tab. Best-effort — the service account may not
+                // have sale.order read access (probe 2026-12-07);
+                // a failed read must NOT break the cashier load.
+                // On failure the previously loaded list is kept
+                // (and the cache keeps its old web orders).
+                var loadedWebOrders = webOrders
+                try {
+                    loadedWebOrders = fetchWebOrders(client)
+                    webOrdersError = null
+                } catch (e: Exception) {
+                    webOrdersError = friendlyError(e)
+                }
                 // v0.10.0 (revisi 6): save this load to the local
                 // cache so the cashier still opens when the server
                 // is unreachable. Images are NOT cached (the
@@ -2135,6 +2170,7 @@ class MainActivity : Activity() {
                         sessionId = openSessionId,
                         sessionName = openSessionName,
                         orders = cachedOrders,
+                        webOrders = loadedWebOrders,
                         cachedAt = System.currentTimeMillis()
                     )
                 )
@@ -2155,6 +2191,9 @@ class MainActivity : Activity() {
                     shopProducts = loaded
                     categories = loadedCategories
                     paymentMethods = methods
+                    // v0.11.0: web orders + bell badge.
+                    webOrders = loadedWebOrders
+                    refreshBell()
                     refreshCategoryBar()
                     refreshSubcategoryBar()
                     applyFilter(searchBox.text.toString())
@@ -2290,6 +2329,17 @@ class MainActivity : Activity() {
             status.text = "Memuat ulang…"
             loadData()
         }
+
+        // v0.11.0: the web-order notification bell next to the
+        // hamburger menu. Tapping it opens the Pesanan page on
+        // the "Pesanan Web" tab — web orders need no open POS
+        // session, so the bell works even before a session is
+        // opened. The badge refreshes on every cashier load.
+        bellBadgeView = view.findViewById(R.id.bell_badge)
+        view.findViewById<ImageButton>(R.id.btn_bell).setOnClickListener {
+            showSessionOrders(showWebTab = true)
+        }
+        refreshBell()
 
         view.findViewById<Button>(R.id.btn_menu).setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
@@ -2910,14 +2960,41 @@ class MainActivity : Activity() {
      * old "Cetak Ulang Struk Terakhir" cart button is gone.
      * v0.10.0 (revisi 6): the list is cached, so the page still
      * shows the last-known orders when offline (with the banner).
+     * v0.11.0: two tabs — "Pesanan Kasir" (pos.order of the open
+     * session) and "Pesanan Web" (sale.order from the website,
+     * grouped: perlu diproses / menunggu pembayaran / terkirim /
+     * dibatalkan; tapping a web order opens its detail with
+     * customer info + packing-slip print). The bell opens this
+     * page straight on the Web tab (showWebTab = true); web
+     * orders need no open POS session.
      */
-    private fun showSessionOrders() {
-        titleView.text = "Pesanan Sesi"
+    private fun showSessionOrders(showWebTab: Boolean = false) {
+        titleView.text = "Pesanan"
         val view = inflater.inflate(R.layout.screen_session_orders, container, false)
         val status = view.findViewById<TextView>(R.id.status_text)
         val offlineText = view.findViewById<TextView>(R.id.offline_text)
         val listView = view.findViewById<ListView>(R.id.list_orders)
+        val webScroll = view.findViewById<View>(R.id.web_scroll)
+        val webList = view.findViewById<LinearLayout>(R.id.web_list)
+        val tabKasir = view.findViewById<Button>(R.id.btn_tab_kasir)
+        val tabWeb = view.findViewById<Button>(R.id.btn_tab_web)
         var orders: List<SessionOrder> = emptyList()
+        var webTab = showWebTab
+        var kasirStatusText = "Memuat pesanan sesi…"
+
+        fun webStatusText(): String {
+            val error = webOrdersError
+            if (error != null) {
+                return "Pesanan web tidak bisa dimuat: $error"
+            }
+            if (webOrders.isEmpty()) return "Belum ada pesanan web."
+            val need = WebOrders.badgeCount(webOrders)
+            return "${webOrders.size} pesanan web — $need perlu diproses — ketuk untuk melihat detail pelanggan."
+        }
+
+        fun updateStatus() {
+            status.text = if (webTab) webStatusText() else kasirStatusText
+        }
 
         fun renderOrders() {
             listView.adapter = object : BaseAdapter() {
@@ -2939,6 +3016,72 @@ class MainActivity : Activity() {
             }
         }
 
+        /** Rebuilds the grouped web-order list (v0.11.0). */
+        fun renderWeb() {
+            webList.removeAllViews()
+            val sorted = WebOrders.sortForDisplay(webOrders)
+            var firstGroup = true
+            for (group in listOf(
+                WebGroup.TO_PROCESS, WebGroup.WAITING_PAYMENT,
+                WebGroup.DONE, WebGroup.CANCELLED
+            )) {
+                val inGroup = sorted.filter { WebOrders.group(it) == group }
+                if (inGroup.isEmpty()) continue
+                val header = TextView(this).apply {
+                    text = "${WebOrders.groupLabel(group)} (${inGroup.size})"
+                    textSize = 14f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setPadding(4, if (firstGroup) 0 else 24, 4, 8)
+                }
+                webList.addView(header)
+                firstGroup = false
+                for (order in inGroup) {
+                    val rowView = inflater.inflate(R.layout.item_web_order, webList, false)
+                    val wibDate = Attendance.formatWibShort(order.dateOrder)
+                    val dateText = if (wibDate.isNotEmpty()) wibDate else order.dateOrder
+                    val customer = if (order.partnerName.isEmpty()) "" else " — ${order.partnerName}"
+                    rowView.findViewById<TextView>(R.id.web_order_text).text =
+                        "${order.ref} — ${Money.formatRupiah(order.total)}"
+                    rowView.findViewById<TextView>(R.id.web_order_sub).text =
+                        "$dateText$customer"
+                    val pill = rowView.findViewById<TextView>(R.id.web_order_pill)
+                    pill.text = WebOrders.statusPill(order)
+                    if (group == WebGroup.TO_PROCESS) {
+                        pill.setBackgroundResource(R.drawable.chip_selected)
+                        pill.setTextColor(android.graphics.Color.WHITE)
+                    } else {
+                        pill.setBackgroundResource(R.drawable.chip_unselected)
+                        pill.setTextColor(resources.getColor(R.color.pos_chip_text, theme))
+                    }
+                    if (group == WebGroup.CANCELLED) rowView.alpha = 0.5f
+                    rowView.setOnClickListener { showWebOrderDetail(order) }
+                    val params = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(0, 0, 0, 8) }
+                    webList.addView(rowView, params)
+                }
+            }
+        }
+
+        fun renderTabs() {
+            fun styleTab(button: Button, selected: Boolean) {
+                button.setBackgroundResource(
+                    if (selected) R.drawable.chip_selected else R.drawable.chip_unselected
+                )
+                button.setTextColor(
+                    if (selected) android.graphics.Color.WHITE
+                    else resources.getColor(R.color.pos_chip_text, theme)
+                )
+            }
+            styleTab(tabKasir, !webTab)
+            styleTab(tabWeb, webTab)
+            listView.visibility = if (webTab) View.GONE else View.VISIBLE
+            webScroll.visibility = if (webTab) View.VISIBLE else View.GONE
+            updateStatus()
+            if (webTab) renderWeb() else renderOrders()
+        }
+
         fun load() {
             val url = prefs.serverUrl
             val db = prefs.database
@@ -2947,10 +3090,12 @@ class MainActivity : Activity() {
             if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 ||
                 password.isNullOrBlank() || openSessionId <= 0
             ) {
-                status.text = "Tidak ada sesi POS yang terbuka."
+                kasirStatusText = "Tidak ada sesi POS yang terbuka."
+                updateStatus()
                 return
             }
-            status.text = "Memuat pesanan sesi…"
+            kasirStatusText = "Memuat pesanan sesi…"
+            updateStatus()
             runBg(onError = { e ->
                 // Offline fallback (v0.10.0, revisi 6): show the
                 // last-known orders for this session from the cache.
@@ -2961,10 +3106,12 @@ class MainActivity : Activity() {
                     orders = cached.orders
                     offlineText.text = DataCache.offlineBannerText(cached.cachedAt)
                     offlineText.visibility = View.VISIBLE
-                    status.text = "${cached.orders.size} pesanan (dari cache) — ketuk untuk melihat isinya."
+                    kasirStatusText = "${cached.orders.size} pesanan (dari cache) — ketuk untuk melihat isinya."
                     renderOrders()
+                    updateStatus()
                 } else {
-                    status.text = friendlyError(e)
+                    kasirStatusText = friendlyError(e)
+                    updateStatus()
                 }
             }) {
                 val client = OdooClient(url)
@@ -3004,16 +3151,70 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     orders = loaded
                     offlineText.visibility = View.GONE
-                    status.text = if (loaded.isEmpty()) {
+                    kasirStatusText = if (loaded.isEmpty()) {
                         "Belum ada pesanan di sesi ini."
                     } else {
                         "${loaded.size} pesanan di sesi ${openSessionName ?: ""} — ketuk untuk melihat isinya."
                     }
                     renderOrders()
+                    updateStatus()
                 }
             }
         }
 
+        /**
+         * Web orders for this page (v0.11.0): refreshes the bell
+         * count too. Best-effort — when the service account
+         * cannot read sale.order, the cached list stays and the
+         * Web tab explains why (see webStatusText).
+         */
+        fun loadWebOrders() {
+            val url = prefs.serverUrl
+            val db = prefs.database
+            val uid = prefs.uid
+            val password = sessionPassword
+            if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 ||
+                password.isNullOrBlank()
+            ) {
+                return
+            }
+            runBg(onError = { e ->
+                val cached = readCacheData()
+                if (cached != null && cached.webOrders.isNotEmpty()) {
+                    webOrders = cached.webOrders
+                    webOrdersError = null
+                    offlineText.text = DataCache.offlineBannerText(cached.cachedAt)
+                    offlineText.visibility = View.VISIBLE
+                } else {
+                    webOrdersError = friendlyError(e)
+                }
+                refreshBell()
+                renderTabs()
+            }) {
+                val client = OdooClient(url)
+                val loaded = fetchWebOrders(client)
+                webOrders = loaded
+                webOrdersError = null
+                val existing = readCacheData()
+                if (existing != null) {
+                    saveCacheData(existing.copy(webOrders = loaded))
+                }
+                runOnUiThread {
+                    offlineText.visibility = View.GONE
+                    refreshBell()
+                    renderTabs()
+                }
+            }
+        }
+
+        tabKasir.setOnClickListener {
+            webTab = false
+            renderTabs()
+        }
+        tabWeb.setOnClickListener {
+            webTab = true
+            renderTabs()
+        }
         listView.setOnItemClickListener { _, _, position, _ ->
             val order = orders.getOrNull(position) ?: return@setOnItemClickListener
             showOrderDetail(order)
@@ -3022,7 +3223,9 @@ class MainActivity : Activity() {
             showScreen(Routes.CASHIER)
         }
         container.addView(view)
+        renderTabs()
         load()
+        loadWebOrders()
     }
 
     /**
@@ -3217,6 +3420,305 @@ class MainActivity : Activity() {
             showScreen(Routes.SESSION_ORDERS)
         }
         container.addView(view)
+    }
+
+    /**
+     * Updates the bell badge in the cashier header (v0.11.0): the
+     * number of web orders that still need processing. Hidden
+     * when the count is 0; "99+" above 99. No-op when the cashier
+     * screen is not showing (bellBadgeView is null then).
+     */
+    private fun refreshBell() {
+        val badge = bellBadgeView ?: return
+        val count = WebOrders.badgeCount(webOrders)
+        if (count > 0) {
+            badge.text = if (count > 99) "99+" else count.toString()
+            badge.visibility = View.VISIBLE
+        } else {
+            badge.visibility = View.GONE
+        }
+    }
+
+    /**
+     * Loads the website orders (sale.order) with customer details
+     * and lines (v0.11.0). Three read-only calls: the orders, one
+     * bulk res.partner read (billing + shipping partners), one
+     * bulk sale.order.line read. Read-only — no state is changed.
+     *
+     * BEST-EFFORT (see WebOrder.kt): the cashier service account
+     * may not have sale.order read access, in which case this
+     * throws and the caller shows a status instead of failing
+     * the cashier. Must be called from a background thread.
+     */
+    private fun fetchWebOrders(client: OdooClient): List<WebOrder> {
+        val db = prefs.database ?: return emptyList()
+        val uid = prefs.uid
+        val password = sessionPassword ?: return emptyList()
+        val rows = client.searchRead(
+            db, uid, password, "sale.order",
+            listOf(
+                "id", "name", "date_order", "state", "delivery_status",
+                "amount_total", "partner_id", "partner_shipping_id"
+            ),
+            JSONArray(), limit = 100
+        )
+        fun inDomain(field: String, ids: Collection<Long>): JSONArray {
+            val arr = JSONArray()
+            for (id in ids) arr.put(id)
+            return JSONArray().apply {
+                put(JSONArray().apply {
+                    put(field)
+                    put("in")
+                    put(arr)
+                })
+            }
+        }
+        // Billing + shipping partners, in bulk.
+        val partnerIds = LinkedHashSet<Long>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            row.optJSONArray("partner_id")?.let {
+                if (it.length() > 0) partnerIds.add(it.getLong(0))
+            }
+            row.optJSONArray("partner_shipping_id")?.let {
+                if (it.length() > 0) partnerIds.add(it.getLong(0))
+            }
+        }
+        val customersById = mutableMapOf<Long, WebCustomer>()
+        if (partnerIds.isNotEmpty()) {
+            val pRows = client.searchRead(
+                db, uid, password, "res.partner",
+                listOf(
+                    "id", "name", "phone", "email", "street",
+                    "street2", "city", "zip", "country_id"
+                ),
+                inDomain("id", partnerIds), limit = 100
+            )
+            for (i in 0 until pRows.length()) {
+                val p = pRows.getJSONObject(i)
+                val countryRef = p.optJSONArray("country_id")
+                customersById[p.getLong("id")] = WebCustomer(
+                    name = p.optOdooString("name"),
+                    phone = p.optOdooString("phone"),
+                    email = p.optOdooString("email"),
+                    street = p.optOdooString("street"),
+                    street2 = p.optOdooString("street2"),
+                    city = p.optOdooString("city"),
+                    zip = p.optOdooString("zip"),
+                    country = if (countryRef != null && countryRef.length() > 1) {
+                        countryRef.optString(1)
+                    } else {
+                        ""
+                    }
+                )
+            }
+        }
+        // Order lines, in bulk (one call for all orders).
+        val orderIds = ArrayList<Long>()
+        for (i in 0 until rows.length()) orderIds.add(rows.getJSONObject(i).getLong("id"))
+        val linesByOrder = mutableMapOf<Long, MutableList<WebOrderLine>>()
+        if (orderIds.isNotEmpty()) {
+            val lineRows = client.searchRead(
+                db, uid, password, "sale.order.line",
+                listOf(
+                    "order_id", "name", "product_uom_qty",
+                    "price_unit", "price_subtotal"
+                ),
+                inDomain("order_id", orderIds), limit = 500
+            )
+            for (i in 0 until lineRows.length()) {
+                val l = lineRows.getJSONObject(i)
+                val orderRef = l.optJSONArray("order_id") ?: continue
+                if (orderRef.length() == 0) continue
+                linesByOrder.getOrPut(orderRef.getLong(0)) { ArrayList() }.add(
+                    WebOrderLine(
+                        name = l.optOdooString("name"),
+                        qty = l.optDouble("product_uom_qty"),
+                        price = l.optDouble("price_unit"),
+                        subtotal = l.optDouble("price_subtotal")
+                    )
+                )
+            }
+        }
+        val out = ArrayList<WebOrder>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val partnerRef = row.optJSONArray("partner_id")
+            val partnerId = if (partnerRef != null && partnerRef.length() > 0) {
+                partnerRef.getLong(0)
+            } else {
+                -1L
+            }
+            val partnerName = if (partnerRef != null && partnerRef.length() > 1) {
+                partnerRef.optString(1)
+            } else {
+                ""
+            }
+            val shipRef = row.optJSONArray("partner_shipping_id")
+            val shipId = if (shipRef != null && shipRef.length() > 0) {
+                shipRef.getLong(0)
+            } else {
+                partnerId
+            }
+            val billing = customersById[partnerId]
+            val shipping = customersById[shipId] ?: billing
+            out.add(
+                WebOrder(
+                    id = row.getLong("id"),
+                    ref = row.optOdooString("name"),
+                    dateOrder = row.optOdooString("date_order"),
+                    state = row.optOdooString("state"),
+                    deliveryStatus = row.optOdooString("delivery_status"),
+                    total = row.optDouble("amount_total"),
+                    partnerId = partnerId,
+                    partnerName = partnerName,
+                    customer = WebCustomer(
+                        name = billing?.name ?: partnerName,
+                        phone = shipping?.phone ?: "",
+                        email = shipping?.email ?: "",
+                        street = shipping?.street ?: "",
+                        street2 = shipping?.street2 ?: "",
+                        city = shipping?.city ?: "",
+                        zip = shipping?.zip ?: "",
+                        country = shipping?.country ?: ""
+                    ),
+                    lines = linesByOrder[row.getLong("id")] ?: emptyList()
+                )
+            )
+        }
+        return out
+    }
+
+    /** Detail of one web order (dialog) with customer info + a packing-slip print action (v0.11.0). */
+    private fun showWebOrderDetail(order: WebOrder) {
+        val dialog = Dialog(this)
+        val view = inflater.inflate(R.layout.dialog_web_order, null)
+        val header = view.findViewById<TextView>(R.id.web_detail_header)
+        val customerView = view.findViewById<TextView>(R.id.web_detail_customer)
+        val linesView = view.findViewById<TextView>(R.id.web_detail_lines)
+        val totalView = view.findViewById<TextView>(R.id.web_detail_total)
+        val status = view.findViewById<TextView>(R.id.web_detail_status)
+        var current = order
+
+        fun renderDetail() {
+            val wibDate = Attendance.formatWib(current.dateOrder)
+            header.text = "${current.ref}\n" +
+                (if (wibDate.isNotEmpty()) "$wibDate — " else "") +
+                WebOrders.statusPill(current)
+            val customer = current.customer
+            val customerText = StringBuilder()
+            val customerName = customer.name.ifEmpty { current.partnerName }
+            if (customerName.isNotBlank()) customerText.append("Pelanggan: $customerName\n")
+            if (customer.phone.isNotBlank()) customerText.append("Telp: ${customer.phone}\n")
+            if (customer.email.isNotBlank()) customerText.append("Email: ${customer.email}\n")
+            for (line in customer.addressLines()) customerText.append("$line\n")
+            customerView.text = if (customerText.isEmpty()) {
+                "Pelanggan: — (tidak ada data pelanggan)"
+            } else {
+                customerText.toString().trimEnd('\n')
+            }
+            if (current.lines.isEmpty()) {
+                linesView.text = "Isi pesanan belum termuat — hubungkan internet lalu buka lagi detail ini."
+            } else {
+                val text = StringBuilder()
+                for (line in current.lines) {
+                    text.append(
+                        "${Receipt.formatQty(line.qty)} x ${line.name} — " +
+                            Money.formatRupiah(line.subtotal) + "\n"
+                    )
+                }
+                linesView.text = text.toString().trimEnd('\n')
+            }
+            totalView.text = "Total: ${Money.formatRupiah(current.total)}"
+            status.text = ""
+        }
+        renderDetail()
+
+        // Lines are normally already loaded by fetchWebOrders; this
+        // is only a safety net for orders restored from an old
+        // cache without lines.
+        if (current.lines.isEmpty()) {
+            val url = prefs.serverUrl
+            val db = prefs.database
+            val uid = prefs.uid
+            val password = sessionPassword
+            if (!url.isNullOrBlank() && !db.isNullOrBlank() && uid > 0 && !password.isNullOrBlank()) {
+                runBg(onError = { /* keep the "belum termuat" note */ }) {
+                    val client = OdooClient(url)
+                    val rows = client.searchRead(
+                        db, uid, password, "sale.order.line",
+                        listOf("name", "product_uom_qty", "price_unit", "price_subtotal"),
+                        odooDomain(Triple("order_id", "=", current.id)),
+                        limit = 100
+                    )
+                    val loaded = ArrayList<WebOrderLine>()
+                    for (i in 0 until rows.length()) {
+                        val row = rows.getJSONObject(i)
+                        loaded.add(
+                            WebOrderLine(
+                                name = row.optOdooString("name"),
+                                qty = row.optDouble("product_uom_qty"),
+                                price = row.optDouble("price_unit"),
+                                subtotal = row.optDouble("price_subtotal")
+                            )
+                        )
+                    }
+                    if (loaded.isNotEmpty()) {
+                        current = current.copy(lines = loaded)
+                        // Keep the cached copy in sync too.
+                        webOrders = webOrders.map {
+                            if (it.id == current.id) current else it
+                        }
+                        runOnUiThread { renderDetail() }
+                    }
+                }
+            }
+        }
+
+        view.findViewById<Button>(R.id.btn_print_web_slip).setOnClickListener {
+            printWebSlip(current, status)
+        }
+        view.findViewById<Button>(R.id.btn_close_web_detail).setOnClickListener {
+            dialog.dismiss()
+        }
+        dialog.setContentView(view)
+        dialog.setCancelable(true)
+        dialog.show()
+    }
+
+    /**
+     * Prints a web order's PACKING SLIP (v0.11.0) — clearly marked
+     * "PESANAN WEB / bukan struk penjualan", built by
+     * Receipt.buildWebSlip. Read-only: nothing in Odoo changes.
+     */
+    private fun printWebSlip(order: WebOrder, status: TextView) {
+        val mac = prefs.printerMac
+        if (mac.isNullOrBlank()) {
+            status.text = "Printer belum dipilih — atur di Setting Printer."
+            return
+        }
+        status.text = "Mencetak slip ${order.ref}…"
+        runBg(onError = { e ->
+            status.text = "Cetak slip gagal: ${friendlyError(e)}"
+        }) {
+            if (receiptLogoRaster == null) receiptLogoRaster = buildReceiptLogoRaster()
+            val bytes = Receipt.buildWebSlip(
+                order,
+                prefs.companyName ?: "Distro SaJa",
+                prefs.paperWidth,
+                prefs.currentReceiptInfo(),
+                design = prefs.receiptDesignSettings,
+                logoRaster = receiptLogoRaster
+            )
+            val err = tryPrint(mac, bytes)
+            runOnUiThread {
+                status.text = if (err == null) {
+                    "Slip ${order.ref} tercetak."
+                } else {
+                    "Cetak slip gagal: $err"
+                }
+            }
+        }
     }
 
     /**

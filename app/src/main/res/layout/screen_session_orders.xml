@@ -2,7 +2,11 @@
 <!-- Orders of the current session (read-only list).
      v0.10.0 (revisi 2): each row has its own "Cetak Ulang" button
      (item_session_order.xml). v0.10.0 (revisi 6): offline_text
-     banner when the list comes from the local cache. -->
+     banner when the list comes from the local cache.
+     v0.11.0: two tabs — "Pesanan Kasir" (pos.order of the open
+     session) and "Pesanan Web" (sale.order from the website,
+     grouped: perlu diproses / menunggu pembayaran / terkirim /
+     dibatalkan; web_scroll holds the grouped rows). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:background="@color/pos_background"
     android:layout_width="match_parent"
@@ -21,6 +25,29 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_tab_kasir"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Pesanan Kasir" />
+
+        <Button
+            android:id="@+id/btn_tab_web"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="Pesanan Web" />
+
+    </LinearLayout>
+
     <TextView
         android:id="@+id/status_text"
         android:layout_width="match_parent"
@@ -34,6 +61,22 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:layout_marginTop="8dp" />
+
+    <ScrollView
+        android:id="@+id/web_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/web_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+    </ScrollView>
 
     <Button
         style="@style/PosButtonSecondary"

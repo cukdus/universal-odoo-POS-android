@@ -53,6 +53,13 @@ kali aplikasi dibuka.
    total keseluruhan.
 8. **Mode offline** — order disimpan dulu kalau internet putus,
    terkirim otomatis begitu online lagi.
+9. **Pesanan web (v0.11.0)** — ikon lonceng + badge di header kasir
+   menunjukkan pesanan dari website yang perlu diproses; halaman
+   Pesanan punya tab "Pesanan Web" (dikelompokkan: perlu diproses /
+   menunggu pembayaran / terkirim / dibatalkan) dan detail pesanan
+   web berisi data pelanggan (telepon, email, alamat kirim) +
+   tombol "Cetak Slip" untuk slip pengepakan. Read-only: aplikasi
+   tidak mengubah status pesanan web.
 
 ## Model Odoo yang dipakai
 
@@ -64,6 +71,7 @@ kali aplikasi dibuka.
 | Kategori POS | `pos.category` (`id`, `name`) |
 | Pelanggan | `res.partner` (cari nama/telepon; tanpa filter customer_rank — semua partner di sini rank 0) |
 | Order & pembayaran | `pos.order`, `pos.order.line`, `pos.session`, `pos.payment` |
+| Pesanan web (v0.11.0) | `sale.order` (`delivery_status`, `state`, `partner_shipping_id`), `sale.order.line`, `res.partner` — **read-only**; muat best-effort karena akun kasir mungkin tidak punya akses baca `sale.order` (lihat CHANGELOG v0.11.0) |
 | Absensi | `hr.employee`, `hr.attendance` (`employee_id`, `check_in`, `check_out`) |
 | Login PIN kasir | `hr.employee` (`pin` — dibaca untuk di-hash, tidak pernah disimpan mentah) |
 | Desain struk | **Desain milik aplikasi** (Settings > "Desain Struk", tersimpan di Prefs) — data toko tetap dari Odoo: nama/alamat/kontak dari `res.company`, teks header/footer awal dari `pos.config.receipt_header` / `receipt_footer`. `pos.receipt.design` **tidak lagi dibaca** sejak v0.8.0 (modul Receipt Designer pihak ketiga; pemilik Odoo lain mungkin tidak punya) |
@@ -76,12 +84,16 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.10.0** (7 Des 2026) — tujuh revisi pemilik dari uji
-v0.9.0: badge stok di tile produk, cetak ulang per pesanan +
-menu hamburger (☰), stok varian di dialog pilih varian, tablet
-portrait 1 kolom + layout mengikuti rotasi (orientasi TIDAK
-dikunci), cache data lokal agar kasir tetap jalan saat offline,
-dan tombol "Masuk" login PIN di bawah kotak PIN per digit.
+ditulis: **v0.11.0** (7 Des 2026) — notifikasi pesanan web: ikon
+lonceng + badge di header kasir, tab "Pesanan Web" di halaman
+Pesanan, detail pesanan web dengan data pelanggan, dan cetak slip
+pengepakan (bukan struk POS). Sebelumnya v0.10.0: tujuh revisi
+pemilik dari uji v0.9.0: badge stok di tile produk, cetak ulang
+per pesanan + menu hamburger (☰), stok varian di dialog pilih
+varian, tablet portrait 1 kolom + layout mengikuti rotasi
+(orientasi TIDAK dikunci), cache data lokal agar kasir tetap
+jalan saat offline, dan tombol "Masuk" login PIN di bawah kotak
+PIN per digit.
 Struk cetak tidak berubah. Logo struk tetap **di tengah**
 dan border transparannya dipangkas sebelum di-scale (v0.8.1), jadi
 tidak ada lagi jarak kosong yang jauh ke info toko (foto struk order
@@ -163,16 +175,19 @@ app/src/main/java/id/distrosaja/pos/
   Cart.kt               # keranjang + diskon per baris
   PosOrderDict.kt       # dict sync_from_ui (diskon + pelanggan)
   PendingOrders.kt      # antrean offline (diskon + pelanggan)
-  Receipt.kt            # struk ESC/POS (diskon + pelanggan)
+  Receipt.kt            # struk ESC/POS (diskon + pelanggan) + slip pengepakan pesanan web (v0.11.0)
   ReceiptDesignSettings.kt  # desain struk milik aplikasi: toggle + teks + JSON
   BitImage.kt           # logo perusahaan -> bit-image ESC * (alpha dihormati)
   PinLogin.kt           # login PIN kasir: SHA-256, mode login, cache offline
   Attendance.kt         # logika absensi (UTC Odoo <-> WIB, status hari ini)
   Revenue.kt            # agregasi pendapatan per metode bayar
+  WebOrder.kt           # pesanan web (sale.order): badge, grouping, status pill, alamat pelanggan (v0.11.0)
+  DataCache.kt          # cache lokal pos_cache.json (produk, kategori, metode, sesi, pesanan, pesanan web)
+  CashierMenu.kt        # item menu hamburger kasir
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (379 assert di v0.10.0)
+  tests/LogicTests.kt   # tes logika JVM (415 assert di v0.11.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

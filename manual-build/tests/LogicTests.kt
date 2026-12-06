@@ -26,6 +26,7 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/PosModels.kt \
  *     app/src/main/java/id/distrosaja/pos/DataCache.kt \
  *     app/src/main/java/id/distrosaja/pos/CashierMenu.kt \
+ *     app/src/main/java/id/distrosaja/pos/WebOrder.kt \
  *     manual-build/tests/LogicTests.kt
  *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
  *     id.distrosaja.pos.LogicTestsKt
@@ -1150,6 +1151,122 @@ fun main() {
     check("pin boxes full", PinLogin.pinBoxStates(12).all { it })
     check("pin boxes over max capped", PinLogin.pinBoxStates(99) == List(12) { true })
     check("pin boxes negative empty", PinLogin.pinBoxStates(-1) == List(12) { false })
+
+    // ---- v0.11.0: web orders (pesanan web) ----
+    // Data nyata dari probe 7 Des 2026: S00007 sale/full Rp525.000
+    // (Rusmiasih), S00009/S00010 cancel (delivery_status JSON false
+    // -> ""). Badge = pesanan sale/reserve yang belum terkirim
+    // penuh; draft/sent tidak dihitung (tindak lanjut pembayaran
+    // adalah tugas tim WhatsApp, bukan kasir).
+    val webCustomer = WebCustomer(
+        name = "Rusmiasih", phone = "+62 823-3364-7329",
+        email = "bferdianty@gmail.com",
+        street = "lingk. genengsari gg1B, RT/RW 003/010, Pecalukan, Prigen, Pasuruan",
+        street2 = "", city = "kabupaten pasuruan", zip = "67157",
+        country = "Indonesia"
+    )
+    val webLines = listOf(
+        WebOrderLine("Ts On Tour 26 (XL)", 1.0, 175000.0, 175000.0),
+        WebOrderLine("Hd On Tour 26 (L)", 1.0, 350000.0, 350000.0),
+        WebOrderLine("Pengiriman standar", 1.0, 0.0, 0.0)
+    )
+    fun webOrder(
+        id: Long, ref: String, state: String, delivery: String,
+        date: String = "2026-12-03 03:22:53", total: Double = 525000.0
+    ) = WebOrder(
+        id = id, ref = ref, dateOrder = date, state = state,
+        deliveryStatus = delivery, total = total, partnerId = 17L,
+        partnerName = "Rusmiasih", customer = webCustomer, lines = webLines
+    )
+    val webSalePending = webOrder(7L, "S00007", "sale", "pending")
+    val webSalePartial = webOrder(8L, "S00008", "sale", "partial", "2026-12-04 09:00:00")
+    val webSaleFull = webOrder(9L, "S00009", "sale", "full", "2026-12-04 10:00:00")
+    val webSaleNoDelivery = webOrder(11L, "S00011", "sale", "", "2026-12-05 08:00:00")
+    val webDraft = webOrder(12L, "S00012", "draft", "", "2026-12-05 09:00:00", 100000.0)
+    val webSent = webOrder(13L, "S00013", "sent", "", "2026-12-05 10:00:00", 200000.0)
+    val webCancel = webOrder(10L, "S00010", "cancel", "", "2026-12-04 12:18:16", 175000.0)
+    val webReserve = webOrder(14L, "S00014", "reserve", "started", "2026-12-05 11:00:00", 150000.0)
+    val webList = listOf(
+        webSaleFull, webCancel, webDraft, webSalePending,
+        webSalePartial, webSent, webSaleNoDelivery, webReserve
+    )
+    check("web badge counts sale pending+partial+empty+reserve", WebOrders.badgeCount(webList) == 4)
+    check("web badge empty list", WebOrders.badgeCount(emptyList()) == 0)
+    check("web needs processing sale pending", WebOrders.needsProcessing(webSalePending))
+    check("web not processing sale full", !WebOrders.needsProcessing(webSaleFull))
+    check("web not processing draft", !WebOrders.needsProcessing(webDraft))
+    check("web not processing cancel", !WebOrders.needsProcessing(webCancel))
+    check("web group to process", WebOrders.group(webSalePending) == WebGroup.TO_PROCESS)
+    check("web group waiting payment draft", WebOrders.group(webDraft) == WebGroup.WAITING_PAYMENT)
+    check("web group waiting payment sent", WebOrders.group(webSent) == WebGroup.WAITING_PAYMENT)
+    check("web group done full", WebOrders.group(webSaleFull) == WebGroup.DONE)
+    check("web group cancelled", WebOrders.group(webCancel) == WebGroup.CANCELLED)
+    check("web group reserve to process", WebOrders.group(webReserve) == WebGroup.TO_PROCESS)
+    check("web pill to process", WebOrders.statusPill(webSalePending) == "Perlu diproses")
+    check("web pill waiting", WebOrders.statusPill(webDraft) == "Menunggu pembayaran")
+    check("web pill done", WebOrders.statusPill(webSaleFull) == "Terkirim")
+    check("web pill cancelled", WebOrders.statusPill(webCancel) == "Dibatalkan")
+    val webSorted = WebOrders.sortForDisplay(webList)
+    check(
+        "web sort groups order",
+        webSorted.map { it.ref } == listOf(
+            "S00014", "S00011", "S00008", "S00007", // TO_PROCESS, newest first
+            "S00013", "S00012", // WAITING_PAYMENT, newest first
+            "S00009", // DONE
+            "S00010" // CANCELLED last
+        )
+    )
+    check(
+        "web address lines skip empty",
+        webCustomer.addressLines() == listOf(
+            "lingk. genengsari gg1B, RT/RW 003/010, Pecalukan, Prigen, Pasuruan",
+            "67157 kabupaten pasuruan",
+            "Indonesia"
+        )
+    )
+    check(
+        "web address lines empty customer",
+        WebCustomer(name = "Umum").addressLines().isEmpty()
+    )
+    // Cache round-trip dengan pesanan web (detail pelanggan +
+    // baris ikut tersimpan agar detail bisa dibuka offline).
+    val cacheWithWeb = cacheData.copy(webOrders = listOf(webSalePending, webCancel))
+    val cacheWebJson = DataCache.encode(cacheWithWeb)
+    val cacheWebBack = DataCache.decode(cacheWebJson)
+    check("cache web round-trip count", cacheWebBack?.webOrders?.size == 2)
+    check("cache web round-trip ref", cacheWebBack?.webOrders?.get(0)?.ref == "S00007")
+    check("cache web round-trip delivery", cacheWebBack?.webOrders?.get(0)?.deliveryStatus == "pending")
+    check("cache web round-trip phone", cacheWebBack?.webOrders?.get(0)?.customer?.phone == "+62 823-3364-7329")
+    check("cache web round-trip line", cacheWebBack?.webOrders?.get(0)?.lines?.get(1)?.name == "Hd On Tour 26 (L)")
+    check("cache web round-trip cancel", cacheWebBack?.webOrders?.get(1)?.state == "cancel")
+    // Cache lama (tanpa "web_orders") tetap bisa di-decode.
+    check("cache old json web orders empty", DataCache.decode(cacheJson)?.webOrders == emptyList<WebOrder>())
+    // Slip pengepakan pesanan web: jelas PESANAN WEB, ada nama
+    // pelanggan + baris + TOTAL — dan BUKAN struk POS (tanpa
+    // "No. Struk", tanpa blok Bayar, tanpa QR, tanpa footer).
+    val slipLines = Receipt.webSlipLines(
+        webSalePending, "Distro SaJa", ReceiptInfo(phone = "+6285196167726"),
+        ReceiptDesignSettings.defaults(), hasLogo = false
+    )
+    fun slipTexts(lines: List<ReceiptLine>): List<String> = lines.mapNotNull { line ->
+        when (line) {
+            is ReceiptLine.Center -> line.text
+            is ReceiptLine.Left -> line.text
+            is ReceiptLine.Pair -> "${line.left} ${line.right}"
+            else -> null
+        }
+    }
+    val slipText = slipTexts(slipLines)
+    check("web slip says PESANAN WEB", slipText.any { it.contains("PESANAN WEB") })
+    check("web slip has ref", slipText.any { it.contains("S00007") })
+    check("web slip has customer", slipText.any { it.contains("Rusmiasih") })
+    check("web slip has phone", slipText.any { it.contains("+62 823-3364-7329") })
+    check("web slip has lines", slipText.any { it.contains("Ts On Tour 26 (XL)") })
+    check("web slip has total", slipText.any { it.contains("TOTAL") && it.contains("Rp525.000") })
+    check("web slip not a POS receipt", slipText.none { it.contains("No. Struk") })
+    check("web slip no payment block", slipText.none { it.contains("Bayar (") })
+    check("web slip marks not a sales receipt", slipText.any { it.contains("bukan struk penjualan") })
+    check("web slip no QR", slipLines.none { it is ReceiptLine.Qr })
 
     println()
     if (failures == 0) {
