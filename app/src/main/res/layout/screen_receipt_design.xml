@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Desain Struk (v0.8.0): the app's own receipt design. Toggles and
+     texts are saved in Prefs; the preview below shows a sample
+     receipt rendered with the current settings. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Atur sendiri tampilan struknya. Nama toko, alamat, dan kontak tetap diambil dari Odoo." />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Isi struk"
+            android:textStyle="bold" />
+
+        <Switch
+            android:id="@+id/sw_logo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Logo toko" />
+
+        <Switch
+            android:id="@+id/sw_store_info"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Info toko (alamat &amp; kontak)" />
+
+        <Switch
+            android:id="@+id/sw_address"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:text="Alamat" />
+
+        <Switch
+            android:id="@+id/sw_phone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:text="Telepon" />
+
+        <Switch
+            android:id="@+id/sw_email"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:text="Email" />
+
+        <Switch
+            android:id="@+id/sw_website"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:text="Website" />
+
+        <Switch
+            android:id="@+id/sw_cashier"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Nama kasir" />
+
+        <Switch
+            android:id="@+id/sw_customer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Pelanggan" />
+
+        <Switch
+            android:id="@+id/sw_qr"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Kode QR" />
+
+        <Switch
+            android:id="@+id/sw_thanks"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="&quot;Terima kasih&quot;" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Teks"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Teks header (di bawah info toko)" />
+
+        <EditText
+            android:id="@+id/et_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Kosong = tidak ada teks header"
+            android:inputType="text" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Teks footer (di bawah total)" />
+
+        <EditText
+            android:id="@+id/et_footer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Kosong = tidak ada teks footer"
+            android:inputType="text" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Pratinjau"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@color/pos_tile_bg"
+            android:padding="8dp"
+            android:textSize="12sp"
+            android:typeface="monospace" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Logo dan kode QR ditampilkan sebagai [Logo] dan [Kode QR] pada pratinjau."
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_save_design"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Simpan" />
+
+        <Button
+            android:id="@+id/btn_reset_design"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Kembalikan ke Bawaan" />
+
+        <Button
+            android:id="@+id/btn_back"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Kembali" />
+
+    </LinearLayout>
+</ScrollView>

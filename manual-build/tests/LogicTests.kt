@@ -14,7 +14,7 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/PendingOrders.kt \
  *     app/src/main/java/id/distrosaja/pos/PosOrderDict.kt \
  *     app/src/main/java/id/distrosaja/pos/Receipt.kt \
- *     app/src/main/java/id/distrosaja/pos/ReceiptDesign.kt \
+ *     app/src/main/java/id/distrosaja/pos/ReceiptDesignSettings.kt \
  *     app/src/main/java/id/distrosaja/pos/BitImage.kt \
  *     app/src/main/java/id/distrosaja/pos/OdooJson.kt \
  *     app/src/main/java/id/distrosaja/pos/PinLogin.kt \
@@ -404,22 +404,37 @@ fun main() {
         receiptFooter = "Barang yang sudah dibeli tidak dapat dikembalikan.",
         cashierName = "Kasir Distro"
     )
+    // v0.8.0: the company lines are rendered by Receipt.lines()
+    // (designer format: "{zip} {city}", "Tel: {phone}"); the old
+    // ReceiptInfo.addressLines() helper is gone. The design below
+    // is the explicit v0.6.0-style one (email/website on, footer
+    // from Odoo) used by the v0.6.0 assertions that follow.
+    val sajaDesign = ReceiptDesignSettings.defaults(
+        headerText = sajaInfo.receiptHeader,
+        footerText = sajaInfo.receiptFooter
+    ).copy(showEmail = true, showWebsite = true)
+    val sajaLineTexts = Receipt.lines(order, "2614-1-000020", "Distro SaJa", sajaInfo, sajaDesign, hasLogo = false, qrUrl = null).mapNotNull { line ->
+        when (line) {
+            is ReceiptLine.Center -> line.text
+            is ReceiptLine.Left -> line.text
+            is ReceiptLine.Pair -> line.left + " " + line.right
+            else -> null
+        }
+    }
     check(
-        "receipt address lines",
-        sajaInfo.addressLines() == listOf(
-            "Jl. B. S. Riyadi 76A", "Oro-oro Dowo", "Malang 65119",
-            "Indonesia", "+6285196167726", "distrosaja@gmail.com",
-            "https://distrosaja.id"
-        )
+        "receipt company lines",
+        sajaLineTexts.contains("Jl. B. S. Riyadi 76A") &&
+            sajaLineTexts.contains("Oro-oro Dowo") &&
+            sajaLineTexts.contains("65119 Malang") &&
+            sajaLineTexts.contains("Tel: +6285196167726") &&
+            sajaLineTexts.contains("distrosaja@gmail.com") &&
+            sajaLineTexts.contains("https://distrosaja.id")
     )
-    check("receipt address lines empty", ReceiptInfo().addressLines().isEmpty())
-    check(
-        "receipt address lines partial",
-        ReceiptInfo(city = "Malang").addressLines() == listOf("Malang")
-    )
-    val receipt60 = Receipt.build(order, "2614-1-000020", "Distro SaJa", "Distro SaJa", 32, sajaInfo)
+    check("receipt company lines no country", !sajaLineTexts.contains("Indonesia"))
+    check("receipt company lines no old city-zip order", !sajaLineTexts.contains("Malang 65119"))
+    val receipt60 = Receipt.build(order, "2614-1-000020", "Distro SaJa", "Distro SaJa", 32, sajaInfo, design = sajaDesign)
     val receipt60Text = String(receipt60, Charsets.US_ASCII)
-    check("receipt 32 has address", receipt60Text.contains("Jl. B. S. Riyadi 76A") && receipt60Text.contains("Malang 65119"))
+    check("receipt 32 has address", receipt60Text.contains("Jl. B. S. Riyadi 76A") && receipt60Text.contains("65119 Malang"))
     check("receipt 32 has contact", receipt60Text.contains("+6285196167726") && receipt60Text.contains("distrosaja@gmail.com") && receipt60Text.contains("https://distrosaja.id"))
     check("receipt 32 has cashier", receipt60Text.contains("Kasir: Kasir Distro"))
     check("receipt 32 has No. Struk + WIB date", receipt60Text.contains("No. Struk: 2614-1-000020") && receipt60Text.contains("2026-12-06 17:00"))
@@ -428,15 +443,15 @@ fun main() {
     check("receipt 32 has footer", receipt60Text.contains("Barang yang sudah dibeli") && receipt60Text.contains("dapat dikembalikan."))
     check("receipt 32 no Pajak when tax 0", !receipt60Text.contains("Pajak"))
     check("receipt 32 no Subtotal without discount", !receipt60Text.contains("Subtotal"))
-    val receipt60w48 = Receipt.build(order, "2614-1-000020", "Distro SaJa", "Distro SaJa", 48, sajaInfo)
+    val receipt60w48 = Receipt.build(order, "2614-1-000020", "Distro SaJa", "Distro SaJa", 48, sajaInfo, design = sajaDesign)
     val receipt60w48Text = String(receipt60w48, Charsets.US_ASCII)
     check("receipt 48 has address + cashier + footer", receipt60w48Text.contains("Jl. B. S. Riyadi 76A") && receipt60w48Text.contains("Kasir: Kasir Distro") && receipt60w48Text.contains("Barang yang sudah dibeli"))
     check("receipt 48 separator is 48", receipt60w48Text.lines().any { it == "-".repeat(48) })
-    val receipt60Disc = Receipt.build(orderDisc, "2614-1-000021", "Distro SaJa", "Distro SaJa", 32, sajaInfo)
+    val receipt60Disc = Receipt.build(orderDisc, "2614-1-000021", "Distro SaJa", "Distro SaJa", 32, sajaInfo, design = sajaDesign)
     val receipt60DiscText = String(receipt60Disc, Charsets.US_ASCII)
     check("receipt shows Subtotal with discount", receipt60DiscText.contains("Subtotal") && receipt60DiscText.contains("Rp270.000"))
     check("receipt shows discount total with Subtotal", receipt60DiscText.contains("Diskon") && receipt60DiscText.contains("-Rp27.000"))
-    val receipt60Tax = Receipt.build(order, "2614-1-000022", "Distro SaJa", "Distro SaJa", 32, sajaInfo, 5000.0)
+    val receipt60Tax = Receipt.build(order, "2614-1-000022", "Distro SaJa", "Distro SaJa", 32, sajaInfo, 5000.0, design = sajaDesign)
     val receipt60TaxText = String(receipt60Tax, Charsets.US_ASCII)
     check("receipt shows Pajak when tax > 0", receipt60TaxText.contains("Pajak") && receipt60TaxText.contains("Rp5.000"))
     val receipt60Bare = Receipt.build(order, "2614-1-000023", "Distro SaJa", "Distro SaJa", 32)
@@ -444,101 +459,194 @@ fun main() {
     check("receipt default info has no Kasir line", !receipt60BareText.contains("Kasir:"))
     check("receipt default info has No. Struk", receipt60BareText.contains("No. Struk: 2614-1-000023"))
 
-    // ---- Receipt v0.7.0: design-driven rendering ----
-    // The real "Standard 80 mm" design (pos.receipt.design id 1):
-    // 18 blocks, verified read-only 6 Des 2026.
-    val designJson = JSONObject().apply {
-        put("id", 1)
-        put("name", "Standard 80 mm")
-        put("width_mm", 72)
-        put("logo_width_pct", 45)
-    }
-    fun blockJson(id: Long, seq: Int, type: String, name: String) = JSONObject().apply {
-        put("id", id)
-        put("name", name)
-        put("sequence", seq)
-        put("block_type", type)
-        put("align", if (type in listOf("logo", "company_info", "config_header", "config_footer", "text", "qrcode")) "center" else "left")
-        put("bold", type == "total")
-        put("separator_style", if (type == "separator" && seq == 100) "solid" else "dashed")
-        put("content", if (type == "text") "Thank you for your purchase!\nOpen Every Day\n09.00 - 21.00" else "")
-        put("show_discount", true)
-        put("show_unit_price", true)
-        put("show_product_code", false)
-        put(
-            "condition", when (type) {
-                "customer" -> "has_customer"
-                "tax_summary" -> "has_taxes"
-                "change" -> "has_change"
-                else -> "always"
-            }
-        )
-    }
-    val blockTypes = listOf(
-        "logo" to 10, "company_info" to 20, "config_header" to 30, "separator" to 40,
-        "order_info" to 50, "cashier" to 60, "customer" to 70, "separator" to 80,
-        "lines" to 90, "separator" to 100, "tax_summary" to 110, "total" to 120,
-        "payments" to 130, "change" to 140, "separator" to 150, "config_footer" to 160,
-        "text" to 170, "qrcode" to 180
+    // ---- Receipt v0.8.0: app-owned design (ReceiptDesignSettings) ----
+    // Defaults match the v0.7.2 output for Distro SaJa: logo on,
+    // store info on, address + phone on, email/website off (the
+    // Odoo designer never printed them), cashier/customer/QR/
+    // "Terima kasih" on, header/footer empty until seeded from Odoo.
+    val defDesign = ReceiptDesignSettings.defaults()
+    check(
+        "design defaults toggles",
+        defDesign.showLogo && defDesign.showStoreInfo && defDesign.showAddress &&
+            defDesign.showPhone && !defDesign.showEmail && !defDesign.showWebsite &&
+            defDesign.showCashier && defDesign.showCustomer && defDesign.showQr &&
+            defDesign.showThanks
     )
-    val blockRows = org.json.JSONArray()
-    for ((index, pair) in blockTypes.withIndex()) {
-        blockRows.put(blockJson((index + 1).toLong(), pair.second, pair.first, pair.first))
-    }
-    val design = ReceiptDesign.fromJson(designJson, blockRows)
-    check("design parse id+name", design.id == 1L && design.name == "Standard 80 mm")
-    check("design parse block count", design.blocks.size == 18)
-    check("design blocks sorted by sequence", design.blocks.map { it.sequence } == design.blocks.map { it.sequence }.sorted())
-    check("design solid separator at 100", design.blocks.first { it.sequence == 100 }.separatorStyle == "solid")
-    check("design custom text content", design.blocks.first { it.blockType == "text" }.content.contains("Open Every Day"))
-    check("design condition customer", !design.blocks.first { it.blockType == "customer" }.isVisible(false, false, false))
-    check("design condition customer visible", design.blocks.first { it.blockType == "customer" }.isVisible(true, false, false))
-    check("design condition tax hidden", !design.blocks.first { it.blockType == "tax_summary" }.isVisible(false, false, false))
-    check("design condition change hidden", !design.blocks.first { it.blockType == "change" }.isVisible(false, false, false))
-    check("design condition always visible", design.blocks.first { it.blockType == "total" }.isVisible(false, false, false))
-    check("design condition unknown visible", ReceiptBlock(99L, "x", 1, "text", "left", false, "dashed", "", true, true, false, "bogus").isVisible(false, false, false))
-    val designRoundTrip = ReceiptDesign.fromCache(ReceiptDesign.toJson(design).toString())
-    check("design json round-trip", designRoundTrip != null && designRoundTrip.blocks.size == 18 && designRoundTrip.logoWidthPct == 45)
-    check("design cache bad json -> null", ReceiptDesign.fromCache("bukan json") == null)
-    check("design cache blank -> null", ReceiptDesign.fromCache("") == null)
+    check("design defaults texts empty", defDesign.headerText.isEmpty() && defDesign.footerText.isEmpty())
+    val seededDesign = ReceiptDesignSettings.defaults(
+        headerText = "",
+        footerText = "Barang yang sudah dibeli tidak dapat dikembalikan."
+    )
+    check(
+        "design defaults seeded footer",
+        seededDesign.footerText == "Barang yang sudah dibeli tidak dapat dikembalikan." && seededDesign.showLogo
+    )
+    // JSON round-trip preserves every field.
+    val fullDesign = ReceiptDesignSettings(
+        showLogo = false, showStoreInfo = false, showAddress = false,
+        showPhone = false, showEmail = true, showWebsite = true,
+        headerText = "Promo!", footerText = "Kembali lagi!",
+        showCashier = false, showCustomer = false, showQr = false,
+        showThanks = false
+    )
+    val designBack = ReceiptDesignSettings.fromJson(ReceiptDesignSettings.toJson(fullDesign).toString())
+    check("design json round-trip", designBack == fullDesign)
+    check("design json blank -> defaults", ReceiptDesignSettings.fromJson("") == ReceiptDesignSettings.defaults())
+    check("design json corrupt -> defaults", ReceiptDesignSettings.fromJson("bukan json{{") == ReceiptDesignSettings.defaults())
+    check(
+        "design json partial keeps defaults",
+        ReceiptDesignSettings.fromJson("{\"showLogo\": false}") == ReceiptDesignSettings.defaults().copy(showLogo = false)
+    )
+    check(
+        "design json partial texts",
+        ReceiptDesignSettings.fromJson("{\"headerText\": \"Halo\"}").headerText == "Halo" &&
+            ReceiptDesignSettings.fromJson("{\"headerText\": \"Halo\"}").footerText.isEmpty()
+    )
 
-    // Full render: order with customer + discount + change, no tax.
+    // The ticket URL used by the QR block and the preview.
+    val qrUrl = "https://distrosaja.id/pos/ticket/validate?access_token=00000000-0000-0000-0000-000000000000"
+    // Sample order for the design preview (totals are consistent:
+    // 150000 + 2 x 18000 x 0.9 = 182400; tendered 200000, change 17600).
+    val sample = Receipt.sampleOrder()
+    check("sample order totals", sample.total == 182400.0 && sample.tendered == 200000.0 && sample.change == 17600.0)
+    check("sample order has customer", sample.partnerName.isNotEmpty())
+
+    fun lineTexts(lines: List<ReceiptLine>): List<String> = lines.mapNotNull { line ->
+        when (line) {
+            is ReceiptLine.Center -> line.text
+            is ReceiptLine.Left -> line.text
+            is ReceiptLine.Pair -> line.left + " " + line.right
+            is ReceiptLine.Separator -> if (line.style == "solid") "=".repeat(32) else "-".repeat(32)
+            is ReceiptLine.Logo -> "[Logo]"
+            is ReceiptLine.Qr -> "[Kode QR]"
+        }
+    }
+
+    fun textsFor(
+        design: ReceiptDesignSettings,
+        hasLogo: Boolean = true,
+        url: String? = qrUrl
+    ): List<String> = lineTexts(
+        Receipt.lines(sample, "2614-1-000025", "Distro SaJa", sajaInfo, design, hasLogo, url)
+    )
+
+    val fullLines = Receipt.lines(sample, "2614-1-000025", "Distro SaJa", sajaInfo, seededDesign, hasLogo = true, qrUrl = qrUrl)
+    val fullTexts = lineTexts(fullLines)
+    check("lines logo first", fullLines.first() is ReceiptLine.Logo)
+    check(
+        "lines has store + address + tel",
+        fullTexts.contains("Distro SaJa") && fullTexts.contains("Jl. B. S. Riyadi 76A") &&
+            fullTexts.contains("65119 Malang") && fullTexts.contains("Tel: +6285196167726")
+    )
+    check("lines default no email/website", !fullTexts.contains("distrosaja@gmail.com") && !fullTexts.contains("https://distrosaja.id"))
+    check(
+        "lines has ref + cashier + customer",
+        fullTexts.any { it.contains("No. Struk: 2614-1-000025") } &&
+            fullTexts.contains("Kasir: Kasir Distro") &&
+            fullTexts.any { it.contains("Pelanggan:") }
+    )
+    check(
+        "lines has items + subtotal + total",
+        fullTexts.any { it.contains("Kopi Gula Aren") } &&
+            fullTexts.any { it.contains("Subtotal") } &&
+            fullTexts.any { it.contains("TOTAL") }
+    )
+    check(
+        "lines has footer + thanks + qr",
+        fullTexts.contains("Barang yang sudah dibeli tidak dapat dikembalikan.") &&
+            fullTexts.contains("Terima kasih") &&
+            fullLines.any { it is ReceiptLine.Qr }
+    )
+    check("lines qr last", fullLines.last() is ReceiptLine.Qr)
+    // Every toggle hides exactly its own block.
+    check("lines logo off", textsFor(seededDesign.copy(showLogo = false)).none { it == "[Logo]" })
+    check("lines no logo file", textsFor(seededDesign, hasLogo = false).none { it == "[Logo]" })
+    check(
+        "lines store info off",
+        textsFor(seededDesign.copy(showStoreInfo = false)).none {
+            it.contains("Jl. B. S. Riyadi") || it.contains("Tel:")
+        }
+    )
+    check(
+        "lines address off keeps tel",
+        textsFor(seededDesign.copy(showAddress = false)).let {
+            it.none { t -> t.contains("Jl. B. S. Riyadi") || t.contains("65119 Malang") } &&
+                it.contains("Tel: +6285196167726")
+        }
+    )
+    check(
+        "lines phone off keeps address",
+        textsFor(seededDesign.copy(showPhone = false)).let {
+            it.contains("65119 Malang") && it.none { t -> t.contains("Tel:") }
+        }
+    )
+    check("lines email on", textsFor(seededDesign.copy(showEmail = true)).contains("distrosaja@gmail.com"))
+    check("lines website on", textsFor(seededDesign.copy(showWebsite = true)).contains("https://distrosaja.id"))
+    check("lines cashier off", textsFor(seededDesign.copy(showCashier = false)).none { it.contains("Kasir:") })
+    check("lines customer off", textsFor(seededDesign.copy(showCustomer = false)).none { it.contains("Pelanggan:") })
+    check("lines qr off", textsFor(seededDesign.copy(showQr = false)).none { it == "[Kode QR]" })
+    check("lines no qr url", textsFor(seededDesign, url = null).none { it == "[Kode QR]" })
+    check("lines thanks off", textsFor(seededDesign.copy(showThanks = false)).none { it == "Terima kasih" })
+    check("lines header text", textsFor(seededDesign.copy(headerText = "Promo Akhir Tahun")).contains("Promo Akhir Tahun"))
+    check("lines footer off when empty", textsFor(seededDesign.copy(footerText = "")).none { it.contains("tidak dapat dikembalikan") })
+
+    // Live preview: same lines as the print, as plain text.
+    val preview = Receipt.previewText(sample, "2614-1-000025", "Distro SaJa", sajaInfo, seededDesign, 32, hasLogo = true, qrUrl = qrUrl)
+    check(
+        "preview has store + total + markers",
+        preview.contains("Distro SaJa") && preview.contains("TOTAL") &&
+            preview.contains("[Kode QR]") && preview.contains("[Logo]")
+    )
+    check("preview has no ESC bytes", !preview.contains("\u001B"))
+    check(
+        "preview logo off hides marker",
+        !Receipt.previewText(sample, "2614-1-000025", "Distro SaJa", sajaInfo, seededDesign.copy(showLogo = false), 32, hasLogo = true, qrUrl = qrUrl).contains("[Logo]")
+    )
+    check(
+        "preview width 48 separator",
+        Receipt.previewText(sample, "2614-1-000025", "Distro SaJa", sajaInfo, seededDesign, 48, hasLogo = false, qrUrl = null).contains("-".repeat(48))
+    )
+
+    // build() with the app-owned design: logo bytes, QR, footer.
+    val fakeLogo = BitImage.encode(intArrayOf(0xFF000000.toInt()), 1, 1)
+    val built = Receipt.build(sample, "2614-1-000025", "Distro SaJa", "Distro SaJa", 32, sajaInfo, design = seededDesign, logoRaster = fakeLogo, qrUrl = qrUrl)
+    val builtText = String(built, Charsets.US_ASCII)
+    check(
+        "build has logo bytes + qr url + thanks",
+        builtText.contains("\u001B*") && builtText.contains("ticket/validate") && builtText.contains("Terima kasih")
+    )
+    check("build has footer + cashier", builtText.contains("Barang yang sudah dibeli") && builtText.contains("Kasir: Kasir Distro"))
+    val minimalDesign = ReceiptDesignSettings(
+        showLogo = false, showStoreInfo = false, showCashier = false,
+        showCustomer = false, showQr = false, showThanks = false, footerText = ""
+    )
+    val builtMinimal = Receipt.build(sample, "2614-1-000025", "Distro SaJa", "Distro SaJa", 32, sajaInfo, design = minimalDesign, logoRaster = fakeLogo, qrUrl = qrUrl)
+    val builtMinimalText = String(builtMinimal, Charsets.US_ASCII)
+    check(
+        "build minimal hides blocks",
+        !builtMinimalText.contains("\u001B*") && !builtMinimalText.contains("Kasir:") &&
+            !builtMinimalText.contains("Pelanggan:") && !builtMinimalText.contains("Terima kasih") &&
+            !builtMinimalText.contains("ticket/validate") && !builtMinimalText.contains("Jl. B. S. Riyadi")
+    )
+    check(
+        "build minimal keeps sale",
+        builtMinimalText.contains("TOTAL") && builtMinimalText.contains("Rp182.400") &&
+            builtMinimalText.contains("No. Struk: 2614-1-000025")
+    )
+    // The receipt is a pure function of order + info + design: no
+    // Odoo design is read anywhere in the render path, so the same
+    // inputs always produce the same bytes.
+    check(
+        "build deterministic",
+        Receipt.build(sample, "2614-1-000025", "Distro SaJa", "Distro SaJa", 32, sajaInfo, design = seededDesign, logoRaster = fakeLogo, qrUrl = qrUrl).contentEquals(built)
+    )
+
+    // Full render helper data kept for the PendingOrders tests below.
     val orderDesign = orderDisc.copy(
         partnerPhone = "+6281234567890",
         partnerAddress = "Jl. Merdeka 1\nMalang",
         partnerVat = ""
     )
-    val fakeLogo = BitImage.encode(intArrayOf(0xFF000000.toInt()), 1, 1)
-    val receipt70 = Receipt.buildWithDesign(orderDesign, "2614-1-000021", "Distro SaJa", 32, sajaInfo, design, fakeLogo, 0.0)
-    val receipt70Text = String(receipt70, Charsets.US_ASCII)
-    check("design receipt has Order ref + short WIB date", receipt70Text.contains("Order 2614-1-000021") && receipt70Text.contains("06/12/2026 17:00"))
-    check("design receipt has Served by", receipt70Text.contains("Served by") && receipt70Text.contains("Kasir Distro"))
-    check("design receipt has customer + phone", receipt70Text.contains("Rusmiasih") && receipt70Text.contains("Tel: +6281234567890"))
-    check("design receipt has customer address", receipt70Text.contains("Jl. Merdeka 1"))
-    check("design receipt line discount inline", receipt70Text.contains("(-10%)") && receipt70Text.contains("Rp243.000"))
-    check("design receipt has solid separator", receipt70Text.contains("=".repeat(32)))
-    check("design receipt has dashed separator", receipt70Text.contains("-".repeat(32)))
-    check("design receipt has TOTAL + method + change", receipt70Text.contains("TOTAL") && receipt70Text.contains("Cash") && receipt70Text.contains("Rp350.000") && receipt70Text.contains("Change") && receipt70Text.contains("Rp40.000"))
-    check("design receipt has footer + custom text", receipt70Text.contains("Barang yang sudah dibeli") && receipt70Text.contains("Thank you for your purchase!") && receipt70Text.contains("Open Every Day") && receipt70Text.contains("09.00 - 21.00"))
-    check("design receipt has no v0.6.0 labels", !receipt70Text.contains("No. Struk:") && !receipt70Text.contains("Kasir:") && !receipt70Text.contains("Terima kasih"))
-    check("design receipt no Pajak when tax 0", !receipt70Text.contains("Pajak"))
-    check("design receipt logo bit-image present", receipt70Text.contains("\u001B*"))
-    check("design receipt ends with cut", receipt70[receipt70.size - 3] == 0x1D.toByte() && receipt70[receipt70.size - 2] == 0x56.toByte())
-    // No customer / no change / no logo: conditional blocks skipped.
-    // (sampleOrder has change Rp40.000, so the no-change case needs a copy with change 0.)
-    val orderNoChange = order.copy(change = 0.0, tendered = 310000.0)
-    val receipt70Plain = Receipt.buildWithDesign(orderNoChange, "2614-1-000020", "Distro SaJa", 32, sajaInfo, design, null, 0.0)
-    val receipt70PlainText = String(receipt70Plain, Charsets.US_ASCII)
-    check("design receipt skips customer block", !receipt70PlainText.contains("Rusmiasih"))
-    // "Tel:" now comes from the Company Info block (designer format),
-    // not the customer block — it must be present even without a customer.
-    check("design receipt company info has Tel:", receipt70PlainText.contains("Tel:"))
-    check("design receipt skips change block", !receipt70PlainText.contains("Change"))
-    check("design receipt skips logo block", !receipt70PlainText.contains("\u001B*"))
-    check("design receipt still has order + total", receipt70PlainText.contains("Order 2614-1-000020") && receipt70PlainText.contains("TOTAL"))
-    // Tax > 0: single Pajak line (per-rate breakdown unavailable at print time).
-    val receipt70Tax = Receipt.buildWithDesign(order, "2614-1-000022", "Distro SaJa", 32, sajaInfo, design, null, 5000.0)
-    check("design receipt shows Pajak when tax > 0", String(receipt70Tax, Charsets.US_ASCII).contains("Pajak") && String(receipt70Tax, Charsets.US_ASCII).contains("Rp5.000"))
 
     // ---- EscPos separator styles (v0.7.0) ----
     val sepSolid = EscPos(32).apply { separator("solid") }.bytes()
@@ -628,23 +736,10 @@ fun main() {
     check("pin verify dispatch wrong algo", !PinLogin.verifyPin("1234", 4L, sha1Hash, "sha256"))
     check("pin verify dispatch unknown algo", !PinLogin.verifyPin("1234", 4L, sha1Hash, "md5"))
 
-    // ---- Receipt design company lines (v0.7.1) ----
-    val info = ReceiptInfo(
-        street = "Jl. B. S. Riyadi 76A", city = "Malang", zip = "65119",
-        country = "Indonesia", phone = "+6285196167726",
-        email = "distrosaja@gmail.com", website = "https://distrosaja.id"
-    )
-    val designLines = info.designCompanyLines()
-    check("design company lines zip before city", designLines.contains("65119 Malang"))
-    check("design company lines no city-zip order", !designLines.contains("Malang 65119"))
-    check("design company lines Tel prefix", designLines.contains("Tel: +6285196167726"))
-    check("design company lines no email/website/country", !designLines.contains("distrosaja@gmail.com") && !designLines.contains("https://distrosaja.id") && !designLines.contains("Indonesia"))
-
     // ---- ESC/POS QR (v0.7.1) ----
     check("qr module size 96 -> 2", EscPos.qrModuleSize(96) == 2)
     check("qr module size 200 -> 4", EscPos.qrModuleSize(200) == 4)
     check("qr module size 0 -> 2", EscPos.qrModuleSize(0) == 2)
-    val qrUrl = "https://distrosaja.id/pos/ticket/validate?access_token=00000000-0000-0000-0000-000000000000"
     val qrBytes = EscPos(48).qrCode(qrUrl, 2).bytes()
     fun containsBytes(hay: ByteArray, needle: ByteArray): Boolean {
         if (needle.isEmpty()) return true
@@ -663,18 +758,6 @@ fun main() {
     // GS ( k print: 1D 28 6B 03 00 31 51 30
     check("qr framing print", containsBytes(qrBytes, byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30)))
     check("qr framing data", containsBytes(qrBytes, qrUrl.toByteArray(Charsets.US_ASCII)))
-    // ReceiptDesign parses qr_size; missing -> 96.
-    val qrBlockRow = org.json.JSONObject("{\"id\": 18, \"name\": \"QR Code\", \"sequence\": 180, \"block_type\": \"qrcode\", \"qr_size\": 96}")
-    val qrDesign = ReceiptDesign.fromJson(org.json.JSONObject("{\"id\": 1, \"name\": \"Standard 80 mm\"}"), org.json.JSONArray().put(qrBlockRow))
-    check("receipt design qr_size parsed", qrDesign.blocks.size == 1 && qrDesign.blocks[0].qrSize == 96)
-    val qrDesign2 = ReceiptDesign.fromJson(org.json.JSONObject("{\"id\": 1}"), org.json.JSONArray().put(org.json.JSONObject("{\"id\": 19, \"block_type\": \"qrcode\"}")))
-    check("receipt design qr_size default", qrDesign2.blocks[0].qrSize == 96)
-    // buildWithDesign renders the QR only when a URL is given.
-    val designWithQr = ReceiptDesign(1L, "Standard 80 mm", 72, 45, listOf(qrDesign.blocks[0]))
-    val withQr = Receipt.buildWithDesign(sampleOrder(), "00042-001-0001", "Distro SaJa", 48, ReceiptInfo(), designWithQr, null, 0.0, qrUrl)
-    check("receipt renders QR when url given", containsBytes(withQr, qrUrl.toByteArray(Charsets.US_ASCII)))
-    val withoutQr = Receipt.buildWithDesign(sampleOrder(), "00042-001-0001", "Distro SaJa", 48, ReceiptInfo(), designWithQr, null, 0.0, null)
-    check("receipt skips QR when no url", !containsBytes(withoutQr, "ticket/validate".toByteArray(Charsets.US_ASCII)))
 
     // --- Print pacing (v0.7.1, from the owner's 'a' page photo) ---
     check("pacing chunks empty", PrintPacing.chunkCount(0) == 0)
@@ -685,11 +768,6 @@ fun main() {
     check("pacing drain 1K", PrintPacing.drainWaitMs(1024) == 628L)
     check("pacing drain 8K", PrintPacing.drainWaitMs(8000) == 1500L)
     check("pacing drain capped", PrintPacing.drainWaitMs(100000) == 3000L)
-
-    // --- Receipt layout note (v0.7.1) ---
-    val noteDesign = ReceiptDesign(1L, "Standard 80 mm", 72, 45, emptyList())
-    check("layout note design", Receipt.layoutNote(noteDesign) == "Struk: desain 'Standard 80 mm'.")
-    check("layout note fallback", Receipt.layoutNote(null) == "Struk: layout standar (desain tidak termuat).")
 
     // --- Legacy PIN cache decodes as sha256 (v0.7.1 migration) ---
     val legacy = PinLogin.decodeCache(
@@ -783,7 +861,7 @@ fun main() {
     val footerLine = String(EscPos(48).apply { textLine(footer) }.bytes(), Charsets.US_ASCII)
     check("textLine ends with single LF", footerLine == "Barang yang sudah dibeli tidak dapat\ndikembalikan.\n")
     // Receipt level: the footer must never join words across the wrap.
-    val receipt72 = Receipt.build(order, "2614-1-000024", "Distro SaJa", "Distro SaJa", 48, sajaInfo)
+    val receipt72 = Receipt.build(order, "2614-1-000024", "Distro SaJa", "Distro SaJa", 48, sajaInfo, design = sajaDesign)
     val receipt72Text = String(receipt72, Charsets.US_ASCII)
     check("receipt footer words not joined", receipt72Text.contains("tidak dapat\ndikembalikan.") && !receipt72Text.contains("dapatdikembalikan"))
 

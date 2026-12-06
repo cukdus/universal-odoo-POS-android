@@ -1233,3 +1233,110 @@ custom text, QR asli tercetak) — tersisa 3 cacat:
   tercetak benar, tidak ada yang perlu dilakukan.
 - "Served by" dibiarkan format pair (kiri-kanan satu baris)
   seperti di foto pemilik — sesuai render modul desainer.
+
+## v0.8.0 — Desain struk milik aplikasi, lepas dari Receipt Design Odoo (plan, Superpowers)
+
+### Brainstorm (keputusan pemilik, 6 Des 2026)
+- Struk v0.7.2 sudah sesuai untuk Distro SaJa, TAPI bergantung pada
+  modul pihak ketiga Receipt Designer (pos.receipt.design). Pengguna
+  lain yang tidak memakai modul itu bisa dapat struk lebih hancur
+  lagi (desain tidak termuat -> fallback diam-diam / layout lama).
+- Keputusan: HAPUS ketergantungan desain struk dari Odoo. Aplikasi
+  kembali ke struk pertamanya (layout v0.3.0-v0.6.0) sebagai desain
+  bawaan aplikasi, dan Desain Struk diatur di Settings aplikasi.
+  Data tetap dari Odoo: nama toko, alamat, kontak (res.company);
+  receipt_header/footer pos.config HANYA jadi nilai awal teks
+  header/footer aplikasi.
+- Alternatif yang ditolak: tetap membaca desain Odoo bila ada dan
+  fallback ke desain aplikasi bila tidak ada — justru itu yang
+  membuat perilaku tidak konsisten antar pengguna; satu desain
+  (milik aplikasi) untuk semua.
+
+### Plan
+1. TDD dulu di manual-build/tests/LogicTests.kt: kelas baru
+   ReceiptDesignSettings (defaults, JSON round-trip, JSON
+   rusak/parsial -> defaults), Receipt.lines() per toggle,
+   previewText, build() dengan desain (logo/QR on-off, header/
+   footer), determinisme byte (struk hanya fungsi order + info +
+   desain — tidak ada pembacaan desain Odoo). Tes lama yang
+   memakai ReceiptDesign/buildWithDesign/layoutNote/
+   designCompanyLines/addressLines dihapus/diganti.
+2. Baru: ReceiptDesignSettings.kt (pure Kotlin + org.json,
+   disimpan sebagai satu JSON di Prefs).
+3. Receipt.kt: hapus buildWithDesign + layoutNote; build() baru
+   dirender dari Receipt.lines() (sealed ReceiptLine) + previewText()
+   dari garis yang sama (pratinjau == cetakan) + sampleOrder().
+   Urutan blok: Logo -> nama toko -> info toko -> teks header ->
+   separator -> No. Struk + tanggal WIB -> Kasir -> Pelanggan ->
+   separator -> baris barang -> separator -> Subtotal/Diskon ->
+   TOTAL -> Bayar -> Kembali -> separator -> teks footer ->
+   "Terima kasih" -> QR -> potong. Semua perbaikan cetak
+   v0.7.1-v0.7.2 dipertahankan: logo BitImage ESC * (alpha
+   dihormati), optOdooString (tidak pernah "false"), wrap dengan
+   LF, QR GS ( k dari access_token, dilewati bila tidak ada token.
+   Format info toko mengikuti yang sudah disetujui pemilik di
+   v0.7.2: jalan, jalan 2, "{zip} {city}", "Tel: {phone}";
+   negara TIDAK dicetak (tidak ada di desain yang disetujui).
+4. Hapus ReceiptDesign.kt; MainActivity: hapus pemuatan desain
+   (pos.receipt.design/block tidak lagi dibaca — grep akhir harus
+   nol), hapus field receiptDesign/designLoadError, hapus
+   penanda layout + error desain di layar Kasir; btn_reload tetap
+   (muat ulang produk/sesi, bukan desain); logo tetap diambil
+   dari res.company sekali saja; header/footer pos.config hanya
+   di-seed sekali ke settings aplikasi (flag receiptDesignSeeded;
+   ganti unit bisnis me-reset flag agar seed dari config baru).
+5. Prefs: settings desain + flag seed; hapus receiptDesignJson.
+6. Settings: tombol "Desain Struk" -> layar baru
+   (screen_receipt_design.xml): switch Logo / Info toko /
+   Alamat / Telepon / Email / Website / Kasir / Pelanggan /
+   Kode QR / "Terima kasih", EditText teks header/footer,
+   pratinjau teks live (monospace, dari data toko asli bila ada),
+   "Kembalikan ke Bawaan" (toggle bawaan + header/footer dari
+   nilai Odoo yang tersimpan), Simpan, Kembali.
+7. Versi 0.8.0 / versionCode 11 (build.gradle.kts +
+   manual-build/build.sh); README, CHANGELOG, BUILD_LOG.
+8. Verifikasi: LogicTests hijau, build.sh, badging (sdk 26 /
+   target 34, versionCode 11), grep "pos.receipt.design" nol
+   di app/src/main/java, classes.dex tanpa ReceiptDesign.
+
+### v0.8.0 — hasil (6 Des 2026)
+
+- Selesai sesuai rencana di atas. Yang dihapus: ReceiptDesign.kt
+  (seluruh jalur load/render desain Odoo), field receiptDesign /
+  designLoadError di MainActivity, penanda "Struk: desain ..." +
+  error desain di layar Kasir, pembacaan pos.config
+  receipt_design_id / use_custom_receipt, Prefs receiptDesignJson /
+  currentReceiptDesign(). grep "pos.receipt.design" di
+  app/src/main/java hanya tersisa komentar/dokumentasi (tidak ada
+  pembacaan model); grep ReceiptDesign hanya ReceiptDesignSettings
+  + route RECEIPT_DESIGN.
+- Yang baru: ReceiptDesignSettings.kt (data class + JSON toleran),
+  Receipt.kt ditulis ulang (sealed ReceiptLine, lines(),
+  previewText(), sampleOrder(); build() render dari lines()),
+  layar Desain Struk (screen_receipt_design.xml + showReceiptDesign()
+  di MainActivity; tombol di Settings), Prefs
+  receiptDesignSettings + receiptDesignSeeded (ganti unit bisnis
+  hanya me-reset flag seed, bukan toggle pengguna).
+- Bug saat penulisan ulang: baris Pajak sempat hilang (helper mati
+  taxAmount() selalu 0.0) — diperbaiki: lines() menerima taxAmount
+  dan mencetak "Pajak" bila > 0; build() meneruskannya.
+- Build: kotlinc sempat gagal sekali — showReceiptDesign()
+  lupa argumen width di previewText() (diperbaiki).
+  Build kedua selesai: APK 3.911.452 byte,
+  SHA-256 1698c07f3c5f07a0df9bfa187b258d785c258554749d0e79ffdce56b1eb97633.
+  aapt2 dump badging: versionCode 11, versionName 0.8.0,
+  sdkVersion 26, targetSdkVersion 34. apksigner verify: Verifies
+  (v2 + v3). classes.dex: 0x ReceiptDesign, 3x
+  ReceiptDesignSettings; semua kelas hadir (MainActivity,
+  Receipt, ReceiptLine, BitImage, dst).
+- Catatan: log build menampilkan satu stack trace internal R8
+  ("Should never be called") di tengah proses, tapi build
+  berlanjut sampai DONE dan APK terverifikasi lengkap — tampak
+  non-fatal; bila build berikutnya gagal di titik yang sama,
+  selidiki d8/R8 (build-tools 34.0.0).
+- Tes: LogicTests.kt **301 assert, SEMUA LOLOS** (sebelumnya 304
+  di v0.7.2; bagian desain lama diganti ~40 tes v0.8.0).
+- Belum diverifikasi dari VM (butuh perangkat + printer pemilik):
+  tampilan layar Desain Struk di HP, pratinjau vs hasil cetak
+  nyata, toggle logo off/on lalu cetak, dan seed header/footer
+  dari pos.config pada instalasi baru.

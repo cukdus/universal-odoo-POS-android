@@ -27,6 +27,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -84,6 +85,7 @@ object Routes {
     const val ATTENDANCE = "attendance"
     const val DASHBOARD = "dashboard"
     const val SETTINGS = "settings"
+    const val RECEIPT_DESIGN = "receipt_design"
     const val SESSION_ORDERS = "session_orders"
 }
 
@@ -126,17 +128,7 @@ class MainActivity : Activity() {
      */
     private var forcePasswordLogin: Boolean = false
 
-    /** Receipt design of the chosen POS config (v0.7.0), loaded in the cashier; null = v0.6.0 layout fallback. */
-    private var receiptDesign: ReceiptDesign? = null
-
-    /**
-     * Last receipt-design load failure (v0.7.1). The design load used
-     * to fail silently, so the owner printed the fallback layout
-     * without knowing; the cashier screen now shows this.
-     */
-    private var designLoadError: String? = null
-
-    /** Pre-built ESC * bit-image bytes of the company logo (v0.7.0); null when the design has no Logo block or no logo. */
+    /** Pre-built ESC * bit-image bytes of the company logo (v0.7.0); null when no logo file exists. */
     private var receiptLogoRaster: ByteArray? = null
 
     /** Customer details for the receipt's Customer block (v0.7.0). */
@@ -275,6 +267,7 @@ class MainActivity : Activity() {
             Routes.ATTENDANCE -> showAttendance()
             Routes.DASHBOARD -> showDashboard()
             Routes.SETTINGS -> showSettings()
+            Routes.RECEIPT_DESIGN -> showReceiptDesign()
             Routes.SESSION_ORDERS -> showSessionOrders()
         }
     }
@@ -1209,35 +1202,27 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Receipt bytes for a sale (v0.7.0): rendered from the loaded
-     * Odoo receipt design when one is available (cached design
-     * included), otherwise the v0.6.0 layout.
+     * Receipt bytes for a sale (v0.8.0): the app's OWN design
+     * (Settings > "Desain Struk"), rendered from the saved design
+     * settings. The Odoo receipt design (pos.receipt.design) is
+     * no longer read — v0.7.0-v0.7.2 depended on it, and an Odoo
+     * owner without the third-party Receipt Designer module got a
+     * broken receipt.
      */
     private fun buildReceiptBytes(order: PendingOrder, ref: String, qrUrl: String? = null): ByteArray {
-        val design = receiptDesign ?: prefs.currentReceiptDesign()
-        return if (design != null) {
-            Receipt.buildWithDesign(
-                order, ref,
-                prefs.companyName ?: "Distro SaJa",
-                prefs.paperWidth,
-                prefs.currentReceiptInfo(),
-                design,
-                receiptLogoRaster,
-                // Orders are sent with amount_tax 0.0 (no tax
-                // configured in this Odoo) — no tax block.
-                0.0,
-                qrUrl
-            )
-        } else {
-            Receipt.build(
-                order, ref,
-                prefs.companyName ?: "Distro SaJa",
-                prefs.posConfigName ?: "POS",
-                prefs.paperWidth,
-                prefs.currentReceiptInfo(),
-                0.0
-            )
-        }
+        return Receipt.build(
+            order, ref,
+            prefs.companyName ?: "Distro SaJa",
+            prefs.posConfigName ?: "POS",
+            prefs.paperWidth,
+            prefs.currentReceiptInfo(),
+            // Orders are sent with amount_tax 0.0 (no tax
+            // configured in this Odoo) — no tax line.
+            0.0,
+            design = prefs.receiptDesignSettings,
+            logoRaster = receiptLogoRaster,
+            qrUrl = qrUrl
+        )
     }
 
     /** Saved company logo for the receipt Logo block (v0.7.0). */
@@ -1255,21 +1240,19 @@ class MainActivity : Activity() {
 
     /**
      * Builds the ESC * bit-image bytes for the company logo (v0.7.0
-     * GS v 0, v0.7.2 ESC * — see BitImage). Null when the design has
-     * no Logo block, no logo file exists, or the logo cannot be
-     * decoded. The logo is scaled to the design's logo width
-     * (percent of the paper width in dots at 203 dpi: 80mm ~ 576
-     * dots, 58mm ~ 384 dots).
+     * GS v 0, v0.7.2 ESC * — see BitImage). Null when no logo file
+     * exists, or the logo cannot be decoded. The logo is scaled to
+     * 45% of the paper width in dots at 203 dpi (80mm ~ 576 dots,
+     * 58mm ~ 384 dots) — the width the owner's approved v0.7.2
+     * receipt used.
      */
-    private fun buildReceiptLogoRaster(design: ReceiptDesign?): ByteArray? {
-        if (design == null) return null
-        if (design.blocks.none { it.blockType == "logo" }) return null
+    private fun buildReceiptLogoRaster(): ByteArray? {
         val file = receiptLogoFile()
         if (!file.exists()) return null
         return try {
             val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
             val paperDots = if (prefs.paperWidth == 48) 576 else 384
-            val targetWidth = (paperDots * design.logoWidthPct / 100).coerceAtLeast(32)
+            val targetWidth = (paperDots * 45 / 100).coerceAtLeast(32)
             val scaled = if (bitmap.width != targetWidth) {
                 val ratio = targetWidth.toFloat() / bitmap.width
                 Bitmap.createScaledBitmap(
@@ -1490,7 +1473,7 @@ class MainActivity : Activity() {
                 // to company selection instead of failing silently.
                 val configCheck = client.searchRead(
                     db, uid, password, "pos.config",
-                    listOf("id", "receipt_header", "receipt_footer", "company_id", "receipt_design_id", "use_custom_receipt"),
+                    listOf("id", "receipt_header", "receipt_footer", "company_id"),
                     odooDomain(Triple("id", "=", configId)), limit = 1
                 )
                 if (configCheck.length() == 0) {
@@ -1538,75 +1521,43 @@ class MainActivity : Activity() {
                         )
                     }
                 }
-                // v0.7.0: receipt design linked to this POS config
-                // (pos.config receipt_design_id). Cached in Prefs so
-                // the receipt still follows the design offline; when
-                // nothing is cached and nothing loads, the v0.6.0
-                // layout is used instead (see buildReceiptBytes).
-                var design: ReceiptDesign? = prefs.currentReceiptDesign()
-                try {
-                    designLoadError = null
-                    val useCustom = configRow.optBoolean("use_custom_receipt", false)
-                    val designRef = configRow.optJSONArray("receipt_design_id")
-                    val designId = if (designRef != null && designRef.length() > 0) {
-                        designRef.getLong(0)
-                    } else {
-                        -1L
-                    }
-                    if (useCustom && designId > 0) {
-                        val designRows = client.searchRead(
-                            db, uid, password, "pos.receipt.design",
-                            listOf("id", "name", "width_mm", "logo_width_pct"),
-                            odooDomain(Triple("id", "=", designId)), limit = 1
+                // v0.8.0: the receipt design is the APP'S OWN
+                // (Settings > "Desain Struk") — Odoo's
+                // pos.receipt.design is no longer read. The
+                // header/footer texts from pos.config are only
+                // seeded ONCE into the app's design settings (see
+                // Prefs.receiptDesignSeeded); after that they
+                // belong to the app.
+                if (!prefs.receiptDesignSeeded) {
+                    prefs.receiptDesignSettings = prefs.receiptDesignSettings.copy(
+                        headerText = companyInfo.receiptHeader,
+                        footerText = companyInfo.receiptFooter
+                    )
+                    prefs.receiptDesignSeeded = true
+                }
+                // Company logo for the receipt Logo block — fetched
+                // once; the file is reused after. Best-effort: a
+                // missing logo just means no logo on the receipt.
+                if (!receiptLogoFile().exists()) {
+                    try {
+                        val logoRows = client.searchRead(
+                            db, uid, password, "res.company",
+                            listOf("logo"),
+                            odooDomain(Triple("id", "=", receiptCompanyId)),
+                            limit = 1
                         )
-                        if (designRows.length() > 0) {
-                            val blockRows = client.searchRead(
-                                db, uid, password, "pos.receipt.design.block",
-                                listOf(
-                                    "id", "name", "sequence", "block_type",
-                                    "align", "bold", "separator_style",
-                                    "content", "show_discount",
-                                    "show_unit_price", "show_product_code",
-                                    "condition", "qr_size"
-                                ),
-                                odooDomain(Triple("design_id", "=", designId)),
-                                limit = 50
-                            )
-                            val loaded = ReceiptDesign.fromJson(
-                                designRows.getJSONObject(0), blockRows
-                            )
-                            design = loaded
-                            prefs.receiptDesignJson = ReceiptDesign.toJson(loaded).toString()
-                            // Company logo for the Logo block — only
-                            // fetched once; the file is reused after.
-                            if (loaded.blocks.any { it.blockType == "logo" } &&
-                                !receiptLogoFile().exists()
-                            ) {
-                                val logoRows = client.searchRead(
-                                    db, uid, password, "res.company",
-                                    listOf("logo"),
-                                    odooDomain(Triple("id", "=", receiptCompanyId)),
-                                    limit = 1
-                                )
-                                if (logoRows.length() > 0) {
-                                    val b64 = logoRows.getJSONObject(0).optOdooString("logo")
-                                    if (b64.isNotEmpty() && b64 != "false") {
-                                        saveReceiptLogo(b64)
-                                    }
-                                }
+                        if (logoRows.length() > 0) {
+                            val b64 = logoRows.getJSONObject(0).optOdooString("logo")
+                            if (b64.isNotEmpty() && b64 != "false") {
+                                saveReceiptLogo(b64)
                             }
                         }
+                    } catch (_: Exception) {
+                        // Ignore — the Logo block is skipped when
+                        // there is no logo.
                     }
-                } catch (e: Exception) {
-                    // Design load is best-effort: the cached design
-                    // (or the v0.6.0 fallback) is used instead — but
-                    // the failure is now RECORDED and shown on the
-                    // cashier screen (v0.7.1). v0.7.0 swallowed it,
-                    // so the owner printed the fallback layout
-                    // without knowing the design had failed to load.
-                    designLoadError = "Desain struk gagal dimuat: ${friendlyError(e)}"
                 }
-                val logoRaster = buildReceiptLogoRaster(design)
+                val logoRaster = buildReceiptLogoRaster()
                 // Non-blocking printer warning: a saved printer that is
                 // no longer paired (or none saved at all) must not stop
                 // the cashier — the sale still works, only the receipt
@@ -1868,7 +1819,6 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     // Cache the receipt header/footer + company details
                     // so printing (and reprint) works from saved data.
-                    receiptDesign = design
                     receiptLogoRaster = logoRaster
                     prefs.companyStreet = companyInfo.street.ifEmpty { null }
                     prefs.companyStreet2 = companyInfo.street2.ifEmpty { null }
@@ -1903,15 +1853,6 @@ class MainActivity : Activity() {
                     } else {
                         "Tidak ada sesi POS yang terbuka untuk ${prefs.posConfigName ?: "POS ini"}. " +
                             "Buka dulu sesinya di POS web Odoo, lalu ketuk Muat Ulang."
-                    }
-                    // Which receipt layout is in use (v0.7.1): the
-                    // owner must be able to SEE it, so a failed
-                    // design load is never silent again.
-                    val layoutNote = Receipt.layoutNote(design)
-                    status.text = "${status.text}\n$layoutNote"
-                    val designErr = designLoadError
-                    if (designErr != null) {
-                        status.text = "${status.text}\n$designErr"
                     }
                     if (printerWarning.isNotEmpty()) {
                         status.text = "${status.text}\n$printerWarning"
@@ -2003,10 +1944,11 @@ class MainActivity : Activity() {
                 .show()
         }
 
-        // v0.7.1: reload products, session, receipt design and
-        // printer warning without leaving the cashier. This is the
-        // "Muat Ulang" the no-session message already mentions, and
-        // the way to retry a failed design load.
+        // Reload products, session, company details and printer
+        // warning without leaving the cashier (v0.8.0: the receipt
+        // design is the app's own now, so there is no design load
+        // to retry here). This is the "Muat Ulang" the no-session
+        // message already mentions.
         view.findViewById<Button>(R.id.btn_reload).setOnClickListener {
             status.text = "Memuat ulang…"
             loadData()
@@ -3109,6 +3051,10 @@ class MainActivity : Activity() {
             // server's login/company/config (see showOnboarding).
             showScreen(Routes.ONBOARDING)
         }
+        view.findViewById<Button>(R.id.btn_receipt_design).setOnClickListener {
+            // v0.8.0: the app's own receipt design.
+            showScreen(Routes.RECEIPT_DESIGN)
+        }
         view.findViewById<Button>(R.id.btn_change_icon).setOnClickListener {
             showIconDialog()
         }
@@ -3139,6 +3085,140 @@ class MainActivity : Activity() {
         view.findViewById<Button>(R.id.btn_back).setOnClickListener {
             showScreen(Routes.CASHIER)
         }
+        container.addView(view)
+    }
+
+    /**
+     * "Desain Struk" screen (v0.8.0): the app's OWN receipt
+     * design, replacing the Odoo receipt design (pos.receipt.
+     * design) the v0.7.0-v0.7.2 app rendered from. Switches save
+     * immediately and refresh the live preview; the header/footer
+     * texts are saved by "Simpan" (so a half-typed text is not
+     * stored on every keystroke). "Kembalikan ke Bawaan" restores
+     * the defaults, with the header/footer texts from Odoo's
+     * pos.config (the same values the design was first seeded
+     * with). The preview uses Receipt.previewText with the sample
+     * order and the real store data when available.
+     */
+    private fun showReceiptDesign() {
+        titleView.text = "Desain Struk"
+        val view = inflater.inflate(R.layout.screen_receipt_design, container, false)
+
+        var design = prefs.receiptDesignSettings
+        val swLogo = view.findViewById<Switch>(R.id.sw_logo)
+        val swStoreInfo = view.findViewById<Switch>(R.id.sw_store_info)
+        val swAddress = view.findViewById<Switch>(R.id.sw_address)
+        val swPhone = view.findViewById<Switch>(R.id.sw_phone)
+        val swEmail = view.findViewById<Switch>(R.id.sw_email)
+        val swWebsite = view.findViewById<Switch>(R.id.sw_website)
+        val swCashier = view.findViewById<Switch>(R.id.sw_cashier)
+        val swCustomer = view.findViewById<Switch>(R.id.sw_customer)
+        val swQr = view.findViewById<Switch>(R.id.sw_qr)
+        val swThanks = view.findViewById<Switch>(R.id.sw_thanks)
+        val etHeader = view.findViewById<EditText>(R.id.et_header)
+        val etFooter = view.findViewById<EditText>(R.id.et_footer)
+        val tvPreview = view.findViewById<TextView>(R.id.tv_preview)
+
+        fun refreshPreview() {
+            val info = prefs.currentReceiptInfo().let { current ->
+                // Preview a cashier name when none is logged in yet.
+                if (current.cashierName.isBlank()) current.copy(cashierName = "Kasir") else current
+            }
+            val qrUrl = prefs.serverUrl?.trimEnd('/')?.let { base ->
+                "$base/pos/ticket/validate?access_token=contoh"
+            } ?: "https://contoh-toko.id/pos/ticket/validate?access_token=contoh"
+            tvPreview.text = Receipt.previewText(
+                Receipt.sampleOrder(), "2614-1-000022",
+                prefs.companyName ?: "Distro SaJa", info, design,
+                hasLogo = receiptLogoFile().exists(), qrUrl = qrUrl,
+                width = prefs.paperWidth
+            )
+        }
+
+        fun bind() {
+            swLogo.isChecked = design.showLogo
+            swStoreInfo.isChecked = design.showStoreInfo
+            swAddress.isChecked = design.showAddress
+            swPhone.isChecked = design.showPhone
+            swEmail.isChecked = design.showEmail
+            swWebsite.isChecked = design.showWebsite
+            swCashier.isChecked = design.showCashier
+            swCustomer.isChecked = design.showCustomer
+            swQr.isChecked = design.showQr
+            swThanks.isChecked = design.showThanks
+            etHeader.setText(design.headerText)
+            etFooter.setText(design.footerText)
+            // The per-line toggles only matter when the store info
+            // block is on.
+            val infoOn = design.showStoreInfo
+            swAddress.isEnabled = infoOn
+            swPhone.isEnabled = infoOn
+            swEmail.isEnabled = infoOn
+            swWebsite.isEnabled = infoOn
+            refreshPreview()
+        }
+
+        fun save(d: ReceiptDesignSettings) {
+            design = d
+            prefs.receiptDesignSettings = d
+        }
+
+        swLogo.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showLogo = checked)); refreshPreview()
+        }
+        swStoreInfo.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showStoreInfo = checked)); bind()
+        }
+        swAddress.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showAddress = checked)); refreshPreview()
+        }
+        swPhone.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showPhone = checked)); refreshPreview()
+        }
+        swEmail.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showEmail = checked)); refreshPreview()
+        }
+        swWebsite.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showWebsite = checked)); refreshPreview()
+        }
+        swCashier.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showCashier = checked)); refreshPreview()
+        }
+        swCustomer.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showCustomer = checked)); refreshPreview()
+        }
+        swQr.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showQr = checked)); refreshPreview()
+        }
+        swThanks.setOnCheckedChangeListener { _, checked ->
+            save(design.copy(showThanks = checked)); refreshPreview()
+        }
+
+        view.findViewById<Button>(R.id.btn_save_design).setOnClickListener {
+            save(
+                design.copy(
+                    headerText = etHeader.text.toString(),
+                    footerText = etFooter.text.toString()
+                )
+            )
+            refreshPreview()
+            Toast.makeText(this, "Desain struk disimpan.", Toast.LENGTH_SHORT).show()
+        }
+        view.findViewById<Button>(R.id.btn_reset_design).setOnClickListener {
+            save(
+                ReceiptDesignSettings.defaults(
+                    headerText = prefs.receiptHeader ?: "",
+                    footerText = prefs.receiptFooter ?: ""
+                )
+            )
+            bind()
+            Toast.makeText(this, "Desain struk dikembalikan ke bawaan.", Toast.LENGTH_SHORT).show()
+        }
+        view.findViewById<Button>(R.id.btn_back).setOnClickListener {
+            showScreen(Routes.SETTINGS)
+        }
+
+        bind()
         container.addView(view)
     }
 }

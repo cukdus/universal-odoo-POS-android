@@ -3,6 +3,50 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.8.0 — 6 Desember 2026
+
+- **Desain struk milik aplikasi (keputusan pemilik):** struk v0.7.2
+  sudah sesuai untuk Distro SaJa, tapi pemilik memutuskan
+  ketergantungan pada Receipt Design Odoo harus dihapus — pengguna
+  lain yang tidak memakai modul tambahan Receipt Designer (pihak
+  ketiga) akan mendapat struk yang lebih hancur lagi. Aplikasi kini
+  memakai **desain struknya sendiri** (layout dasar v0.3.0–v0.6.0)
+  dan **tidak lagi membaca `pos.receipt.design` /
+  `pos.receipt.design.block` sama sekali** (`ReceiptDesign.kt`
+  dihapus; grep akhir nol; `classes.dex` tanpa `ReceiptDesign`).
+  Semua perbaikan cetak v0.7.1–v0.7.2 dipertahankan: logo BitImage
+  ESC \* (alpha dihormati), `optOdooString` (tidak pernah "false"),
+  wrap dengan LF, tulis Bluetooth bertahap + drain wait, QR GS ( k
+  dari `access_token` (dilewati bila tidak ada token).
+- **Layar "Desain Struk" di Settings** (baru): toggle Tampilkan
+  logo (ON), Info toko (ON) dengan sub-toggle Alamat (ON) /
+  Telepon (ON) / Email (OFF) / Website (OFF), Kasir (ON),
+  Pelanggan (ON), Kode QR (ON), "Terima kasih" (ON); teks header &
+  footer yang bisa diedit (nilai awal dari `pos.config`
+  `receipt_header` / `receipt_footer`, di-seed sekali saja —
+  setelah itu milik aplikasi, tidak mengikuti perubahan Odoo);
+  **pratinjau teks live** dari struk contoh (data toko asli bila
+  ada; logo/QR tampil sebagai `[Logo]` / `[Kode QR]`); tombol
+  **"Kembalikan ke Bawaan"** dan **Simpan**. Switch menyimpan
+  langsung + memperbarui pratinjau; teks header/footer disimpan
+  lewat tombol Simpan.
+- **Data tetap dari Odoo:** nama toko, alamat, telepon, email,
+  website dari `res.company`; logo dari `res.company` (sekali
+  saja); order (ref, tanggal WIB, kasir, baris, total, bayar,
+  kembalian, pelanggan, `access_token`) seperti sebelumnya.
+  Cetak ulang memakai desain yang sama.
+- **Bug yang diperbaiki saat penulisan ulang:** baris Pajak sempat
+  hilang dari `Receipt.lines()` (helper mati yang selalu
+  mengembalikan 0.0) — kini `lines()` menerima `taxAmount` dan
+  mencetak "Pajak" bila > 0 (tes "receipt shows Pajak when tax > 0"
+  hijau lagi).
+- **Tes:** LogicTests.kt 301 assert, SEMUA LOLOS (bagian desain
+  v0.7.0 diganti tes v0.8.0: default settings, round-trip JSON,
+  JSON kosong/rusak/sebagian, tiap toggle menyembunyikan bloknya,
+  preview tanpa byte ESC, determinisme build).
+- **APK:** `Universal-Odoo-POS-v0.8.0.apk`, 3.911.452 byte,
+  SHA-256 `1698c07f3c5f07a0df9bfa187b258d785c258554749d0e79ffdce56b1eb97633`.
+
 ## v0.7.2 — 6 Desember 2026
 
 - **Logo struk pindah ke ESC \* (Issue a):** printer pemilik tidak

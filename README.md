@@ -66,7 +66,7 @@ kali aplikasi dibuka.
 | Order & pembayaran | `pos.order`, `pos.order.line`, `pos.session`, `pos.payment` |
 | Absensi | `hr.employee`, `hr.attendance` (`employee_id`, `check_in`, `check_out`) |
 | Login PIN kasir | `hr.employee` (`pin` — dibaca untuk di-hash, tidak pernah disimpan mentah) |
-| Desain struk | `pos.receipt.design` + `pos.receipt.design.block` (blok berurutan), `pos.config.receipt_design_id`, logo `res.company` |
+| Desain struk | **Desain milik aplikasi** (Settings > "Desain Struk", tersimpan di Prefs) — data toko tetap dari Odoo: nama/alamat/kontak dari `res.company`, teks header/footer awal dari `pos.config.receipt_header` / `receipt_footer`. `pos.receipt.design` **tidak lagi dibaca** sejak v0.8.0 (modul Receipt Designer pihak ketiga; pemilik Odoo lain mungkin tidak punya) |
 | Harga konsinyasi | `product.supplierinfo` (85% harga jual, per varian bila perlu) |
 
 Catatan harga varian: `product.product.list_price` adalah field terkait
@@ -76,7 +76,17 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.7.2** (6 Des 2026) — logo struk pindah ke ESC \*
+ditulis: **v0.8.0** (6 Des 2026) — struk kini memakai **desain milik
+aplikasi sendiri**, diatur di Settings > "Desain Struk" (toggle logo /
+info toko / alamat / telepon / email / website / kasir / pelanggan /
+QR / "Terima kasih", teks header & footer yang bisa diedit, pratinjau
+teks live, tombol "Kembalikan ke Bawaan"). Ketergantungan pada
+Receipt Design Odoo (`pos.receipt.design`, modul pihak ketiga)
+**dihapus**: pemilik Odoo lain yang tidak memakai modul itu tetap
+mendapat struk yang benar. Data toko (nama, alamat, kontak) tetap
+diambil dari Odoo; teks header/footer Odoo hanya menjadi nilai awal
+desain aplikasi.
+Sebelumnya v0.7.2: logo struk pindah ke ESC \*
 (karena printer pemilik tidak menangani raster GS v 0 — area logo
 tercetak karakter acak di foto v0.7.1), nilai Odoo `false` tidak
 lagi tercetak sebagai baris "false" (`optOdooString`), dan footer
@@ -84,13 +94,11 @@ tidak lagi kehilangan spasi di titik wrap (LF antar baris).
 Sebelumnya v0.7.1: login PIN diperbaiki (daftar
 kasir via `pos.session.load_data`, verifikasi SHA-1), logo struk
 menghormati transparansi PNG, Company Info mengikuti desainer Odoo,
-layar Kasir menampilkan penanda layout struk yang dipakai, print
+print
 Bluetooth ditulis bertahap supaya tidak terpotong, dan blok QR
 kini tercetak dari URL tiket `pos/ticket/validate?access_token=…`.
-Struk dirender dari Receipt Design Odoo ("Standard 80 mm": Logo
-perusahaan, Company Info, Order Info, "Served by" kasir, Customer,
-Order Lines dengan diskon, Separator solid, Total, Payments,
-Change, footer + custom text, QR); login sehari-hari memakai
+Struk dirender dari desain milik aplikasi (bukan lagi Receipt Design
+Odoo); login sehari-hari memakai
 **PIN kasir** (pilih nama + pad numerik, seperti login POS web
 Odoo) dengan "Login dengan password" sebagai fallback.
 Tetap berlaku dari v0.6.0: unit bisnis, POS, dan printer dipilih
@@ -147,15 +155,15 @@ app/src/main/java/id/distrosaja/pos/
   PosOrderDict.kt       # dict sync_from_ui (diskon + pelanggan)
   PendingOrders.kt      # antrean offline (diskon + pelanggan)
   Receipt.kt            # struk ESC/POS (diskon + pelanggan)
-  ReceiptDesign.kt      # desain struk Odoo: blok + parse + kondisi
-  RasterImage.kt        # logo perusahaan -> byte raster ESC/POS (GS v 0)
+  ReceiptDesignSettings.kt  # desain struk milik aplikasi: toggle + teks + JSON
+  BitImage.kt           # logo perusahaan -> bit-image ESC * (alpha dihormati)
   PinLogin.kt           # login PIN kasir: SHA-256, mode login, cache offline
   Attendance.kt         # logika absensi (UTC Odoo <-> WIB, status hari ini)
   Revenue.kt            # agregasi pendapatan per metode bayar
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (304 assert di v0.7.2)
+  tests/LogicTests.kt   # tes logika JVM (301 assert di v0.8.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

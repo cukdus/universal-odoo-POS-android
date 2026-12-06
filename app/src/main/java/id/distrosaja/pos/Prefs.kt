@@ -97,17 +97,34 @@ class Prefs(context: Context) {
         set(value) = prefs.edit().putLong(KEY_CASHIER_EMPLOYEE_ID, value).apply()
 
     /**
-     * Cached receipt design JSON (ReceiptDesign.toJson) for the
-     * chosen POS config (v0.7.0). Used when the design cannot be
-     * reloaded (offline) — the receipt then still follows the
-     * design instead of falling back to the v0.6.0 layout.
+     * The app's OWN receipt design (v0.8.0, see
+     * ReceiptDesignSettings) as one JSON string. v0.7.0-v0.7.2
+     * cached Odoo's pos.receipt.design here instead — that
+     * dependency is removed; the app's design works with plain
+     * Odoo POS.
      */
-    var receiptDesignJson: String
-        get() = prefs.getString(KEY_RECEIPT_DESIGN, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_RECEIPT_DESIGN, value).apply()
+    var receiptDesignSettingsJson: String
+        get() = prefs.getString(KEY_RECEIPT_DESIGN_SETTINGS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_RECEIPT_DESIGN_SETTINGS, value).apply()
 
-    /** Cached receipt design, or null when nothing is cached / corrupt. */
-    fun currentReceiptDesign(): ReceiptDesign? = ReceiptDesign.fromCache(receiptDesignJson)
+    /** The receipt design settings, or the defaults when nothing is saved / corrupt. */
+    var receiptDesignSettings: ReceiptDesignSettings
+        get() = ReceiptDesignSettings.fromJson(receiptDesignSettingsJson)
+        set(value) {
+            receiptDesignSettingsJson = ReceiptDesignSettings.toJson(value).toString()
+        }
+
+    /**
+     * True once the design's header/footer texts have been seeded
+     * from pos.config receipt_header / receipt_footer (v0.8.0).
+     * After seeding, the app's texts are independent: editing
+     * them in the app does not touch Odoo, and changing them in
+     * Odoo does not overwrite the app's texts. Reset when the
+     * company/POS changes so the new config's texts seed again.
+     */
+    var receiptDesignSeeded: Boolean
+        get() = prefs.getBoolean(KEY_RECEIPT_DESIGN_SEEDED, false)
+        set(value) = prefs.edit().putBoolean(KEY_RECEIPT_DESIGN_SEEDED, value).apply()
 
     /**
      * Offline PIN-login cache (v0.7.0): JSON array of PinCacheEntry
@@ -212,7 +229,10 @@ class Prefs(context: Context) {
             .remove(KEY_COMPANY_WEBSITE)
             .remove(KEY_RECEIPT_HEADER)
             .remove(KEY_RECEIPT_FOOTER)
-            .remove(KEY_RECEIPT_DESIGN)
+            // Only the seed flag is reset here (v0.8.0): the new
+            // company's header/footer seed the design again, but
+            // the user's toggles stay.
+            .remove(KEY_RECEIPT_DESIGN_SEEDED)
             .remove(KEY_ONBOARDING_DONE)
             .apply()
     }
@@ -238,7 +258,8 @@ class Prefs(context: Context) {
             .remove(KEY_ONBOARDING_DONE)
             .remove(KEY_CASHIER_NAME)
             .remove(KEY_CASHIER_EMPLOYEE_ID)
-            .remove(KEY_RECEIPT_DESIGN)
+            .remove(KEY_RECEIPT_DESIGN_SETTINGS)
+            .remove(KEY_RECEIPT_DESIGN_SEEDED)
             .remove(KEY_PIN_CACHE)
             .remove(KEY_COMPANY_STREET)
             .remove(KEY_COMPANY_STREET2)
@@ -270,7 +291,8 @@ class Prefs(context: Context) {
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_CASHIER_NAME = "cashier_name"
         private const val KEY_CASHIER_EMPLOYEE_ID = "cashier_employee_id"
-        private const val KEY_RECEIPT_DESIGN = "receipt_design_json"
+        private const val KEY_RECEIPT_DESIGN_SETTINGS = "receipt_design_settings_json"
+        private const val KEY_RECEIPT_DESIGN_SEEDED = "receipt_design_seeded"
         private const val KEY_PIN_CACHE = "pin_cache_json"
         private const val KEY_CUSTOM_LOGO = "custom_logo"
         private const val KEY_COMPANY_STREET = "company_street"
