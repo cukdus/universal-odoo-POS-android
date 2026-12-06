@@ -865,6 +865,87 @@ fun main() {
     val receipt72Text = String(receipt72, Charsets.US_ASCII)
     check("receipt footer words not joined", receipt72Text.contains("tidak dapat\ndikembalikan.") && !receipt72Text.contains("dapatdikembalikan"))
 
+    // ---- v0.8.1: logo trim + centering (photo proof: logo printed
+    // top-LEFT, and a large blank gap to the store info below it) ----
+    // trimTransparent: 20x10 canvas, opaque 5x4 rect at x=5..9,
+    // y=2..5, padding 2 -> cropped to x=3..11 (9 wide), y=0..7
+    // (8 tall); the opaque corner lands at trimmed (2, 2).
+    val trimCanvas = IntArray(20 * 10) { 0x00000000 }
+    for (y in 2..5) for (x in 5..9) trimCanvas[y * 20 + x] = 0xFF000000.toInt()
+    val trimmed = BitImage.trimTransparent(trimCanvas, 20, 10, padding = 2)
+    check(
+        "trim removes transparent borders",
+        trimmed != null && trimmed.width == 9 && trimmed.height == 8 &&
+            trimmed.pixels[2 * 9 + 2] == 0xFF000000.toInt() &&
+            trimmed.pixels[0] == 0x00000000
+    )
+    // Fully transparent -> null (the Logo block is skipped, not
+    // printed as blank space).
+    check("trim fully transparent -> null", BitImage.trimTransparent(IntArray(100) { 0x00000000 }, 10, 10) == null)
+    check("trim empty input -> null", BitImage.trimTransparent(intArrayOf(), 0, 0) == null)
+    check("trim zero width -> null", BitImage.trimTransparent(intArrayOf(0xFF000000.toInt()), 0, 1) == null)
+    // Alpha threshold (same 128 as isBlack): alpha 100 is invisible,
+    // alpha 128 counts as artwork.
+    check(
+        "trim alpha below 128 invisible",
+        BitImage.trimTransparent(intArrayOf(0x64000000), 1, 1) == null
+    )
+    val trimAlpha128 = BitImage.trimTransparent(intArrayOf(0x80000000.toInt()), 1, 1, padding = 0)
+    check(
+        "trim alpha 128 counts",
+        trimAlpha128 != null && trimAlpha128.width == 1 && trimAlpha128.height == 1
+    )
+    // Padding is clamped to the canvas: opaque pixel at (0,0) of a
+    // 10x10 canvas with padding 4 -> 5x5 starting at (0,0).
+    val trimCorner = IntArray(10 * 10) { 0x00000000 }
+    trimCorner[0] = 0xFF000000.toInt()
+    val trimmedCorner = BitImage.trimTransparent(trimCorner, 10, 10, padding = 4)
+    check(
+        "trim padding clamped to canvas",
+        trimmedCorner != null && trimmedCorner.width == 5 && trimmedCorner.height == 5 &&
+            trimmedCorner.pixels[0] == 0xFF000000.toInt()
+    )
+    // An opaque WHITE pixel is artwork too (alpha 255): it must be
+    // kept, not trimmed away as "blank".
+    val trimWhite = IntArray(10 * 10) { 0x00000000 }
+    trimWhite[5 * 10 + 5] = 0xFFFFFFFF.toInt()
+    val trimmedWhite = BitImage.trimTransparent(trimWhite, 10, 10, padding = 0)
+    check(
+        "trim keeps opaque white pixel",
+        trimmedWhite != null && trimmedWhite.width == 1 && trimmedWhite.height == 1 &&
+            trimmedWhite.pixels[0] == 0xFFFFFFFF.toInt()
+    )
+    // Centering: the Logo block must emit ESC a 1 (center) BEFORE the
+    // ESC * image bytes and ESC a 0 (left) AFTER them, before the
+    // store name — at both paper widths. (v0.8.0 emitted the image
+    // with no alignment command, so it printed left-aligned.)
+    fun byteIndexOf(haystack: ByteArray, needle: ByteArray, from: Int = 0): Int {
+        if (needle.isEmpty() || haystack.size < needle.size) return -1
+        outer@ for (i in from..haystack.size - needle.size) {
+            for (j in needle.indices) if (haystack[i + j] != needle[j]) continue@outer
+            return i
+        }
+        return -1
+    }
+    val centerSeq = byteArrayOf(0x1B, 0x61, 0x01)
+    val leftSeq = byteArrayOf(0x1B, 0x61, 0x00)
+    val starSeq = byteArrayOf(0x1B, 0x2A)
+    for (w in listOf(32, 48)) {
+        val builtCentered = Receipt.build(sample, "2614-1-000025", "Distro SaJa", "Distro SaJa", w, sajaInfo, design = seededDesign, logoRaster = fakeLogo, qrUrl = qrUrl)
+        val iCenter = byteIndexOf(builtCentered, centerSeq)
+        val iStar = byteIndexOf(builtCentered, starSeq)
+        val iLeft = byteIndexOf(builtCentered, leftSeq, iStar)
+        val iStore = byteIndexOf(builtCentered, "Distro SaJa".toByteArray(Charsets.US_ASCII))
+        check(
+            "logo centered before image width $w",
+            iCenter >= 0 && iStar > iCenter && iLeft > iStar && iStore > iLeft
+        )
+        // Exactly one line feed between the end of the image bytes
+        // (ESC 2) and the store name: ESC 2, LF, ESC a 0, ESC a 1.
+        val oneFeed = byteArrayOf(0x1B, 0x32, 0x0A, 0x1B, 0x61, 0x00, 0x1B, 0x61, 0x01)
+        check("logo exactly one feed after width $w", byteIndexOf(builtCentered, oneFeed) >= 0)
+    }
+
     println()
     if (failures == 0) {
         println("ALL TESTS PASSED")

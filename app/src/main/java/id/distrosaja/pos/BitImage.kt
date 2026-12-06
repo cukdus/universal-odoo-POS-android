@@ -26,7 +26,65 @@ package id.distrosaja.pos
  * empty array — the caller then skips the Logo block silently
  * rather than printing garbage.
  */
+/** The result of [BitImage.trimTransparent]: the cropped pixel array and its size. */
+data class TrimmedImage(val pixels: IntArray, val width: Int, val height: Int)
+
 object BitImage {
+
+    /**
+     * Crops away the fully transparent borders of an ARGB image:
+     * the bounding box of pixels with alpha >= 128, expanded by
+     * [padding] pixels on each side (clamped to the canvas).
+     * A pixel counts as artwork when its alpha is >= 128 — the
+     * same threshold as [isBlack] — so an opaque WHITE pixel is
+     * kept, not trimmed away as "blank".
+     *
+     * Returns null when there is nothing visible (fully
+     * transparent image, or degenerate input): the caller then
+     * skips the Logo block instead of printing blank space.
+     *
+     * Why (v0.8.1, photo proof): the company logo is a 1920x1600
+     * PNG whose artwork occupies only a band of the canvas (~85%
+     * transparent). Scaling the whole canvas to 45% of the paper
+     * width kept the transparent top/bottom margins, which printed
+     * as a large blank gap between the logo and the store info.
+     * Trimming first makes the scaled image exactly the artwork.
+     */
+    fun trimTransparent(argb: IntArray, width: Int, height: Int, padding: Int = 4): TrimmedImage? {
+        if (width <= 0 || height <= 0 || argb.isEmpty()) return null
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val index = y * width + x
+                if (index >= argb.size) break
+                val alpha = (argb[index] shr 24) and 0xFF
+                if (alpha >= 128) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX < 0) return null // nothing visible
+        val pad = padding.coerceAtLeast(0)
+        val left = (minX - pad).coerceAtLeast(0)
+        val top = (minY - pad).coerceAtLeast(0)
+        val right = (maxX + pad).coerceAtMost(width - 1)
+        val bottom = (maxY + pad).coerceAtMost(height - 1)
+        val outW = right - left + 1
+        val outH = bottom - top + 1
+        val out = IntArray(outW * outH)
+        for (y in 0 until outH) {
+            for (x in 0 until outW) {
+                out[y * outW + x] = argb[(top + y) * width + (left + x)]
+            }
+        }
+        return TrimmedImage(out, outW, outH)
+    }
 
     fun encode(argb: IntArray, width: Int, height: Int): ByteArray {
         if (width <= 0 || height <= 0 || argb.isEmpty()) return ByteArray(0)

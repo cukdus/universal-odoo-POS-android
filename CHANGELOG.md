@@ -3,6 +3,34 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.8.1 — 6 Desember 2026
+
+- **Logo struk di tengah + jarak ke info toko dipangkas (foto struk
+  order 260-1-000007):** (a) `Receipt.build` kini membungkus blok
+  Logo dengan `ESC a 1` (center) sebelum dan `ESC a 0` (left)
+  sesudah gambar — v0.8.0 mengirim gambar tanpa perintah alignment
+  sama sekali, jadi ESC * mencetak di posisi kiri (init ESC @
+  mereset alignment ke kiri). Pola yang sama sudah terbukti di
+  printer ini: blok QR memakai alignCenter dan tercetak di tengah.
+  Berlaku di kedua lebar kertas (58mm/384 dot, 80mm/576 dot).
+  (b) Logo kini di-TRIM dulu (`BitImage.trimTransparent`, baru):
+  bounding box piksel alpha >= 128 + padding kecil, SEBELUM
+  di-scale ke 45% lebar kertas — logo perusahaan adalah PNG
+  1920x1600 yang artwork-nya hanya menempati sebagian kanvas
+  (~85% transparan), dan me-scale seluruh kanvas membuat margin
+  transparan tercetak sebagai jarak kosong yang jauh ke info toko.
+  Gambar yang sepenuhnya transparan -> blok Logo dilewati (bukan
+  ruang kosong). Satu `feed(1)` setelah gambar dipertahankan —
+  itu satu-satunya baris kosong yang dibutuhkan.
+- **Tes:** LogicTests.kt 313 assert, SEMUA LOLOS (301 + 12 baru:
+  trim — border transparan hilang, artwork utuh, transparan penuh
+  -> null, ambang alpha 128, padding ter-clamp, piksel putih opaque
+  dipertahankan; centering — urutan byte ESC a 1 -> ESC * ->
+  ESC a 0 -> nama toko di lebar 32 dan 48; tepat satu LF antara
+  akhir gambar (ESC 2) dan nama toko).
+- **APK:** `Universal-Odoo-POS-v0.8.1.apk`, 3.915.548 byte,
+  SHA-256 `ee908142f006b9470cdf42c08fa78c7031bf9bedc016499a48ba54c78f0c3d83`.
+
 ## v0.8.0 — 6 Desember 2026
 
 - **Desain struk milik aplikasi (keputusan pemilik):** struk v0.7.2

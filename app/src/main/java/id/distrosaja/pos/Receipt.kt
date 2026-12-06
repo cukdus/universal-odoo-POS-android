@@ -211,8 +211,16 @@ object Receipt {
             when (line) {
                 is ReceiptLine.Logo -> {
                     // hasLogo guarantees logoRaster is non-null here.
+                    // v0.8.1: center the image (ESC * prints at the
+                    // current alignment, which is left after init —
+                    // the v0.8.0 logo printed top-LEFT, photo proof).
+                    // The QR block uses the same pattern and prints
+                    // centered on this printer. Restore left alignment
+                    // afterwards so the following blocks are unaffected.
+                    esc.alignCenter()
                     esc.rasterImage(logoRaster!!)
                     esc.feed(1)
+                    esc.alignLeft()
                 }
                 is ReceiptLine.Center -> {
                     esc.alignCenter()

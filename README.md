@@ -76,7 +76,10 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.8.0** (6 Des 2026) — struk kini memakai **desain milik
+ditulis: **v0.8.1** (6 Des 2026) — logo struk kini **di tengah** dan
+**border transparannya dipangkas** sebelum di-scale, jadi tidak ada
+lagi jarak kosong yang jauh ke info toko (foto struk order
+260-1-000007). Struk memakai **desain milik
 aplikasi sendiri**, diatur di Settings > "Desain Struk" (toggle logo /
 info toko / alamat / telepon / email / website / kasir / pelanggan /
 QR / "Terima kasih", teks header & footer yang bisa diedit, pratinjau
@@ -163,7 +166,7 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (301 assert di v0.8.0)
+  tests/LogicTests.kt   # tes logika JVM (313 assert di v0.8.1)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

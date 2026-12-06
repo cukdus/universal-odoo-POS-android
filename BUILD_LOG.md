@@ -1340,3 +1340,68 @@ custom text, QR asli tercetak) — tersisa 3 cacat:
   tampilan layar Desain Struk di HP, pratinjau vs hasil cetak
   nyata, toggle logo off/on lalu cetak, dan seed header/footer
   dari pos.config pada instalasi baru.
+
+### v0.8.1 — rencana (6 Des 2026, dari foto struk order 260-1-000007)
+
+Pemilik: struk sudah OK secara keseluruhan, TAPI logo tidak di
+tengah (tercetak di kiri atas) dan jarak logo ke info toko terlalu
+jauh. Isi lain sudah benar — jangan diubah.
+
+Rencana (Superpowers: brainstorm -> plan -> TDD -> verifikasi):
+1. Akar masalah 1 (logo kiri): Receipt.build cabang Logo hanya
+   memanggil esc.rasterImage() + feed(1) tanpa perintah alignment;
+   init() (ESC @) mereset alignment ke kiri, dan ESC * mencetak di
+   posisi horizontal saat itu. Bukti pola perbaikan sudah bekerja
+   di printer ini: blok QR memakai alignCenter() sebelum qrCode()
+   dan QR tercetak di tengah di foto yang sama. Perbaikan: bungkus
+   gambar dengan alignCenter() sebelum dan alignLeft() sesudah
+   (pulihkan alignment agar blok berikutnya tidak terpengaruh).
+   Harus jalan di kedua lebar kertas (58mm/384 dot, 80mm/576 dot)
+   — ESC a berlaku untuk grafik, bukan hanya teks.
+2. Akar masalah 2 (jarak jauh): buildReceiptLogoRaster() di
+   MainActivity me-scale SELURUH kanvas 1920x1600 ke 45% lebar
+   kertas (~259x216 dot), padahal artwork hanya menempati sebagian
+   kanvas (~85% transparan). Margin transparan bawah (dan atas)
+   tercetak sebagai baris dot kosong. Perbaikan: TRIM border
+   transparan dulu (bounding box piksel alpha >= 128, padding
+   kecil) SEBELUM di-scale; gambar yang sepenuhnya transparan
+   -> lewati blok Logo (jangan cetak ruang kosong). feed(1) setelah
+   gambar dipertahankan — itu satu-satunya baris kosong yang
+   dibutuhkan (slice terakhir sudah maju melewati baris dot
+   terakhir lewat LF-nya sendiri).
+3. TDD dulu: tes trim (border transparan hilang, artwork utuh,
+   gambar transparan penuh -> null, ambang alpha 128), tes
+   centering di Receipt.build pada lebar 32 dan 48 (urutan byte:
+   ESC a 1 -> ESC * -> ESC a 0 -> nama toko), tes tepat satu LF
+   antara akhir gambar (ESC 2) dan nama toko.
+4. Versi 0.8.1 / versionCode 12 (build.gradle.kts +
+   manual-build/build.sh); README, CHANGELOG, BUILD_LOG.
+5. Verifikasi: LogicTests hijau, build.sh, badging (sdk 26 /
+   target 34, versionCode 12, versionName 0.8.1), apksigner verify.
+
+### v0.8.1 — hasil (6 Des 2026)
+
+- Selesai sesuai rencana di atas. Yang berubah: BitImage.kt
+  (baru: TrimmedImage + trimTransparent, ambang alpha 128 sama
+  seperti isBlack, padding default 4, clamp ke kanvas),
+  Receipt.kt (cabang Logo: alignCenter -> rasterImage -> feed(1)
+  -> alignLeft), MainActivity.buildReceiptLogoRaster() (trim
+  sebelum scale; null bila sepenuhnya transparan -> blok Logo
+  dilewati).
+- Tes: LogicTests.kt 313 assert, SEMUA LOLOS (301 + 12 baru
+  v0.8.1). Tes ditulis dulu dan gagal compile (trimTransparent
+  belum ada) sebelum implementasi — merah lalu hijau.
+- Build: APK 3.915.548 byte,
+  SHA-256 ee908142f006b9470cdf42c08fa78c7031bf9bedc016499a48ba54c78f0c3d83.
+  aapt2 dump badging: versionCode 12, versionName 0.8.1,
+  sdkVersion 26, targetSdkVersion 34. apksigner verify: Verifies.
+  classes.dex berisi trimTransparent. Catatan: log build
+  menampilkan satu stack trace internal R8 ("Should never be
+  called") di tengah proses d8 seperti di v0.8.0 — non-fatal,
+  build berlanjut sampai DONE.
+- Belum diverifikasi dari VM (butuh perangkat + printer pemilik):
+  logo benar-benar tercetak di tengah dan jarak ke info toko
+  sudah dekat di kertas. Bila ESC a ternyata tidak memengaruhi
+  ESC * di printer ini (QR yang tercetak di tengah adalah GS ( k,
+  bukan ESC *), langkah berikut adalah memberi offset kiri
+  (paperDots - imageDots) / 2 pada bitmap sebelum encode.

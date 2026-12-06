@@ -1245,6 +1245,14 @@ class MainActivity : Activity() {
      * 45% of the paper width in dots at 203 dpi (80mm ~ 576 dots,
      * 58mm ~ 384 dots) — the width the owner's approved v0.7.2
      * receipt used.
+     *
+     * v0.8.1: the transparent borders are TRIMMED first
+     * (BitImage.trimTransparent) — the company logo is a 1920x1600
+     * PNG whose artwork occupies only a band of the canvas, and
+     * scaling the whole canvas kept the transparent margins as a
+     * large blank gap below the logo (photo proof, order
+     * 260-1-000007). A fully transparent logo returns null, so the
+     * Logo block is skipped instead of printing blank space.
      */
     private fun buildReceiptLogoRaster(): ByteArray? {
         val file = receiptLogoFile()
@@ -1253,14 +1261,22 @@ class MainActivity : Activity() {
             val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
             val paperDots = if (prefs.paperWidth == 48) 576 else 384
             val targetWidth = (paperDots * 45 / 100).coerceAtLeast(32)
-            val scaled = if (bitmap.width != targetWidth) {
-                val ratio = targetWidth.toFloat() / bitmap.width
+            val full = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(full, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            val trimmed = BitImage.trimTransparent(full, bitmap.width, bitmap.height)
+                ?: return null
+            val trimmedBitmap = Bitmap.createBitmap(
+                trimmed.pixels, trimmed.width, trimmed.height,
+                Bitmap.Config.ARGB_8888
+            )
+            val scaled = if (trimmedBitmap.width != targetWidth) {
+                val ratio = targetWidth.toFloat() / trimmedBitmap.width
                 Bitmap.createScaledBitmap(
-                    bitmap, targetWidth,
-                    (bitmap.height * ratio).toInt().coerceAtLeast(1), true
+                    trimmedBitmap, targetWidth,
+                    (trimmedBitmap.height * ratio).toInt().coerceAtLeast(1), true
                 )
             } else {
-                bitmap
+                trimmedBitmap
             }
             val pixels = IntArray(scaled.width * scaled.height)
             scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
