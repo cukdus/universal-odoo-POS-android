@@ -3,6 +3,44 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.7.0 — 6 Desember 2026
+
+- **Struk dari Receipt Design Odoo ("Standard 80 mm"):** struk
+  dirender blok demi blok dari desain yang terhubung ke POS config
+  (`pos.config receipt_design_id` -> `pos.receipt.design` +
+  `pos.receipt.design.block`, urut sequence) — Logo perusahaan
+  (raster ESC/POS dari logo `res.company`, lebar 45% kertas),
+  Company Info, config_header, Separator dashed/solid sesuai blok,
+  Order Info ("Order <ref>" + tanggal dd/MM/yyyy HH:mm WIB),
+  Cashier ("Served by <nama>"), Customer (nama/alamat/Tel/Tax ID,
+  hanya bila ada pelanggan), Order Lines (qty x harga satuan
+  (-diskon%) + total baris), Tax Breakdown (satu baris "Pajak"
+  bila pajak > 0), Total (bold), Payments (nama metode +
+  tendered), Change Due (hanya bila ada kembalian), config_footer,
+  Custom Text verbatim ("Thank you for your purchase! Open Every
+  Day 09.00 - 21.00"). Desain di-cache di Prefs (offline tetap
+  pakai desain); bila desain tidak termuat, dipakai layout v0.6.0.
+  **Blok QR dilewati:** pos.order tidak punya URL portal
+  (access_url "#") sehingga tidak ada yang bisa di-encode — bukan
+  QR palsu. Tidak ada nilai Distro SaJa yang di-hardcode.
+- **Login PIN kasir (seperti login POS web Odoo):** buka aplikasi
+  berikutnya menampilkan daftar karyawan aktif + pad numerik —
+  pilih nama, masukkan PIN. Panggilan API tetap memakai akun
+  service yang tersimpan; PIN hanya mengidentifikasi siapa yang
+  menjaga kasir (nama dipakai di struk "Served by" dan ditandai
+  "— Anda" di Absensi). PIN mentah tidak pernah disimpan/di-log:
+  yang disimpan hanya hash SHA-256 ("<employeeId>:<pin>") untuk
+  login offline; kasir tanpa hash tersimpan butuh internet.
+  Kasir tanpa PIN tampil "Belum ada PIN" dan tidak bisa login PIN.
+  PIN salah: pesan jelas, field dibersihkan, boleh coba lagi
+  (tanpa lockout, seperti POS web). **"Login dengan password"**
+  tetap ada (layar PIN + Settings) sebagai fallback pemilik;
+  **"Ganti Kasir"** di layar Kasir mengganti kasir dengan satu
+  ketukan. Alur onboarding pertama (URL server -> login password
+  -> unit bisnis/POS -> printer) tidak berubah.
+- **APK:** `app-debug.apk` — 3.882.698 byte, SHA-256
+  `af8e7057246c362693508f04239b53124b15010a060bfe1a4783d6f25027084b`.
+
 ## v0.6.0 — 6 Desember 2026
 
 - **Struk ala POS web Odoo:** nama perusahaan tebal rata tengah,

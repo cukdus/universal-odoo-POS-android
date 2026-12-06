@@ -760,3 +760,142 @@ Plan:
 - README.md: catatan singkat bahwa PNG ikon adalah artifact
   generate (build.sh membuatnya bila hilang; tidak di-commit karena
   jalur push GitHub teks saja).
+
+## 2026-12-06 — v0.7.0: struk dari Receipt Design Odoo + login PIN kasir (plan, Superpowers)
+
+### 1. Brainstorm — dua permintaan pemilik (uji v0.6.0)
+- Struk harus mengikuti desain yang Hana pakai di Odoo:
+  https://distrosaja.id/odoo/action-824/1 = "Receipt Designs"
+  (pos.receipt.design). Dipakai: **"Standard 80 mm" (id 1, default
+  config 1)** — desain ke-2 "test standar 80mm" (id 2) JANGAN dipakai.
+- Login harus seperti https://distrosaja.id/pos/ui/1/login — pilih
+  kasir + masukkan PIN, bukan username/password.
+
+### 2. Riset (read-only via Odoo Direct, terverifikasi 6 Des 2026)
+- Desain id 1: paper 80mm, width_mm 72, logo_width_pct 45, font
+  condensed 10, render_mode blocks, default_config_ids [1],
+  logo (desain) kosong. pos.config 1: receipt_design_id [1,
+  'Standard 80 mm'], use_custom_receipt True, receipt_header kosong,
+  receipt_footer "Barang yang sudah dibeli tidak dapat dikembalikan."
+- 18 blok berurutan: Logo (center), Company Info (center), POS
+  Header Text / config_header (center), Separator (dashed), Order
+  Info (left), Cashier (left), Customer (left, has_customer),
+  Separator (dashed), Order Lines (left, show_discount=true,
+  show_unit_price=true, show_product_code=false), Separator
+  (solid), Tax Breakdown (has_taxes), Total (bold), Payments,
+  Change Due (has_change), Separator (dashed), POS Footer Text /
+  config_footer (center), Custom Text (center, "Thank you for your
+  purchase!\nOpen Every Day\n09.00 - 21.00"), QR Code (center,
+  qr_source portal).
+- Preview (preview_html) memberi format pastinya: header perusahaan
+  (nama, jalan, "65119 Malang", "Tel: +6285196167726"), "Order
+  00042-001-0001" + "06/12/2026 18:58", "Served by <nama kasir>",
+  pelanggan (nama/alamat/Tax ID bila ada), baris "nama / qty x Rp
+  harga satuan (-10%) / total baris", "Tax 15% (A) on Rp 83.91 /
+  Rp 12.59", "TOTAL", "Cash / Rp 260.00", "Change / Rp 9.50",
+  footer, custom text. (Preview memakai data demo — yang dipakai
+  strukturnya, bukan nilainya.)
+- Logo perusahaan ADA di res.company (logo base64 ~100 KB) — blok
+  Logo bisa dicetak sebagai raster ESC/POS (GS v 0).
+- QR Code TIDAK bisa diisi: pos.order.access_url bernilai "#" untuk
+  semua order — tidak ada URL portal yang bisa di-encode. Blok QR
+  dilewati (dicatat di sini; bukan QR palsu).
+- Tax Breakdown: data per-tarif tidak tersedia saat cetak (aplikasi
+  mengirim amount_tax 0.0; tidak ada pajak terkonfigurasi) — bila
+  tax > 0, dicetak satu baris "Pajak" total seperti v0.6.0.
+- hr.employee punya field `pin` (char); kedua karyawan aktif
+  (Kasir Distro id 4, cukdus id 1) SUDAH punya PIN (diverifikasi
+  lewat domain pin != False, tanpa pernah membaca nilai PIN).
+- Label blok mengikuti desain Odoo (bahasa Inggris: "Order",
+  "Served by", "TOTAL", "Change") karena itulah yang dirender
+  desainnya; teks custom dari blok Text dicetak verbatim.
+
+### 3. Plan
+- Baru: `ReceiptDesign.kt` (pure) — model blok + desain, parse dari
+  JSON search_read, evaluasi kondisi (always/has_customer/has_taxes/
+  has_change), dan `Receipt.buildWithDesign(...)` yang merender
+  blok demi blok sesuai urutan sequence. `Receipt.build(...)`
+  v0.6.0 dipertahankan sebagai fallback bila desain tidak termuat
+  (offline / config tanpa desain).
+- Baru: `RasterImage.kt` (pure) — ARGB IntArray -> byte raster
+  ESC/POS (GS v 0, threshold 128) untuk blok Logo; scaling bitmap
+  dilakukan di MainActivity (Bitmap.createScaledBitmap), encode-nya
+  murni dan teruji JVM.
+- Baru: `PinLogin.kt` (pure) — SHA-256 (MessageDigest), hash PIN =
+  sha256("<employeeId>:<pin>"), verify, mode login (PIN vs
+  password), encode/decode cache karyawan+hash untuk offline.
+  PIN mentah tidak pernah disimpan/di-log; yang disimpan hanya hash.
+- EscPos: `separator(style)` ("dashed" = "-", "solid" = "=") dan
+  `rasterImage(bytes)`.
+- Attendance: `formatWibShort` ("dd/MM/yyyy HH:mm") untuk blok
+  Order Info.
+- PendingOrder: tambah `partnerPhone`, `partnerAddress` (default ""
+  — order antrean lama tetap bisa di-decode).
+- MainActivity: loadData() memuat desain struk (pos.config
+  receipt_design_id -> pos.receipt.design + blocks) + logo
+  perusahaan (bila ada blok Logo) dan men-cache-nya (desain JSON di
+  Prefs, logo di filesDir/receipt_logo.png); pembayaran/retry
+  memakai buildWithDesign bila desain ada. showLogin() bercabang:
+  kredensial service tersimpan + setup selesai -> layar PIN;
+  selebihnya login password seperti biasa. Layar PIN baru
+  (screen_pin_login.xml): daftar karyawan + pad numerik + tombol
+  Masuk + "Login dengan password". Ganti Kasir dari layar Kasir
+  (kedua layout) -> layar PIN. Settings tambah "Login dengan
+  Password" (fallback pemilik). Absensi menandai kasir yang login
+  dengan " — Anda".
+- TDD dulu: tes render blok (urutan, kondisi, separator solid,
+  diskon inline, custom text verbatim, QR dilewati, fallback),
+  tes raster, tes PIN (vektor SHA-256, benar/salah, tanpa PIN,
+  cache offline), tes mode login. Baru sambung UI, lalu build +
+  badging.
+
+### 4. Hasil build
+- TDD dulu: 234 assert JVM hijau (177 lama + 57 baru: 30 Receipt
+  Design/render + 5 RasterImage + 3 separator + 3 formatWibShort +
+  2 PendingOrders partner + 13 PinLogin + 1 kondisi). Tiga tes
+  sempat gagal saat pertama jalan dan diperbaiki di sisi TES
+  (bukan kode): pemisah di struk mengandung byte perintah ESC
+  alignment sehingga dicek dengan `contains` bukan persamaan
+  baris penuh; kasus "tanpa kembalian" memakai order contoh yang
+  ternyata punya kembalian Rp40.000, jadi dipakai copy dengan
+  change 0.
+- APK: `app/build/outputs/apk/debug/app-debug.apk` — 3.882.698
+  byte, SHA-256
+  af8e7057246c362693508f04239b53124b15010a060bfe1a4783d6f25027084b.
+  `apksigner verify` lolos. Badging: package
+  `id.distrosaja.pos`, versionCode 8, versionName 0.7.0,
+  sdkVersion '26', targetSdkVersion '34', icon adaptive.
+  `PinLogin`, `ReceiptDesign`, `RasterImage`, `showPinLogin`,
+  `buildWithDesign`, `buildReceiptBytes` terkonfirmasi di
+  classes.dex; `res/layout/screen_pin_login.xml` ada di APK;
+  "Ganti Kasir" dan "Login dengan Password" terkonfirmasi di
+  xmltree layout kasir/settings.
+- Satu jejak R8 ("Should never be called") muncul di log build
+  saat langkah d8, sama seperti build sebelumnya — build tetap
+  selesai (exit 0) dan classes.dex terisi; bukan error.
+- Yang TIDAK dilakukan (sesuai batas): tidak satu pun
+  order/payment/session/attendance dibuat atau ditutup di produksi
+  (riset hanya search_read/fields_get/read); tidak ada nilai PIN
+  atau password yang dicetak/di-log/disimpan — PIN hanya dibaca ke
+  memori untuk di-hash; tidak ada yang dipublikasikan; tidak ada
+  GitHub release (pemilik menunda); package name dan debug
+  keystore tidak berubah.
+- Yang masih belum ada / belum bisa diverifikasi dari VM:
+  tampilan layar PIN dan struk cetak dari desain di printer fisik,
+  login PIN offline, pergantian kasir di tablet — semuanya baru
+  bisa dipastikan lewat uji pemilik di perangkat. Tetap belum ada
+  vs POS web: diskon global, multi-pembayaran, edit/refund order,
+  piutang pelanggan, stok di tile, scan barcode via kamera, tutup
+  sesi dari aplikasi (sengaja), polish Figma.
+- Alur uji pemilik: (1) Tutup aplikasi lalu buka lagi — harus
+  mendarat di layar PIN (daftar kasir), bukan login password.
+  (2) Ketuk "Kasir Distro", masukkan PIN -> langsung ke Kasir;
+  nama kasir tampil di Absensi dengan "— Anda". (3) Buat satu
+  penjualan kecil, bayar tunai — bandingkan struk cetak dengan
+  desain "Standard 80 mm" di Odoo: logo di atas, alamat + Tel,
+  "Order <ref>" + tanggal dd/MM/yyyy HH:mm WIB, "Served by
+  <nama>", baris "2 x Rp... (-10%)", separator solid "=" sebelum
+  TOTAL, "Cash" + tendered, "Change" + kembalian, footer config,
+  "Thank you for your purchase! Open Every Day 09.00 - 21.00".
+  (4) "Ganti Kasir" -> kembali ke layar PIN; pilih kasir lain.
+  (5) PIN salah -> pesan "PIN salah", boleh coba lagi.

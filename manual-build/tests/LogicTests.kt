@@ -14,6 +14,9 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/PendingOrders.kt \
  *     app/src/main/java/id/distrosaja/pos/PosOrderDict.kt \
  *     app/src/main/java/id/distrosaja/pos/Receipt.kt \
+ *     app/src/main/java/id/distrosaja/pos/ReceiptDesign.kt \
+ *     app/src/main/java/id/distrosaja/pos/RasterImage.kt \
+ *     app/src/main/java/id/distrosaja/pos/PinLogin.kt \
  *     app/src/main/java/id/distrosaja/pos/LaunchRoute.kt \
  *     app/src/main/java/id/distrosaja/pos/Attendance.kt \
  *     app/src/main/java/id/distrosaja/pos/Revenue.kt \
@@ -439,6 +442,157 @@ fun main() {
     val receipt60BareText = String(receipt60Bare, Charsets.US_ASCII)
     check("receipt default info has no Kasir line", !receipt60BareText.contains("Kasir:"))
     check("receipt default info has No. Struk", receipt60BareText.contains("No. Struk: 2614-1-000023"))
+
+    // ---- Receipt v0.7.0: design-driven rendering ----
+    // The real "Standard 80 mm" design (pos.receipt.design id 1):
+    // 18 blocks, verified read-only 6 Des 2026.
+    val designJson = JSONObject().apply {
+        put("id", 1)
+        put("name", "Standard 80 mm")
+        put("width_mm", 72)
+        put("logo_width_pct", 45)
+    }
+    fun blockJson(id: Long, seq: Int, type: String, name: String) = JSONObject().apply {
+        put("id", id)
+        put("name", name)
+        put("sequence", seq)
+        put("block_type", type)
+        put("align", if (type in listOf("logo", "company_info", "config_header", "config_footer", "text", "qrcode")) "center" else "left")
+        put("bold", type == "total")
+        put("separator_style", if (type == "separator" && seq == 100) "solid" else "dashed")
+        put("content", if (type == "text") "Thank you for your purchase!\nOpen Every Day\n09.00 - 21.00" else "")
+        put("show_discount", true)
+        put("show_unit_price", true)
+        put("show_product_code", false)
+        put(
+            "condition", when (type) {
+                "customer" -> "has_customer"
+                "tax_summary" -> "has_taxes"
+                "change" -> "has_change"
+                else -> "always"
+            }
+        )
+    }
+    val blockTypes = listOf(
+        "logo" to 10, "company_info" to 20, "config_header" to 30, "separator" to 40,
+        "order_info" to 50, "cashier" to 60, "customer" to 70, "separator" to 80,
+        "lines" to 90, "separator" to 100, "tax_summary" to 110, "total" to 120,
+        "payments" to 130, "change" to 140, "separator" to 150, "config_footer" to 160,
+        "text" to 170, "qrcode" to 180
+    )
+    val blockRows = org.json.JSONArray()
+    for ((index, pair) in blockTypes.withIndex()) {
+        blockRows.put(blockJson((index + 1).toLong(), pair.second, pair.first, pair.first))
+    }
+    val design = ReceiptDesign.fromJson(designJson, blockRows)
+    check("design parse id+name", design.id == 1L && design.name == "Standard 80 mm")
+    check("design parse block count", design.blocks.size == 18)
+    check("design blocks sorted by sequence", design.blocks.map { it.sequence } == design.blocks.map { it.sequence }.sorted())
+    check("design solid separator at 100", design.blocks.first { it.sequence == 100 }.separatorStyle == "solid")
+    check("design custom text content", design.blocks.first { it.blockType == "text" }.content.contains("Open Every Day"))
+    check("design condition customer", !design.blocks.first { it.blockType == "customer" }.isVisible(false, false, false))
+    check("design condition customer visible", design.blocks.first { it.blockType == "customer" }.isVisible(true, false, false))
+    check("design condition tax hidden", !design.blocks.first { it.blockType == "tax_summary" }.isVisible(false, false, false))
+    check("design condition change hidden", !design.blocks.first { it.blockType == "change" }.isVisible(false, false, false))
+    check("design condition always visible", design.blocks.first { it.blockType == "total" }.isVisible(false, false, false))
+    check("design condition unknown visible", ReceiptBlock(99L, "x", 1, "text", "left", false, "dashed", "", true, true, false, "bogus").isVisible(false, false, false))
+    val designRoundTrip = ReceiptDesign.fromCache(ReceiptDesign.toJson(design).toString())
+    check("design json round-trip", designRoundTrip != null && designRoundTrip.blocks.size == 18 && designRoundTrip.logoWidthPct == 45)
+    check("design cache bad json -> null", ReceiptDesign.fromCache("bukan json") == null)
+    check("design cache blank -> null", ReceiptDesign.fromCache("") == null)
+
+    // Full render: order with customer + discount + change, no tax.
+    val orderDesign = orderDisc.copy(
+        partnerPhone = "+6281234567890",
+        partnerAddress = "Jl. Merdeka 1\nMalang",
+        partnerVat = ""
+    )
+    val fakeLogo = RasterImage.encode(intArrayOf(0xFF000000.toInt()), 1, 1)
+    val receipt70 = Receipt.buildWithDesign(orderDesign, "2614-1-000021", "Distro SaJa", 32, sajaInfo, design, fakeLogo, 0.0)
+    val receipt70Text = String(receipt70, Charsets.US_ASCII)
+    check("design receipt has Order ref + short WIB date", receipt70Text.contains("Order 2614-1-000021") && receipt70Text.contains("06/12/2026 17:00"))
+    check("design receipt has Served by", receipt70Text.contains("Served by") && receipt70Text.contains("Kasir Distro"))
+    check("design receipt has customer + phone", receipt70Text.contains("Rusmiasih") && receipt70Text.contains("Tel: +6281234567890"))
+    check("design receipt has customer address", receipt70Text.contains("Jl. Merdeka 1"))
+    check("design receipt line discount inline", receipt70Text.contains("(-10%)") && receipt70Text.contains("Rp243.000"))
+    check("design receipt has solid separator", receipt70Text.contains("=".repeat(32)))
+    check("design receipt has dashed separator", receipt70Text.contains("-".repeat(32)))
+    check("design receipt has TOTAL + method + change", receipt70Text.contains("TOTAL") && receipt70Text.contains("Cash") && receipt70Text.contains("Rp350.000") && receipt70Text.contains("Change") && receipt70Text.contains("Rp40.000"))
+    check("design receipt has footer + custom text", receipt70Text.contains("Barang yang sudah dibeli") && receipt70Text.contains("Thank you for your purchase!") && receipt70Text.contains("Open Every Day") && receipt70Text.contains("09.00 - 21.00"))
+    check("design receipt has no v0.6.0 labels", !receipt70Text.contains("No. Struk:") && !receipt70Text.contains("Kasir:") && !receipt70Text.contains("Terima kasih"))
+    check("design receipt no Pajak when tax 0", !receipt70Text.contains("Pajak"))
+    check("design receipt logo raster present", receipt70Text.contains("\u001Dv0"))
+    check("design receipt ends with cut", receipt70[receipt70.size - 3] == 0x1D.toByte() && receipt70[receipt70.size - 2] == 0x56.toByte())
+    // No customer / no change / no logo: conditional blocks skipped.
+    // (sampleOrder has change Rp40.000, so the no-change case needs a copy with change 0.)
+    val orderNoChange = order.copy(change = 0.0, tendered = 310000.0)
+    val receipt70Plain = Receipt.buildWithDesign(orderNoChange, "2614-1-000020", "Distro SaJa", 32, sajaInfo, design, null, 0.0)
+    val receipt70PlainText = String(receipt70Plain, Charsets.US_ASCII)
+    check("design receipt skips customer block", !receipt70PlainText.contains("Rusmiasih") && !receipt70PlainText.contains("Tel:"))
+    check("design receipt skips change block", !receipt70PlainText.contains("Change"))
+    check("design receipt skips logo block", !receipt70PlainText.contains("\u001Dv0"))
+    check("design receipt still has order + total", receipt70PlainText.contains("Order 2614-1-000020") && receipt70PlainText.contains("TOTAL"))
+    // Tax > 0: single Pajak line (per-rate breakdown unavailable at print time).
+    val receipt70Tax = Receipt.buildWithDesign(order, "2614-1-000022", "Distro SaJa", 32, sajaInfo, design, null, 5000.0)
+    check("design receipt shows Pajak when tax > 0", String(receipt70Tax, Charsets.US_ASCII).contains("Pajak") && String(receipt70Tax, Charsets.US_ASCII).contains("Rp5.000"))
+
+    // ---- RasterImage (v0.7.0) ----
+    val black1x1 = RasterImage.encode(intArrayOf(0xFF000000.toInt()), 1, 1)
+    check(
+        "raster 1x1 black header+data",
+        black1x1.size == 9 && black1x1[0] == 0x1D.toByte() && black1x1[1] == 0x76.toByte() &&
+            black1x1[2] == 0x30.toByte() && black1x1[3] == 0x00.toByte() &&
+            black1x1[4] == 0x01.toByte() && black1x1[5] == 0x00.toByte() &&
+            black1x1[6] == 0x01.toByte() && black1x1[7] == 0x00.toByte() &&
+            black1x1[8] == 0x80.toByte()
+    )
+    val white1x1 = RasterImage.encode(intArrayOf(0xFFFFFFFF.toInt()), 1, 1)
+    check("raster 1x1 white is zero byte", white1x1.size == 9 && white1x1[8] == 0x00.toByte())
+    val wide16 = RasterImage.encode(IntArray(16) { 0xFF000000.toInt() }, 16, 1)
+    check("raster 16 wide is 2 bytes per row", wide16.size == 10 && wide16[4] == 0x02.toByte() && wide16[8] == 0xFF.toByte() && wide16[9] == 0xFF.toByte())
+    check("raster empty input", RasterImage.encode(intArrayOf(), 0, 0).isEmpty())
+    check("raster grey threshold", RasterImage.encode(intArrayOf(0xFF808080.toInt()), 1, 1)[8] == 0x00.toByte())
+
+    // ---- EscPos separator styles (v0.7.0) ----
+    val sepSolid = EscPos(32).apply { separator("solid") }.bytes()
+    check("escpos solid separator", String(sepSolid, Charsets.US_ASCII).trim() == "=".repeat(32))
+    val sepDashed = EscPos(32).apply { separator("dashed") }.bytes()
+    check("escpos dashed separator", String(sepDashed, Charsets.US_ASCII).trim() == "-".repeat(32))
+    val sepUnknown = EscPos(32).apply { separator("bogus") }.bytes()
+    check("escpos unknown separator falls back to dashed", String(sepUnknown, Charsets.US_ASCII).trim() == "-".repeat(32))
+
+    // ---- Attendance short WIB date (v0.7.0) ----
+    check("attendance format WIB short", Attendance.formatWibShort("2026-12-06 03:00:00") == "06/12/2026 10:00")
+    check("attendance format WIB short empty", Attendance.formatWibShort("") == "")
+    check("attendance format WIB short bad", Attendance.formatWibShort("bukan tanggal") == "")
+
+    // ---- PendingOrders partner details (v0.7.0) ----
+    val encPartner = PendingOrders.encode(listOf(orderDesign))
+    val decPartner = PendingOrders.decode(encPartner)
+    check("pending partner details round-trip", decPartner.size == 1 && decPartner[0].partnerPhone == "+6281234567890" && decPartner[0].partnerAddress == "Jl. Merdeka 1\nMalang")
+    check("pending old JSON partner details default", PendingOrders.decode(PendingOrders.encode(listOf(sampleOrder())))[0].partnerPhone == "")
+
+    // ---- PinLogin (v0.7.0) ----
+    // SHA-256 test vector (no real PINs in tests — "test" is a fake value).
+    check("pin sha256 vector", PinLogin.sha256Hex("test") == "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08")
+    check("pin hash differs per employee", PinLogin.pinHash(4L, "1234") != PinLogin.pinHash(1L, "1234"))
+    check("pin verify correct", PinLogin.verify("1234", 4L, PinLogin.pinHash(4L, "1234")))
+    check("pin verify wrong", !PinLogin.verify("4321", 4L, PinLogin.pinHash(4L, "1234")))
+    check("pin verify empty entered", !PinLogin.verify("", 4L, PinLogin.pinHash(4L, "1234")))
+    check("pin verify empty hash", !PinLogin.verify("1234", 4L, ""))
+    check("pin mode with saved creds + setup", PinLogin.resolveLoginMode(true, true) == LoginMode.PIN)
+    check("pin mode without saved creds", PinLogin.resolveLoginMode(false, true) == LoginMode.PASSWORD)
+    check("pin mode without setup", PinLogin.resolveLoginMode(true, false) == LoginMode.PASSWORD)
+    val pinCache = listOf(
+        PinCacheEntry(4L, "Kasir Distro", "Cashier", true, PinLogin.pinHash(4L, "1234")),
+        PinCacheEntry(1L, "cukdus", "", false, "")
+    )
+    val pinCacheJson = PinLogin.encodeCache(pinCache)
+    val pinCacheBack = PinLogin.decodeCache(pinCacheJson)
+    check("pin cache round-trip", pinCacheBack.size == 2 && pinCacheBack[0].employeeId == 4L && pinCacheBack[0].pinHash == PinLogin.pinHash(4L, "1234") && !pinCacheBack[1].hasPin)
+    check("pin cache offline verify", PinLogin.verify("1234", pinCacheBack[0].employeeId, pinCacheBack[0].pinHash))
+    check("pin cache bad json -> empty", PinLogin.decodeCache("bukan json").isEmpty())
+    check("pin cache blank -> empty", PinLogin.decodeCache("").isEmpty())
 
     println()
     if (failures == 0) {

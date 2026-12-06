@@ -44,7 +44,11 @@ data class PendingOrder(
     val createdAt: Long,
     /** Customer attached to the order (-1 = walk-in, no customer). */
     val partnerId: Long = -1,
-    val partnerName: String = ""
+    val partnerName: String = "",
+    /** Customer phone / address lines / Tax ID, for the receipt's Customer block (v0.7.0). Empty when unknown. */
+    val partnerPhone: String = "",
+    val partnerAddress: String = "",
+    val partnerVat: String = ""
 )
 
 object PendingOrders {
@@ -81,6 +85,9 @@ object PendingOrders {
                 put("created_at", order.createdAt)
                 put("partner_id", order.partnerId)
                 put("partner_name", order.partnerName)
+                put("partner_phone", order.partnerPhone)
+                put("partner_address", order.partnerAddress)
+                put("partner_vat", order.partnerVat)
             })
         }
         return array.toString()
@@ -130,7 +137,10 @@ object PendingOrders {
                         lines = lines,
                         createdAt = obj.optLong("created_at", 0L),
                         partnerId = obj.optLong("partner_id", -1L),
-                        partnerName = obj.optString("partner_name", "")
+                        partnerName = obj.optString("partner_name", ""),
+                        partnerPhone = obj.optString("partner_phone", ""),
+                        partnerAddress = obj.optString("partner_address", ""),
+                        partnerVat = obj.optString("partner_vat", "")
                     )
                 )
             }

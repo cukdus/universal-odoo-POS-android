@@ -64,6 +64,21 @@ object Attendance {
         }
     }
 
+    /**
+     * Odoo UTC datetime string -> "dd/MM/yyyy HH:mm" in WIB, the
+     * date format the Odoo receipt design's Order Info block shows
+     * (e.g. "06/12/2026 18:58"). "" for empty/false/unparseable.
+     */
+    fun formatWibShort(odooUtc: String?): String {
+        if (odooUtc.isNullOrBlank() || odooUtc == "false") return ""
+        return try {
+            val date = utcFormat().parse(odooUtc) ?: return ""
+            SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).apply { timeZone = WIB }.format(date)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     /** Odoo UTC datetime string -> epoch millis, or -1 when unparseable. */
     fun parseUtcMillis(odooUtc: String?): Long {
         if (odooUtc.isNullOrBlank() || odooUtc == "false") return -1

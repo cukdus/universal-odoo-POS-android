@@ -52,11 +52,22 @@ class EscPos(private val width: Int) {
         return raw(0x0A)
     }
 
-    /** A line of dashes across the full width. */
-    fun separator(): EscPos {
-        rawBytes("-".repeat(width).toAsciiBytes())
+    /** A line of dashes across the full width (the default separator style). */
+    fun separator(): EscPos = separator("dashed")
+
+    /**
+     * Separator line in the Odoo receipt design's style: "dashed"
+     * (a line of "-") or "solid" (a line of "="). Unknown styles
+     * fall back to dashed.
+     */
+    fun separator(style: String): EscPos {
+        val ch = if (style == "solid") "=" else "-"
+        rawBytes(ch.repeat(width).toAsciiBytes())
         return raw(0x0A)
     }
+
+    /** Appends pre-built raster-image bytes (GS v 0, see RasterImage). */
+    fun rasterImage(bytes: ByteArray): EscPos = rawBytes(bytes)
 
     /**
      * Two-column line: [left] flush left, [right] flush right, spaces

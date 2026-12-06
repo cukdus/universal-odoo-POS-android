@@ -236,5 +236,12 @@
             android:layout_marginTop="8dp"
             android:text="Settings" />
 
+        <Button
+            android:id="@+id/btn_switch_cashier"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Ganti Kasir" />
+
     </LinearLayout>
 </ScrollView>

@@ -89,6 +89,36 @@ class Prefs(context: Context) {
         set(value) = prefs.edit().putString(KEY_CASHIER_NAME, value).apply()
 
     /**
+     * hr.employee id of the cashier logged in with a PIN (v0.7.0).
+     * -1 when logged in with a password / no cashier chosen.
+     */
+    var cashierEmployeeId: Long
+        get() = prefs.getLong(KEY_CASHIER_EMPLOYEE_ID, -1)
+        set(value) = prefs.edit().putLong(KEY_CASHIER_EMPLOYEE_ID, value).apply()
+
+    /**
+     * Cached receipt design JSON (ReceiptDesign.toJson) for the
+     * chosen POS config (v0.7.0). Used when the design cannot be
+     * reloaded (offline) — the receipt then still follows the
+     * design instead of falling back to the v0.6.0 layout.
+     */
+    var receiptDesignJson: String
+        get() = prefs.getString(KEY_RECEIPT_DESIGN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_RECEIPT_DESIGN, value).apply()
+
+    /** Cached receipt design, or null when nothing is cached / corrupt. */
+    fun currentReceiptDesign(): ReceiptDesign? = ReceiptDesign.fromCache(receiptDesignJson)
+
+    /**
+     * Offline PIN-login cache (v0.7.0): JSON array of PinCacheEntry
+     * — employee id/name + SHA-256 hash of the PIN only. The raw
+     * PIN is never stored here.
+     */
+    var pinCacheJson: String
+        get() = prefs.getString(KEY_PIN_CACHE, "[]") ?: "[]"
+        set(value) = prefs.edit().putString(KEY_PIN_CACHE, value).apply()
+
+    /**
      * A custom logo image was picked from the gallery (v0.6.0): the
      * file lives at <filesDir>/custom_logo.png and is shown as the
      * in-app header logo. Android cannot swap the launcher icon to
@@ -159,6 +189,9 @@ class Prefs(context: Context) {
         prefs.edit()
             .remove(KEY_UID)
             .remove(KEY_PASSWORD_ENC)
+            .remove(KEY_CASHIER_NAME)
+            .remove(KEY_CASHIER_EMPLOYEE_ID)
+            .remove(KEY_PIN_CACHE)
             .apply()
     }
 
@@ -179,6 +212,7 @@ class Prefs(context: Context) {
             .remove(KEY_COMPANY_WEBSITE)
             .remove(KEY_RECEIPT_HEADER)
             .remove(KEY_RECEIPT_FOOTER)
+            .remove(KEY_RECEIPT_DESIGN)
             .remove(KEY_ONBOARDING_DONE)
             .apply()
     }
@@ -203,6 +237,9 @@ class Prefs(context: Context) {
             .remove(KEY_PRINTER_NAME)
             .remove(KEY_ONBOARDING_DONE)
             .remove(KEY_CASHIER_NAME)
+            .remove(KEY_CASHIER_EMPLOYEE_ID)
+            .remove(KEY_RECEIPT_DESIGN)
+            .remove(KEY_PIN_CACHE)
             .remove(KEY_COMPANY_STREET)
             .remove(KEY_COMPANY_STREET2)
             .remove(KEY_COMPANY_CITY)
@@ -232,6 +269,9 @@ class Prefs(context: Context) {
         private const val KEY_PENDING_ORDERS = "pending_orders"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_CASHIER_NAME = "cashier_name"
+        private const val KEY_CASHIER_EMPLOYEE_ID = "cashier_employee_id"
+        private const val KEY_RECEIPT_DESIGN = "receipt_design_json"
+        private const val KEY_PIN_CACHE = "pin_cache_json"
         private const val KEY_CUSTOM_LOGO = "custom_logo"
         private const val KEY_COMPANY_STREET = "company_street"
         private const val KEY_COMPANY_STREET2 = "company_street2"

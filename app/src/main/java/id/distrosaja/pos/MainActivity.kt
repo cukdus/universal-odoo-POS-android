@@ -49,6 +49,16 @@ import org.json.JSONObject
  * Settings can still change the company, the printer, the server
  * URL, or reset everything to first-run state.
  *
+ * From v0.7.0 the returning login is a cashier PIN login, like the
+ * Odoo web POS login page: pick an employee, type the PIN on a
+ * numeric pad. The Odoo API calls still use the saved service
+ * account behind the scenes; the PIN only identifies who is
+ * operating the till. "Login dengan password" stays as a fallback
+ * (PIN screen and Settings), and "Ganti Kasir" on the Cashier
+ * screen switches cashier with one tap. The raw PIN is never
+ * stored or logged — only its SHA-256 hash is cached, for offline
+ * login (see PinLogin.kt).
+ *
  * The server URL is stored locally (SharedPreferences) so the same APK
  * works for any Odoo owner. A server can host several companies
  * (multi-company); only companies that have a POS config are listed.
@@ -108,6 +118,24 @@ class MainActivity : Activity() {
 
     /** Password for the current session (in memory only). */
     private var sessionPassword: String? = null
+
+    /**
+     * True when the user explicitly asked for the password login
+     * (PIN screen / Settings fallback) — showLogin then shows the
+     * password form even when PIN login would apply. Reset once used.
+     */
+    private var forcePasswordLogin: Boolean = false
+
+    /** Receipt design of the chosen POS config (v0.7.0), loaded in the cashier; null = v0.6.0 layout fallback. */
+    private var receiptDesign: ReceiptDesign? = null
+
+    /** Pre-built GS v 0 raster bytes of the company logo (v0.7.0); null when the design has no Logo block or no logo. */
+    private var receiptLogoRaster: ByteArray? = null
+
+    /** Customer details for the receipt's Customer block (v0.7.0). */
+    private var selectedPartnerPhone: String = ""
+    private var selectedPartnerAddress: String = ""
+    private var selectedPartnerVat: String = ""
 
     /** Cashier state, kept while the app is open. */
     private val cart = Cart()
@@ -298,6 +326,22 @@ class MainActivity : Activity() {
     }
 
     private fun showLogin() {
+        // v0.7.0: returning opens with saved service credentials
+        // and completed setup go to the cashier PIN login instead
+        // of the password form — unless the owner explicitly asked
+        // for the password login (PIN screen / Settings fallback).
+        if (!forcePasswordLogin) {
+            val hasSavedCredentials = !prefs.database.isNullOrBlank() &&
+                !prefs.username.isNullOrBlank() && sessionPassword != null
+            val setupDone = LaunchRoute.effectiveOnboardingDone(
+                prefs.onboardingDone, prefs.companyId, prefs.posConfigId
+            )
+            if (PinLogin.resolveLoginMode(hasSavedCredentials, setupDone) == LoginMode.PIN) {
+                showPinLogin()
+                return
+            }
+        }
+        forcePasswordLogin = false
         titleView.text = "Login Odoo"
         val view = inflater.inflate(R.layout.screen_login, container, false)
         val dbField = view.findViewById<EditText>(R.id.db_name)
@@ -331,6 +375,7 @@ class MainActivity : Activity() {
                         prefs.database = db
                         prefs.username = login
                         prefs.uid = uid
+                        prefs.cashierEmployeeId = -1
                         sessionPassword = password
                         secureStore.savePassword(password)
                         // Fetch the user's display name for the receipt
@@ -363,6 +408,223 @@ class MainActivity : Activity() {
             showScreen(Routes.ONBOARDING)
         }
         container.addView(view)
+    }
+
+    /**
+     * Cashier PIN login (v0.7.0), like the Odoo web POS login page:
+     * pick an employee, type the PIN on the numeric pad.
+     *
+     * The Odoo API calls still use the saved service account
+     * (Kasir Distro user) behind the scenes; the PIN only says WHO
+     * is operating the till. Online, the employee `pin` values are
+     * read into memory, hashed immediately (PinLogin.pinHash), and
+     * only the hashes are kept — the raw PIN is never logged,
+     * stored, or written to a file. Offline, the cached hashes are
+     * used; a cashier with no cached hash needs a connection.
+     * Employees without a PIN are shown with "Belum ada PIN" and
+     * cannot log in with a PIN. A wrong PIN clears the field and
+     * can be retried (no lockout, like the web POS).
+     */
+    private fun showPinLogin() {
+        titleView.text = "Login Kasir"
+        val view = inflater.inflate(R.layout.screen_pin_login, container, false)
+        val listView = view.findViewById<ListView>(R.id.list_cashiers)
+        val dotsView = view.findViewById<TextView>(R.id.pin_dots)
+        val pad = view.findViewById<android.widget.GridLayout>(R.id.pin_pad)
+        val status = view.findViewById<TextView>(R.id.status_text)
+        val enterButton = view.findViewById<Button>(R.id.btn_pin_enter)
+
+        var cashiers: List<PinCashier> = emptyList()
+        // employeeId -> SHA-256 hash of the PIN, in memory only.
+        var pinHashes: Map<Long, String> = emptyMap()
+        var selected: PinCashier? = null
+        val enteredPin = StringBuilder()
+        var offlineMode = false
+
+        fun refreshDots() {
+            dotsView.text = "•".repeat(enteredPin.length)
+            enterButton.isEnabled = enteredPin.isNotEmpty() && selected != null
+        }
+
+        fun renderCashiers() {
+            val labels = cashiers.map { cashier ->
+                val job = if (cashier.jobTitle.isEmpty()) "" else " (${cashier.jobTitle})"
+                val noPin = if (!cashier.hasPin) " — Belum ada PIN" else ""
+                val you = if (cashier.employeeId == prefs.cashierEmployeeId) " — Anda" else ""
+                "${cashier.name}$job$noPin$you"
+            }
+            listView.adapter = ArrayAdapter(
+                this, android.R.layout.simple_list_item_1, labels
+            )
+        }
+
+        fun verifyAndEnter() {
+            val cashier = selected ?: return
+            val pin = enteredPin.toString()
+            if (pin.isEmpty()) return
+            val expected = pinHashes[cashier.employeeId]
+            if (expected.isNullOrEmpty()) {
+                status.text = "Kasir ini belum punya PIN — atur PIN-nya di Odoo (Employees)."
+                enteredPin.clear()
+                refreshDots()
+                return
+            }
+            if (PinLogin.verify(pin, cashier.employeeId, expected)) {
+                prefs.cashierName = cashier.name
+                prefs.cashierEmployeeId = cashier.employeeId
+                enteredPin.clear()
+                val mode = if (offlineMode) " (offline)" else ""
+                status.text = "Selamat datang, ${cashier.name}$mode."
+                routeAfterLogin()
+            } else {
+                status.text = "PIN salah — coba lagi."
+                enteredPin.clear()
+                refreshDots()
+            }
+        }
+
+        fun load() {
+            val url = prefs.serverUrl
+            val db = prefs.database
+            val uid = prefs.uid
+            val password = sessionPassword
+            if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 ||
+                password.isNullOrBlank()
+            ) {
+                status.text = "Sesi login tidak lengkap — silakan login dengan password."
+                return
+            }
+            status.text = "Memuat daftar kasir…"
+            runBg(onError = { e -> status.text = friendlyError(e) }) {
+                val client = OdooClient(url)
+                try {
+                    val rows = client.searchRead(
+                        db, uid, password, "hr.employee",
+                        listOf("id", "name", "job_title", "pin"),
+                        odooDomain(Triple("active", "=", true)), limit = 100
+                    )
+                    val loaded = ArrayList<PinCashier>()
+                    val hashes = HashMap<Long, String>()
+                    val cache = ArrayList<PinCacheEntry>()
+                    for (i in 0 until rows.length()) {
+                        val row = rows.getJSONObject(i)
+                        val id = row.getLong("id")
+                        val pin = row.optString("pin")
+                        val hasPin = pin.isNotEmpty() && pin != "false"
+                        if (hasPin) hashes[id] = PinLogin.pinHash(id, pin)
+                        loaded.add(
+                            PinCashier(
+                                id,
+                                row.optString("name"),
+                                row.optString("job_title"),
+                                hasPin
+                            )
+                        )
+                        cache.add(
+                            PinCacheEntry(
+                                id,
+                                row.optString("name"),
+                                row.optString("job_title"),
+                                hasPin,
+                                hashes[id] ?: ""
+                            )
+                        )
+                    }
+                    loaded.sortBy { it.name.lowercase() }
+                    // Cache hashes only — the raw PIN never leaves memory.
+                    prefs.pinCacheJson = PinLogin.encodeCache(cache)
+                    runOnUiThread {
+                        cashiers = loaded
+                        pinHashes = hashes
+                        offlineMode = false
+                        status.text = when {
+                            loaded.isEmpty() -> "Tidak ada karyawan aktif di Odoo."
+                            loaded.none { it.hasPin } -> "Daftar kasir dimuat, tapi tidak ada yang punya PIN — atur PIN di Odoo (Employees), atau login dengan password."
+                            else -> "Ketuk nama kasir, lalu masukkan PIN."
+                        }
+                        renderCashiers()
+                    }
+                } catch (e: OdooClient.OdooException) {
+                    // The server answered but refused (e.g. the
+                    // service account may not read the pin field):
+                    // say so clearly instead of pretending to be offline.
+                    runOnUiThread {
+                        status.text = "Tidak bisa membaca PIN karyawan dari Odoo: ${e.message} " +
+                            "Coba “Login dengan password”."
+                    }
+                } catch (e: java.io.IOException) {
+                    // Network down: fall back to the cached cashiers + hashes.
+                    val cached = PinLogin.decodeCache(prefs.pinCacheJson)
+                    runOnUiThread {
+                        if (cached.isEmpty()) {
+                            status.text = "Tidak ada internet dan belum ada kasir tersimpan — " +
+                                "login kasir butuh internet untuk pertama kali. " +
+                                "Coba “Login dengan password”."
+                        } else {
+                            offlineMode = true
+                            cashiers = cached.map {
+                                PinCashier(it.employeeId, it.name, it.jobTitle, it.hasPin)
+                            }
+                            pinHashes = cached
+                                .filter { it.hasPin && it.pinHash.isNotEmpty() }
+                                .associate { it.employeeId to it.pinHash }
+                            status.text = "Offline — memakai daftar kasir tersimpan."
+                            renderCashiers()
+                        }
+                    }
+                }
+            }
+        }
+
+        // Numeric pad: 1-9, C, 0, backspace.
+        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫")
+        for (key in keys) {
+            val button = Button(this).apply {
+                text = key
+                textSize = 20f
+            }
+            button.setOnClickListener {
+                when (key) {
+                    "C" -> enteredPin.clear()
+                    "⌫" -> if (enteredPin.isNotEmpty()) {
+                        enteredPin.deleteCharAt(enteredPin.length - 1)
+                    }
+                    else -> if (enteredPin.length < 12) enteredPin.append(key)
+                }
+                refreshDots()
+            }
+            val params = android.widget.GridLayout.LayoutParams().apply {
+                width = 160
+                height = 120
+                setMargins(8, 8, 8, 8)
+            }
+            button.layoutParams = params
+            pad.addView(button)
+        }
+
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val cashier = cashiers.getOrNull(position) ?: return@setOnItemClickListener
+            if (!cashier.hasPin) {
+                status.text = "${cashier.name} belum punya PIN — atur PIN-nya di Odoo " +
+                    "(Employees), atau login dengan password."
+                return@setOnItemClickListener
+            }
+            selected = cashier
+            enteredPin.clear()
+            refreshDots()
+            status.text = "Masukkan PIN untuk ${cashier.name}."
+        }
+        enterButton.setOnClickListener { verifyAndEnter() }
+        view.findViewById<Button>(R.id.btn_password_login).setOnClickListener {
+            forcePasswordLogin = true
+            showScreen(Routes.LOGIN)
+        }
+        view.findViewById<Button>(R.id.btn_back).setOnClickListener {
+            showScreen(Routes.ONBOARDING)
+        }
+        container.addView(view)
+        refreshDots()
+        load()
     }
 
     /**
@@ -852,6 +1114,84 @@ class MainActivity : Activity() {
         return ref.ifEmpty { null }
     }
 
+    /**
+     * Receipt bytes for a sale (v0.7.0): rendered from the loaded
+     * Odoo receipt design when one is available (cached design
+     * included), otherwise the v0.6.0 layout.
+     */
+    private fun buildReceiptBytes(order: PendingOrder, ref: String): ByteArray {
+        val design = receiptDesign ?: prefs.currentReceiptDesign()
+        return if (design != null) {
+            Receipt.buildWithDesign(
+                order, ref,
+                prefs.companyName ?: "Distro SaJa",
+                prefs.paperWidth,
+                prefs.currentReceiptInfo(),
+                design,
+                receiptLogoRaster,
+                // Orders are sent with amount_tax 0.0 (no tax
+                // configured in this Odoo) — no tax block.
+                0.0
+            )
+        } else {
+            Receipt.build(
+                order, ref,
+                prefs.companyName ?: "Distro SaJa",
+                prefs.posConfigName ?: "POS",
+                prefs.paperWidth,
+                prefs.currentReceiptInfo(),
+                0.0
+            )
+        }
+    }
+
+    /** Saved company logo for the receipt Logo block (v0.7.0). */
+    private fun receiptLogoFile(): File = File(filesDir, "receipt_logo.png")
+
+    /** Saves the company logo (base64 from res.company) as a PNG file. Best-effort: a bad logo must not break the cashier. */
+    private fun saveReceiptLogo(base64: String) {
+        try {
+            val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+            FileOutputStream(receiptLogoFile()).use { it.write(bytes) }
+        } catch (_: Exception) {
+            // Ignore — the Logo block is skipped when there is no logo.
+        }
+    }
+
+    /**
+     * Builds the GS v 0 raster bytes for the company logo (v0.7.0).
+     * Null when the design has no Logo block, no logo file exists,
+     * or the logo cannot be decoded. The logo is scaled to the
+     * design's logo width (percent of the paper width in dots at
+     * 203 dpi: 80mm ~ 576 dots, 58mm ~ 384 dots).
+     */
+    private fun buildReceiptLogoRaster(design: ReceiptDesign?): ByteArray? {
+        if (design == null) return null
+        if (design.blocks.none { it.blockType == "logo" }) return null
+        val file = receiptLogoFile()
+        if (!file.exists()) return null
+        return try {
+            val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+            val paperDots = if (prefs.paperWidth == 48) 576 else 384
+            val targetWidth = (paperDots * design.logoWidthPct / 100).coerceAtLeast(32)
+            val scaled = if (bitmap.width != targetWidth) {
+                val ratio = targetWidth.toFloat() / bitmap.width
+                Bitmap.createScaledBitmap(
+                    bitmap, targetWidth,
+                    (bitmap.height * ratio).toInt().coerceAtLeast(1), true
+                )
+            } else {
+                bitmap
+            }
+            val pixels = IntArray(scaled.width * scaled.height)
+            scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+            val raster = RasterImage.encode(pixels, scaled.width, scaled.height)
+            if (raster.isEmpty()) null else raster
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun showCashier() {
         titleView.text = "Kasir"
         val view = inflater.inflate(R.layout.screen_cashier, container, false)
@@ -1054,7 +1394,7 @@ class MainActivity : Activity() {
                 // to company selection instead of failing silently.
                 val configCheck = client.searchRead(
                     db, uid, password, "pos.config",
-                    listOf("id", "receipt_header", "receipt_footer", "company_id"),
+                    listOf("id", "receipt_header", "receipt_footer", "company_id", "receipt_design_id", "use_custom_receipt"),
                     odooDomain(Triple("id", "=", configId)), limit = 1
                 )
                 if (configCheck.length() == 0) {
@@ -1102,6 +1442,69 @@ class MainActivity : Activity() {
                         )
                     }
                 }
+                // v0.7.0: receipt design linked to this POS config
+                // (pos.config receipt_design_id). Cached in Prefs so
+                // the receipt still follows the design offline; when
+                // nothing is cached and nothing loads, the v0.6.0
+                // layout is used instead (see buildReceiptBytes).
+                var design: ReceiptDesign? = prefs.currentReceiptDesign()
+                try {
+                    val useCustom = configRow.optBoolean("use_custom_receipt", false)
+                    val designRef = configRow.optJSONArray("receipt_design_id")
+                    val designId = if (designRef != null && designRef.length() > 0) {
+                        designRef.getLong(0)
+                    } else {
+                        -1L
+                    }
+                    if (useCustom && designId > 0) {
+                        val designRows = client.searchRead(
+                            db, uid, password, "pos.receipt.design",
+                            listOf("id", "name", "width_mm", "logo_width_pct"),
+                            odooDomain(Triple("id", "=", designId)), limit = 1
+                        )
+                        if (designRows.length() > 0) {
+                            val blockRows = client.searchRead(
+                                db, uid, password, "pos.receipt.design.block",
+                                listOf(
+                                    "id", "name", "sequence", "block_type",
+                                    "align", "bold", "separator_style",
+                                    "content", "show_discount",
+                                    "show_unit_price", "show_product_code",
+                                    "condition"
+                                ),
+                                odooDomain(Triple("design_id", "=", designId)),
+                                limit = 50
+                            )
+                            val loaded = ReceiptDesign.fromJson(
+                                designRows.getJSONObject(0), blockRows
+                            )
+                            design = loaded
+                            prefs.receiptDesignJson = ReceiptDesign.toJson(loaded).toString()
+                            // Company logo for the Logo block — only
+                            // fetched once; the file is reused after.
+                            if (loaded.blocks.any { it.blockType == "logo" } &&
+                                !receiptLogoFile().exists()
+                            ) {
+                                val logoRows = client.searchRead(
+                                    db, uid, password, "res.company",
+                                    listOf("logo"),
+                                    odooDomain(Triple("id", "=", receiptCompanyId)),
+                                    limit = 1
+                                )
+                                if (logoRows.length() > 0) {
+                                    val b64 = logoRows.getJSONObject(0).optString("logo")
+                                    if (b64.isNotEmpty() && b64 != "false") {
+                                        saveReceiptLogo(b64)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Design load is best-effort: the cached design
+                    // (or the v0.6.0 fallback) is used instead.
+                }
+                val logoRaster = buildReceiptLogoRaster(design)
                 // Non-blocking printer warning: a saved printer that is
                 // no longer paired (or none saved at all) must not stop
                 // the cashier — the sale still works, only the receipt
@@ -1363,6 +1766,8 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     // Cache the receipt header/footer + company details
                     // so printing (and reprint) works from saved data.
+                    receiptDesign = design
+                    receiptLogoRaster = logoRaster
                     prefs.companyStreet = companyInfo.street.ifEmpty { null }
                     prefs.companyStreet2 = companyInfo.street2.ifEmpty { null }
                     prefs.companyCity = companyInfo.city.ifEmpty { null }
@@ -1574,7 +1979,10 @@ class MainActivity : Activity() {
                 },
                 createdAt = System.currentTimeMillis(),
                 partnerId = selectedPartnerId,
-                partnerName = selectedPartnerName
+                partnerName = selectedPartnerName,
+                partnerPhone = selectedPartnerPhone,
+                partnerAddress = selectedPartnerAddress,
+                partnerVat = selectedPartnerVat
             )
             status.text = "Mengirim pesanan ke Odoo…"
             runBg(onError = { e -> status.text = friendlyError(e) }) {
@@ -1601,6 +2009,9 @@ class MainActivity : Activity() {
                         tenderedInput.setText("")
                         selectedPartnerId = -1
                         selectedPartnerName = ""
+                        selectedPartnerPhone = ""
+                        selectedPartnerAddress = ""
+                        selectedPartnerVat = ""
                         refreshCartView()
                         refreshPendingView()
                         refreshCustomerView()
@@ -1612,16 +2023,7 @@ class MainActivity : Activity() {
                 }
                 val ref = readOrderRef(client, db, uid, password, pending.uuid)
                     ?: "?"
-                val receiptBytes = Receipt.build(
-                    pending, ref,
-                    prefs.companyName ?: "Distro SaJa",
-                    prefs.posConfigName ?: "POS",
-                    prefs.paperWidth,
-                    prefs.currentReceiptInfo(),
-                    // Orders are sent with amount_tax 0.0 (no tax
-                    // configured in this Odoo) — no "Pajak" line.
-                    0.0
-                )
+                val receiptBytes = buildReceiptBytes(pending, ref)
                 lastReceipt = receiptBytes
                 lastReceiptOrder = pending
                 lastReceiptRef = ref
@@ -1636,6 +2038,9 @@ class MainActivity : Activity() {
                     tenderedInput.setText("")
                     selectedPartnerId = -1
                     selectedPartnerName = ""
+                    selectedPartnerPhone = ""
+                    selectedPartnerAddress = ""
+                    selectedPartnerVat = ""
                     refreshCartView()
                     refreshCustomerView()
                     val changeNote = if (method.isCash && change > 0) {
@@ -1686,14 +2091,7 @@ class MainActivity : Activity() {
                         if (ref != null) {
                             lastReceiptOrder = order
                             lastReceiptRef = ref
-                            lastReceipt = Receipt.build(
-                                order, ref,
-                                prefs.companyName ?: "Distro SaJa",
-                                prefs.posConfigName ?: "POS",
-                                prefs.paperWidth,
-                                prefs.currentReceiptInfo(),
-                                0.0
-                            )
+                            lastReceipt = buildReceiptBytes(order, ref)
                         }
                     } catch (e: Exception) {
                         remaining.add(order)
@@ -1767,6 +2165,13 @@ class MainActivity : Activity() {
         }
         view.findViewById<Button>(R.id.btn_settings).setOnClickListener {
             showScreen(Routes.SETTINGS)
+        }
+        view.findViewById<Button>(R.id.btn_switch_cashier).setOnClickListener {
+            // One tap to switch cashier: forget the current cashier
+            // and show the PIN login (the service credentials stay).
+            prefs.cashierName = null
+            prefs.cashierEmployeeId = -1
+            showScreen(Routes.LOGIN)
         }
         refreshCartView()
         refreshPendingView()
@@ -2025,9 +2430,45 @@ class MainActivity : Activity() {
             selectedPartnerName = chosen.second.substringBefore(" — ")
             onChosen()
             dialog.dismiss()
+            // Fetch phone/address/Tax ID for the receipt's Customer
+            // block (v0.7.0). Best-effort: the sale works without it.
+            fetchPartnerDetails(chosen.first)
         }
         dialog.show()
         search("")
+    }
+
+    /** Loads a partner's phone/address/Tax ID for the receipt Customer block (v0.7.0). Best-effort only. */
+    private fun fetchPartnerDetails(partnerId: Long) {
+        val url = prefs.serverUrl
+        val db = prefs.database
+        val uid = prefs.uid
+        val password = sessionPassword
+        if (url.isNullOrBlank() || db.isNullOrBlank() || uid <= 0 || password.isNullOrBlank()) return
+        runBg(onError = {}) {
+            try {
+                val client = OdooClient(url)
+                val rows = client.searchRead(
+                    db, uid, password, "res.partner",
+                    listOf("phone", "street", "street2", "city", "zip", "vat"),
+                    odooDomain(Triple("id", "=", partnerId)), limit = 1
+                )
+                if (rows.length() > 0) {
+                    val row = rows.getJSONObject(0)
+                    val address = listOf(
+                        row.optString("street"),
+                        row.optString("street2"),
+                        listOf(row.optString("city"), row.optString("zip"))
+                            .filter { it.isNotBlank() }.joinToString(" ")
+                    ).filter { it.isNotBlank() }.joinToString("\n")
+                    selectedPartnerPhone = row.optString("phone")
+                    selectedPartnerAddress = address
+                    selectedPartnerVat = row.optString("vat")
+                }
+            } catch (_: Exception) {
+                // Best-effort only — the receipt prints without it.
+            }
+        }
     }
 
     /** Read-only list of this session's orders (paid / draft / done). */
@@ -2170,8 +2611,9 @@ class MainActivity : Activity() {
      *
      * The write (create on check-in, write on check-out) happens only
      * from the owner's tap in this screen — never from development or
-     * testing. Employee identification is a plain selection list; a
-     * PIN was left open with the owner and is NOT implemented here.
+     * testing. Employee identification is a plain selection list;
+     * the cashier logged in with a PIN (v0.7.0) is marked "— Anda"
+     * in the list.
      */
     private fun showAttendance() {
         titleView.text = "Absensi — ${Attendance.todayLabelWib()}"
@@ -2182,19 +2624,22 @@ class MainActivity : Activity() {
 
         fun employeeLabel(emp: EmployeeAttendance): String {
             val job = if (emp.jobTitle.isEmpty()) "" else " (${emp.jobTitle})"
+            // The cashier logged in with a PIN (v0.7.0) is marked.
+            val you = if (emp.id == prefs.cashierEmployeeId) " — Anda" else ""
+            val nameJob = "${emp.name}$job$you"
             return when {
                 emp.isCheckedIn -> {
                     val inTime = Attendance.formatWib(emp.todayCheckIn)
                     val worked = Attendance.formatDuration(Attendance.workedMinutes(emp))
-                    "${emp.name}$job — Masuk $inTime ($worked)"
+                    "$nameJob — Masuk $inTime ($worked)"
                 }
                 emp.todayCheckOut.isNotEmpty() -> {
                     val inTime = Attendance.formatWib(emp.todayCheckIn)
                     val outTime = Attendance.formatWib(emp.todayCheckOut)
                     val worked = Attendance.formatDuration(Attendance.workedMinutes(emp))
-                    "${emp.name}$job — Pulang $outTime (Masuk $inTime, $worked)"
+                    "$nameJob — Pulang $outTime (Masuk $inTime, $worked)"
                 }
-                else -> "${emp.name}$job — Belum absen hari ini"
+                else -> "$nameJob — Belum absen hari ini"
             }
         }
 
@@ -2536,6 +2981,12 @@ class MainActivity : Activity() {
         }
         view.findViewById<Button>(R.id.btn_change_icon).setOnClickListener {
             showIconDialog()
+        }
+        view.findViewById<Button>(R.id.btn_password_login).setOnClickListener {
+            // Owner fallback (v0.7.0): the password login instead of
+            // the cashier PIN login.
+            forcePasswordLogin = true
+            showScreen(Routes.LOGIN)
         }
         view.findViewById<Button>(R.id.btn_reset_setup).setOnClickListener {
             AlertDialog.Builder(this)

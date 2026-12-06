@@ -150,6 +150,128 @@ object Receipt {
         return esc.bytes()
     }
 
+    /**
+     * Builds the receipt from an Odoo receipt design (v0.7.0):
+     * renders the design's blocks in sequence order, skipping blocks
+     * whose condition does not apply (no customer / no tax / no
+     * change). Labels follow the design as Odoo renders it ("Order",
+     * "Served by", "TOTAL", "Change"); the Custom Text block prints
+     * verbatim. The QR block is skipped — pos.order has no portal
+     * URL (access_url is "#"), so there is nothing to encode.
+     *
+     * [logoRaster] is the pre-built GS v 0 raster bytes for the
+     * company logo (see RasterImage); null/empty skips the Logo
+     * block. [taxAmount] > 0 renders the Tax Breakdown block as one
+     * "Pajak" line — the per-rate breakdown is not available at
+     * print time (the app sends amount_tax 0.0; see BUILD_LOG.md).
+     */
+    fun buildWithDesign(
+        order: PendingOrder,
+        orderRef: String,
+        storeName: String,
+        width: Int,
+        info: ReceiptInfo = ReceiptInfo(),
+        design: ReceiptDesign,
+        logoRaster: ByteArray? = null,
+        taxAmount: Double = 0.0
+    ): ByteArray {
+        val esc = EscPos(width)
+        esc.init()
+        val hasCustomer = order.partnerId > 0 || order.partnerName.isNotEmpty()
+        val hasTax = taxAmount > 0
+        val hasChange = order.isCash && order.change > 0
+        for (block in design.blocks) {
+            if (!block.isVisible(hasCustomer, hasTax, hasChange)) continue
+            if (block.align == "center") esc.alignCenter() else esc.alignLeft()
+            when (block.blockType) {
+                "logo" -> {
+                    if (logoRaster != null && logoRaster.isNotEmpty()) {
+                        esc.rasterImage(logoRaster)
+                        esc.feed(1)
+                    }
+                }
+                "company_info" -> {
+                    esc.bold(true)
+                    esc.textLine(storeName)
+                    esc.bold(false)
+                    for (line in info.addressLines()) esc.textLine(line)
+                }
+                "config_header" -> {
+                    if (info.receiptHeader.isNotBlank()) esc.textLine(info.receiptHeader)
+                }
+                "separator" -> esc.separator(block.separatorStyle)
+                "order_info" -> {
+                    esc.textLine("Order $orderRef")
+                    val date = Attendance.formatWibShort(order.dateOrder)
+                    if (date.isNotEmpty()) esc.textLine(date)
+                }
+                "cashier" -> {
+                    if (info.cashierName.isNotBlank()) {
+                        esc.pair("Served by", info.cashierName)
+                    }
+                }
+                "customer" -> {
+                    if (order.partnerName.isNotEmpty()) {
+                        esc.textLine(order.partnerName)
+                        for (line in order.partnerAddress.split("\n")) {
+                            if (line.isNotBlank()) esc.textLine(line)
+                        }
+                        if (order.partnerPhone.isNotBlank()) {
+                            esc.textLine("Tel: ${order.partnerPhone}")
+                        }
+                        if (order.partnerVat.isNotBlank()) {
+                            esc.textLine("Tax ID: ${order.partnerVat}")
+                        }
+                    }
+                }
+                "lines" -> {
+                    for (line in order.lines) {
+                        esc.textLine(line.name)
+                        val lineTotal = line.qty * line.price * (1.0 - line.discount / 100.0)
+                        val left = buildString {
+                            append("  ${formatQty(line.qty)} x ")
+                            if (block.showUnitPrice) append(Money.formatRupiah(line.price))
+                            if (block.showDiscount && line.discount > 0) {
+                                append(" (-${formatQty(line.discount)}%)")
+                            }
+                        }
+                        esc.pair(left.trimEnd(), Money.formatRupiah(lineTotal))
+                    }
+                }
+                "tax_summary" -> {
+                    if (taxAmount > 0) esc.pair("Pajak", Money.formatRupiah(taxAmount))
+                }
+                "total" -> {
+                    if (block.bold) esc.bold(true)
+                    esc.pair("TOTAL", Money.formatRupiah(order.total))
+                    if (block.bold) esc.bold(false)
+                }
+                "payments" -> esc.pair(order.methodName, Money.formatRupiah(order.tendered))
+                "change" -> {
+                    if (hasChange) esc.pair("Change", Money.formatRupiah(order.change))
+                }
+                "config_footer" -> {
+                    if (info.receiptFooter.isNotBlank()) esc.textLine(info.receiptFooter)
+                }
+                "text" -> {
+                    if (block.content.isNotBlank()) {
+                        for (line in block.content.split("\n")) esc.textLine(line)
+                    }
+                }
+                "qrcode" -> {
+                    // Skipped: no portal URL to encode (see above).
+                }
+                else -> {
+                    // Unknown block type: ignore.
+                }
+            }
+            esc.alignLeft()
+        }
+        esc.feed(2)
+        esc.cut()
+        return esc.bytes()
+    }
+
     /** 2.0 -> "2"; 1.5 -> "1.5". */
     fun formatQty(qty: Double): String {
         return if (qty == kotlin.math.floor(qty)) {

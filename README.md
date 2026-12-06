@@ -20,7 +20,18 @@ kali aplikasi dibuka.
    Sejak v0.6.0 onboarding hanya sekali: buka aplikasi berikutnya
    langsung ke Login (langkah 2), dan sesudah login langsung ke
    Kasir bila unit bisnis/POS/printer sudah dipilih.
-2. **Login** — username + password + nama database Odoo.
+2. **Login** — sejak v0.7.0, login untuk pemakaian sehari-hari
+   adalah **PIN kasir** seperti halaman login POS web Odoo: pilih
+   nama kasir, masukkan PIN di pad numerik. Panggilan API Odoo
+   tetap memakai akun service yang tersimpan; PIN hanya menandai
+   siapa yang menjaga kasir (nama kasir dipakai di struk "Served
+   by" dan ditandai "— Anda" di Absensi). PIN mentah tidak pernah
+   disimpan/di-log — yang di-cache hanya hash SHA-256-nya untuk
+   login offline. Kasir tanpa PIN tampil "Belum ada PIN" dan tidak
+   bisa login PIN. **"Login dengan password"** tetap ada sebagai
+   fallback (layar PIN dan Settings) untuk login pertama / akun
+   pemilik. "Ganti Kasir" di layar Kasir mengganti kasir dengan
+   satu ketukan.
 3. **Pilih perusahaan / POS** — aplikasi membaca dulu perusahaan
    (multi-company) yang punya konfigurasi POS di server itu, lalu
    pengguna memilih unit bisnis dan Point of Sale yang dipakai.
@@ -54,6 +65,8 @@ kali aplikasi dibuka.
 | Pelanggan | `res.partner` (cari nama/telepon; tanpa filter customer_rank — semua partner di sini rank 0) |
 | Order & pembayaran | `pos.order`, `pos.order.line`, `pos.session`, `pos.payment` |
 | Absensi | `hr.employee`, `hr.attendance` (`employee_id`, `check_in`, `check_out`) |
+| Login PIN kasir | `hr.employee` (`pin` — dibaca untuk di-hash, tidak pernah disimpan mentah) |
+| Desain struk | `pos.receipt.design` + `pos.receipt.design.block` (blok berurutan), `pos.config.receipt_design_id`, logo `res.company` |
 | Harga konsinyasi | `product.supplierinfo` (85% harga jual, per varian bila perlu) |
 
 Catatan harga varian: `product.product.list_price` adalah field terkait
@@ -63,15 +76,16 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.6.0** (6 Des 2026) — struk cetak kini sama dengan struk
-POS web Odoo (nama + alamat/kontak perusahaan dari res.company,
-header/footer dari pos.config, "No. Struk:" + tanggal WIB, nama
-kasir, Subtotal bila ada diskon, tanpa baris Pajak bila pajak 0);
-unit bisnis, POS, dan printer dipilih sekali saja — buka aplikasi
-berikutnya langsung ke Login, sesudah login langsung ke Kasir;
-ikon launcher baru (struk hijau) dan bisa diganti di Settings
-(pilihan bawaan Struk/Keranjang/Toko, atau gambar sendiri sebagai
-logo di aplikasi + shortcut layar utama).
+ditulis: **v0.7.0** (6 Des 2026) — struk kini dirender dari Receipt
+Design Odoo ("Standard 80 mm": Logo perusahaan, Company Info,
+Order Info, "Served by" kasir, Customer, Order Lines dengan diskon,
+Separator solid, Total, Payments, Change, footer + custom text —
+blok QR dilewati karena pos.order tidak punya URL portal); login
+sehari-hari memakai **PIN kasir** (pilih nama + pad numerik, seperti
+login POS web Odoo) dengan "Login dengan password" sebagai fallback.
+Tetap berlaku dari v0.6.0: unit bisnis, POS, dan printer dipilih
+sekali saja (buka berikutnya langsung ke Login), dan ikon launcher
+bisa diganti di Settings.
 
 File APK hasil build dicatat per versi di CHANGELOG.md (nama file,
 ukuran, SHA-256). APK adalah build debug (signed dengan debug keystore
@@ -123,12 +137,15 @@ app/src/main/java/id/distrosaja/pos/
   PosOrderDict.kt       # dict sync_from_ui (diskon + pelanggan)
   PendingOrders.kt      # antrean offline (diskon + pelanggan)
   Receipt.kt            # struk ESC/POS (diskon + pelanggan)
+  ReceiptDesign.kt      # desain struk Odoo: blok + parse + kondisi
+  RasterImage.kt        # logo perusahaan -> byte raster ESC/POS (GS v 0)
+  PinLogin.kt           # login PIN kasir: SHA-256, mode login, cache offline
   Attendance.kt         # logika absensi (UTC Odoo <-> WIB, status hari ini)
   Revenue.kt            # agregasi pendapatan per metode bayar
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (177 assert di v0.6.0)
+  tests/LogicTests.kt   # tes logika JVM (234 assert di v0.7.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK
@@ -142,8 +159,11 @@ CHANGELOG.md            # riwayat versi + APK
   lewat activity-alias, dan gambar sendiri dipakai sebagai logo di
   dalam aplikasi + shortcut layar utama (Settings > "Ubah Ikon
   Aplikasi").
-- Identifikasi karyawan saat absen: pilih nama dari daftar, atau pakai
-  PIN supaya tidak bisa absen atas nama orang lain (belum diputuskan).
+- Identifikasi karyawan saat absen: pilih nama dari daftar; kasir
+  yang login dengan PIN (v0.7.0) ditandai "— Anda" di daftar
+  absensi. PIN khusus absensi (supaya tidak bisa absen atas nama
+  orang lain) tidak dibuat — PIN login kasir sudah mengidentifikasi
+  siapa yang menjaga kasir.
 - Tutup sesi dari aplikasi: sengaja TIDAK dibuat — method penutup
   sesi tidak bisa diverifikasi secara read-only, dan penutupan
   mem-posting sesi ke akuntansi. Tutup sesi dari POS web Odoo.
