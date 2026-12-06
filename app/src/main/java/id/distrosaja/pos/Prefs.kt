@@ -172,16 +172,16 @@ class Prefs(context: Context) {
 
     /** Receipt header/footer/address currently cached, for printing. */
     fun currentReceiptInfo(): ReceiptInfo = ReceiptInfo(
-        street = companyStreet ?: "",
-        street2 = companyStreet2 ?: "",
-        city = companyCity ?: "",
-        zip = companyZip ?: "",
-        country = companyCountry ?: "",
-        phone = companyPhone ?: "",
-        email = companyEmail ?: "",
-        website = companyWebsite ?: "",
-        receiptHeader = receiptHeader ?: "",
-        receiptFooter = receiptFooter ?: "",
+        street = sanitizeOdooText(companyStreet),
+        street2 = sanitizeOdooText(companyStreet2),
+        city = sanitizeOdooText(companyCity),
+        zip = sanitizeOdooText(companyZip),
+        country = sanitizeOdooText(companyCountry),
+        phone = sanitizeOdooText(companyPhone),
+        email = sanitizeOdooText(companyEmail),
+        website = sanitizeOdooText(companyWebsite),
+        receiptHeader = sanitizeOdooText(receiptHeader),
+        receiptFooter = sanitizeOdooText(receiptFooter),
         cashierName = cashierName ?: ""
     )
 

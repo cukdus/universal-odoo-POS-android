@@ -47,8 +47,8 @@ class OdooClient(baseUrl: String) {
                 val version = try {
                     val json = JSONObject(body)
                     when {
-                        json.has("version") -> json.optString("version").ifEmpty { null }
-                        json.has("server_version") -> json.optString("server_version").ifEmpty { null }
+                        json.has("version") -> json.optOdooString("version").ifEmpty { null }
+                        json.has("server_version") -> json.optOdooString("server_version").ifEmpty { null }
                         else -> null
                     }
                 } catch (_: Exception) {
@@ -184,8 +184,8 @@ class OdooClient(baseUrl: String) {
             val json = JSONObject(text)
             if (json.has("error")) {
                 val err = json.optJSONObject("error")
-                val message = err?.optJSONObject("data")?.optString("message")
-                    ?: err?.optString("message")
+                val message = err?.optJSONObject("data")?.optOdooString("message")
+                    ?: err?.optOdooString("message")
                     ?: "Terjadi kesalahan di server Odoo"
                 throw OdooException(message)
             }

@@ -111,7 +111,7 @@ object PendingOrders {
                     lines.add(
                         PendingLine(
                             productId = line.getLong("product_id"),
-                            name = line.optString("name"),
+                            name = line.optOdooString("name"),
                             qty = line.getDouble("qty"),
                             price = line.getDouble("price"),
                             taxIds = taxIds,
@@ -131,16 +131,16 @@ object PendingOrders {
                         tendered = obj.getDouble("tendered"),
                         change = obj.getDouble("change"),
                         methodId = obj.getLong("method_id"),
-                        methodName = obj.optString("method_name"),
+                        methodName = obj.optOdooString("method_name"),
                         isCash = obj.optBoolean("is_cash"),
-                        dateOrder = obj.optString("date_order"),
+                        dateOrder = obj.optOdooString("date_order"),
                         lines = lines,
                         createdAt = obj.optLong("created_at", 0L),
                         partnerId = obj.optLong("partner_id", -1L),
-                        partnerName = obj.optString("partner_name", ""),
-                        partnerPhone = obj.optString("partner_phone", ""),
-                        partnerAddress = obj.optString("partner_address", ""),
-                        partnerVat = obj.optString("partner_vat", "")
+                        partnerName = obj.optOdooString("partner_name", ""),
+                        partnerPhone = obj.optOdooString("partner_phone", ""),
+                        partnerAddress = obj.optOdooString("partner_address", ""),
+                        partnerVat = obj.optOdooString("partner_vat", "")
                     )
                 )
             }

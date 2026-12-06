@@ -186,8 +186,8 @@ object Receipt {
      * "Served by", "TOTAL", "Change"); the Custom Text block prints
      * verbatim.
      *
-     * [logoRaster] is the pre-built GS v 0 raster bytes for the
-     * company logo (see RasterImage); null/empty skips the Logo
+     * [logoRaster] is the pre-built ESC * bit-image bytes for the
+     * company logo (see BitImage); null/empty skips the Logo
      * block. [taxAmount] > 0 renders the Tax Breakdown block as one
      * "Pajak" line — the per-rate breakdown is not available at
      * print time (the app sends amount_tax 0.0; see BUILD_LOG.md).

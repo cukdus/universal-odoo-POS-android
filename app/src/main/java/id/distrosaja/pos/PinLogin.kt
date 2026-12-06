@@ -131,10 +131,10 @@ object PinLogin {
             employees.add(
                 PinCashier(
                     id,
-                    row.optString("name"),
+                    row.optOdooString("name"),
                     "",
                     hasPin,
-                    row.optString("_role")
+                    row.optOdooString("_role")
                 )
             )
         }
@@ -191,13 +191,13 @@ object PinLogin {
                 result.add(
                     PinCacheEntry(
                         employeeId = obj.optLong("employee_id", -1L),
-                        name = obj.optString("name"),
-                        jobTitle = obj.optString("job_title"),
+                        name = obj.optOdooString("name"),
+                        jobTitle = obj.optOdooString("job_title"),
                         hasPin = obj.optBoolean("has_pin", false),
-                        pinHash = obj.optString("pin_hash"),
+                        pinHash = obj.optOdooString("pin_hash"),
                         // Legacy v0.7.0 caches have no hash_algo: they
                         // are SHA-256 ("<employeeId>:<pin>").
-                        hashAlgo = obj.optString("hash_algo").ifEmpty { "sha256" }
+                        hashAlgo = obj.optOdooString("hash_algo").ifEmpty { "sha256" }
                     )
                 )
             }

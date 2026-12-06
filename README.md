@@ -76,7 +76,12 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.7.1** (6 Des 2026) — login PIN diperbaiki (daftar
+ditulis: **v0.7.2** (6 Des 2026) — logo struk pindah ke ESC \*
+(karena printer pemilik tidak menangani raster GS v 0 — area logo
+tercetak karakter acak di foto v0.7.1), nilai Odoo `false` tidak
+lagi tercetak sebagai baris "false" (`optOdooString`), dan footer
+tidak lagi kehilangan spasi di titik wrap (LF antar baris).
+Sebelumnya v0.7.1: login PIN diperbaiki (daftar
 kasir via `pos.session.load_data`, verifikasi SHA-1), logo struk
 menghormati transparansi PNG, Company Info mengikuti desainer Odoo,
 layar Kasir menampilkan penanda layout struk yang dipakai, print
@@ -150,7 +155,7 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (286 assert di v0.7.1)
+  tests/LogicTests.kt   # tes logika JVM (304 assert di v0.7.2)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

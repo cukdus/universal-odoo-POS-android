@@ -40,9 +40,21 @@ class EscPos(private val width: Int) {
 
     fun bold(on: Boolean): EscPos = raw(0x1B, 0x45, if (on) 0x01 else 0x00)
 
-    /** Appends text, word-wrapped to [width]. No trailing newline. */
+    /**
+     * Appends text, word-wrapped to [width]. Lines are separated by
+     * a line feed; there is no trailing newline after the last line
+     * (textLine adds it). v0.7.2: the old version concatenated the
+     * wrapped lines with NO line feed between them, so a footer
+     * longer than the paper width printed as one line with the words
+     * at the wrap point joined ("tidak dapatdikembalikan", photo
+     * proof).
+     */
     fun text(value: String): EscPos {
-        for (line in wrap(value)) rawBytes(line.toAsciiBytes())
+        val lines = wrap(value)
+        for ((i, line) in lines.withIndex()) {
+            rawBytes(line.toAsciiBytes())
+            if (i < lines.size - 1) raw(0x0A)
+        }
         return this
     }
 
@@ -66,7 +78,7 @@ class EscPos(private val width: Int) {
         return raw(0x0A)
     }
 
-    /** Appends pre-built raster-image bytes (GS v 0, see RasterImage). */
+    /** Appends pre-built bit-image bytes (ESC *, see BitImage). */
     fun rasterImage(bytes: ByteArray): EscPos = rawBytes(bytes)
 
     /**

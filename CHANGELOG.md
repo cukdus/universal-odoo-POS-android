@@ -3,6 +3,30 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.7.2 — 6 Desember 2026
+
+- **Logo struk pindah ke ESC \* (Issue a):** printer pemilik tidak
+  menangani perintah raster GS v 0 (encoder GS v 0 sudah benar per
+  spesifikasi, tapi area logo tercetak sebagai karakter acak di foto
+  v0.7.1 — sementara QR dan teks tercetak baik). Logo kini dicetak
+  dengan perintah bit-image ESC \* (m=33, 24-dot double-density,
+  ESC 3 24 + ESC 2) yang didukung hampir semua printer thermal.
+  `RasterImage.kt` (GS v 0) dihapus; `BitImage.kt` menggantikannya
+  (threshold dan alpha sama seperti sebelumnya).
+- **Baris "false" hilang (Issue b):** `JSONObject.optString()`
+  mengubah nilai JSON `false` dari Odoo (mis. `receipt_header`
+  yang kosong) menjadi string literal "false". Helper baru
+  `optOdooString()` (false/null/"false" -> "") kini dipakai di
+  semua pembacaan string data Odoo yang tampil di struk dan layar,
+  plus sanitasi nilai "false" yang mungkin sudah ter-cache di
+  `Prefs.currentReceiptInfo()`.
+- **Wrap footer diperbaiki (Issue c):** `EscPos.text()` menggabungkan
+  baris hasil `wrap()` tanpa line feed di antaranya, sehingga
+  footer 50 karakter tercetak "tidak dapatdikembalikan". Kini ada
+  LF antar baris hasil wrap (tanpa LF di akhir).
+- **APK:** `Universal-Odoo-POS-v0.7.2.apk`, 3.899.082 byte,
+  SHA-256 `1820c2efbf2231c1aab807649a794cf5ec29cfe5c94a52ca01c92fc3d5424dde`.
+
 ## v0.7.1 — 6 Desember 2026
 
 - **Login PIN diperbaiki (Issue 1):** daftar kasir kini dimuat lewat

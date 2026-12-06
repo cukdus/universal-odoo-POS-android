@@ -69,17 +69,17 @@ data class ReceiptDesign(
                 blocks.add(
                     ReceiptBlock(
                         id = row.optLong("id", -1L),
-                        name = row.optString("name"),
+                        name = row.optOdooString("name"),
                         sequence = row.optInt("sequence", 0),
-                        blockType = row.optString("block_type"),
-                        align = row.optString("align", "left").ifEmpty { "left" },
+                        blockType = row.optOdooString("block_type"),
+                        align = row.optOdooString("align", "left").ifEmpty { "left" },
                         bold = row.optBoolean("bold", false),
-                        separatorStyle = row.optString("separator_style", "dashed").ifEmpty { "dashed" },
-                        content = row.optString("content"),
+                        separatorStyle = row.optOdooString("separator_style", "dashed").ifEmpty { "dashed" },
+                        content = row.optOdooString("content"),
                         showDiscount = row.optBoolean("show_discount", true),
                         showUnitPrice = row.optBoolean("show_unit_price", true),
                         showProductCode = row.optBoolean("show_product_code", false),
-                        condition = row.optString("condition", "always").ifEmpty { "always" },
+                        condition = row.optOdooString("condition", "always").ifEmpty { "always" },
                         qrSize = row.optInt("qr_size", 96).takeIf { it > 0 } ?: 96
                     )
                 )
@@ -87,7 +87,7 @@ data class ReceiptDesign(
             blocks.sortBy { it.sequence }
             return ReceiptDesign(
                 id = designRow.optLong("id", -1L),
-                name = designRow.optString("name"),
+                name = designRow.optOdooString("name"),
                 widthMm = designRow.optInt("width_mm", 72),
                 logoWidthPct = designRow.optInt("logo_width_pct", 45),
                 blocks = blocks

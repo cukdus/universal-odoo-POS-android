@@ -136,7 +136,7 @@ class MainActivity : Activity() {
      */
     private var designLoadError: String? = null
 
-    /** Pre-built GS v 0 raster bytes of the company logo (v0.7.0); null when the design has no Logo block or no logo. */
+    /** Pre-built ESC * bit-image bytes of the company logo (v0.7.0); null when the design has no Logo block or no logo. */
     private var receiptLogoRaster: ByteArray? = null
 
     /** Customer details for the receipt's Customer block (v0.7.0). */
@@ -400,7 +400,7 @@ class MainActivity : Activity() {
                                     odooDomain(Triple("id", "=", uid)),
                                     limit = 1
                                 )
-                                if (rows.length() > 0) rows.getJSONObject(0).optString("name") else ""
+                                if (rows.length() > 0) rows.getJSONObject(0).optOdooString("name") else ""
                             } catch (_: Exception) {
                                 ""
                             }
@@ -924,7 +924,7 @@ class MainActivity : Activity() {
                     val companyId = companyRef.optLong(0, -1)
                     if (companyId < 0) continue
                     byCompany.getOrPut(companyId) { mutableListOf() }.add(
-                        PosConfig(row.getLong("id"), row.optString("name"))
+                        PosConfig(row.getLong("id"), row.optOdooString("name"))
                     )
                 }
                 val loaded = mutableListOf<CompanyWithPos>()
@@ -933,7 +933,7 @@ class MainActivity : Activity() {
                     val id = row.getLong("id")
                     val configs = byCompany[id] ?: continue
                     if (configs.isNotEmpty()) {
-                        loaded.add(CompanyWithPos(id, row.optString("name"), configs))
+                        loaded.add(CompanyWithPos(id, row.optOdooString("name"), configs))
                     }
                 }
                 companies = loaded
@@ -1196,9 +1196,9 @@ class MainActivity : Activity() {
         )
         if (rows.length() == 0) return Pair(null, null)
         val row = rows.getJSONObject(0)
-        val ref = row.optString("pos_reference").ifEmpty { null }
-            ?: row.optString("name")
-        val token = row.optString("access_token").takeIf { it.isNotEmpty() && it != "false" }
+        val ref = row.optOdooString("pos_reference").ifEmpty { null }
+            ?: row.optOdooString("name")
+        val token = row.optOdooString("access_token").takeIf { it.isNotEmpty() }
         val base = (prefs.serverUrl ?: "").trimEnd('/')
         val ticketUrl = if (token != null && base.isNotEmpty()) {
             "$base/pos/ticket/validate?access_token=$token"
@@ -1254,11 +1254,12 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Builds the GS v 0 raster bytes for the company logo (v0.7.0).
-     * Null when the design has no Logo block, no logo file exists,
-     * or the logo cannot be decoded. The logo is scaled to the
-     * design's logo width (percent of the paper width in dots at
-     * 203 dpi: 80mm ~ 576 dots, 58mm ~ 384 dots).
+     * Builds the ESC * bit-image bytes for the company logo (v0.7.0
+     * GS v 0, v0.7.2 ESC * — see BitImage). Null when the design has
+     * no Logo block, no logo file exists, or the logo cannot be
+     * decoded. The logo is scaled to the design's logo width
+     * (percent of the paper width in dots at 203 dpi: 80mm ~ 576
+     * dots, 58mm ~ 384 dots).
      */
     private fun buildReceiptLogoRaster(design: ReceiptDesign?): ByteArray? {
         if (design == null) return null
@@ -1280,7 +1281,7 @@ class MainActivity : Activity() {
             }
             val pixels = IntArray(scaled.width * scaled.height)
             scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
-            val raster = RasterImage.encode(pixels, scaled.width, scaled.height)
+            val raster = BitImage.encode(pixels, scaled.width, scaled.height)
             if (raster.isEmpty()) null else raster
         } catch (_: Exception) {
             null
@@ -1501,8 +1502,8 @@ class MainActivity : Activity() {
                     return@runBg
                 }
                 val configRow = configCheck.getJSONObject(0)
-                val receiptHeader = configRow.optString("receipt_header")
-                val receiptFooter = configRow.optString("receipt_footer")
+                val receiptHeader = configRow.optOdooString("receipt_header")
+                val receiptFooter = configRow.optOdooString("receipt_footer")
                 val companyRef = configRow.optJSONArray("company_id")
                 val receiptCompanyId =
                     if (companyRef != null && companyRef.length() > 0) companyRef.getLong(0)
@@ -1522,18 +1523,18 @@ class MainActivity : Activity() {
                         val row = companyRows.getJSONObject(0)
                         val countryRef = row.optJSONArray("country_id")
                         companyInfo = companyInfo.copy(
-                            street = row.optString("street"),
-                            street2 = row.optString("street2"),
-                            city = row.optString("city"),
-                            zip = row.optString("zip"),
+                            street = row.optOdooString("street"),
+                            street2 = row.optOdooString("street2"),
+                            city = row.optOdooString("city"),
+                            zip = row.optOdooString("zip"),
                             country = if (countryRef != null && countryRef.length() > 1) {
                                 countryRef.optString(1)
                             } else {
                                 ""
                             },
-                            phone = row.optString("phone"),
-                            email = row.optString("email"),
-                            website = row.optString("website")
+                            phone = row.optOdooString("phone"),
+                            email = row.optOdooString("email"),
+                            website = row.optOdooString("website")
                         )
                     }
                 }
@@ -1588,7 +1589,7 @@ class MainActivity : Activity() {
                                     limit = 1
                                 )
                                 if (logoRows.length() > 0) {
-                                    val b64 = logoRows.getJSONObject(0).optString("logo")
+                                    val b64 = logoRows.getJSONObject(0).optOdooString("logo")
                                     if (b64.isNotEmpty() && b64 != "false") {
                                         saveReceiptLogo(b64)
                                     }
@@ -1636,7 +1637,7 @@ class MainActivity : Activity() {
                 )
                 if (sessions.length() > 0) {
                     openSessionId = sessions.getJSONObject(0).getLong("id")
-                    openSessionName = sessions.getJSONObject(0).optString("name")
+                    openSessionName = sessions.getJSONObject(0).optOdooString("name")
                 } else {
                     openSessionId = -1
                     openSessionName = null
@@ -1715,7 +1716,7 @@ class MainActivity : Activity() {
                         )
                         for (i in 0 until valueRows.length()) {
                             val row = valueRows.getJSONObject(i)
-                            valueNames[row.getLong("id")] = row.optString("name")
+                            valueNames[row.getLong("id")] = row.optOdooString("name")
                         }
                     }
                     for (i in 0 until ptavRows.length()) {
@@ -1752,20 +1753,20 @@ class MainActivity : Activity() {
                     val taxArray = row.optJSONArray("taxes_id") ?: JSONArray()
                     for (k in 0 until taxArray.length()) taxIds.add(taxArray.getLong(k))
                     val uomId = row.optJSONArray("uom_id")?.optLong(0, 1L) ?: 1L
-                    val code = row.optString("default_code")
-                    val barcode = row.optString("barcode")
+                    val code = row.optOdooString("default_code")
+                    val barcode = row.optOdooString("barcode")
                     val tmplRef = row.optJSONArray("product_tmpl_id")
                     val tmplId = if (tmplRef != null && tmplRef.length() > 0) tmplRef.getLong(0) else -1L
                     val ptavSet = LinkedHashSet<Long>()
                     val ptavArray = row.optJSONArray("product_template_attribute_value_ids")
                         ?: JSONArray()
                     for (k in 0 until ptavArray.length()) ptavSet.add(ptavArray.getLong(k))
-                    val image = row.optString("image_128").ifEmpty { null }
+                    val image = row.optOdooString("image_128").ifEmpty { null }
                     variantsByTemplate.getOrPut(tmplId) { ArrayList() }.add(
                         ShopVariant(
                             product = CartProduct(
                                 id = row.getLong("id"),
-                                name = row.optString("name"),
+                                name = row.optOdooString("name"),
                                 price = row.optDouble("lst_price"),
                                 taxIds = taxIds,
                                 uomId = uomId
@@ -1775,7 +1776,7 @@ class MainActivity : Activity() {
                             defaultCode = code.ifEmpty { null }
                         )
                     )
-                    templateName[tmplId] = row.optString("name")
+                    templateName[tmplId] = row.optOdooString("name")
                     if (templateImage[tmplId] == null) templateImage[tmplId] = image
                 }
                 val loaded = ArrayList<ShopProduct>()
@@ -1822,7 +1823,7 @@ class MainActivity : Activity() {
                         null
                     }
                     loadedCategories.add(
-                        PosCategory(row.getLong("id"), row.optString("name"), parentId)
+                        PosCategory(row.getLong("id"), row.optOdooString("name"), parentId)
                     )
                 }
                 loadedCategories.sortBy { it.name.lowercase() }
@@ -1854,12 +1855,12 @@ class MainActivity : Activity() {
                     )
                     for (i in 0 until methodRows.length()) {
                         val row = methodRows.getJSONObject(i)
-                        if (row.optString("type") !in listOf("cash", "bank")) continue
+                        if (row.optOdooString("type") !in listOf("cash", "bank")) continue
                         methods.add(
                             PaymentMethod(
                                 id = row.getLong("id"),
-                                name = row.optString("name"),
-                                isCash = row.optString("type") == "cash"
+                                name = row.optOdooString("name"),
+                                isCash = row.optOdooString("type") == "cash"
                             )
                         )
                     }
@@ -2520,11 +2521,11 @@ class MainActivity : Activity() {
                 val found = ArrayList<Pair<Long, String>>()
                 for (i in 0 until rows.length()) {
                     val row = rows.getJSONObject(i)
-                    val phone = row.optString("phone")
+                    val phone = row.optOdooString("phone")
                     val label = if (phone.isEmpty()) {
-                        row.optString("name")
+                        row.optOdooString("name")
                     } else {
-                        "${row.optString("name")} — $phone"
+                        "${row.optOdooString("name")} — $phone"
                     }
                     found.add(Pair(row.getLong("id"), label))
                 }
@@ -2574,14 +2575,14 @@ class MainActivity : Activity() {
                 if (rows.length() > 0) {
                     val row = rows.getJSONObject(0)
                     val address = listOf(
-                        row.optString("street"),
-                        row.optString("street2"),
-                        listOf(row.optString("city"), row.optString("zip"))
+                        row.optOdooString("street"),
+                        row.optOdooString("street2"),
+                        listOf(row.optOdooString("city"), row.optOdooString("zip"))
                             .filter { it.isNotBlank() }.joinToString(" ")
                     ).filter { it.isNotBlank() }.joinToString("\n")
-                    selectedPartnerPhone = row.optString("phone")
+                    selectedPartnerPhone = row.optOdooString("phone")
                     selectedPartnerAddress = address
-                    selectedPartnerVat = row.optString("vat")
+                    selectedPartnerVat = row.optOdooString("vat")
                 }
             } catch (_: Exception) {
                 // Best-effort only — the receipt prints without it.
@@ -2624,10 +2625,10 @@ class MainActivity : Activity() {
                     loaded.add(
                         SessionOrder(
                             id = row.getLong("id"),
-                            ref = row.optString("pos_reference").ifEmpty { row.optString("name") },
-                            dateOrder = row.optString("date_order"),
+                            ref = row.optOdooString("pos_reference").ifEmpty { row.optOdooString("name") },
+                            dateOrder = row.optOdooString("date_order"),
                             total = row.optDouble("amount_total"),
-                            state = row.optString("state"),
+                            state = row.optOdooString("state"),
                             partnerName = if (partnerRef != null && partnerRef.length() > 1) {
                                 partnerRef.optString(1)
                             } else {
@@ -2698,7 +2699,7 @@ class MainActivity : Activity() {
                     val disc = row.optDouble("discount", 0.0)
                     text.append(
                         "${Receipt.formatQty(row.optDouble("qty"))} x " +
-                            "${row.optString("full_product_name")} — " +
+                            "${row.optOdooString("full_product_name")} — " +
                             Money.formatRupiah(row.optDouble("price_subtotal_incl"))
                     )
                     if (disc > 0) text.append(" (Diskon ${Receipt.formatQty(disc)}%)")
@@ -2808,8 +2809,8 @@ class MainActivity : Activity() {
                         triples.add(
                             Triple(
                                 a.getLong("id"),
-                                a.optString("check_in"),
-                                a.optString("check_out")
+                                a.optOdooString("check_in"),
+                                a.optOdooString("check_out")
                             )
                         )
                     }
@@ -2980,7 +2981,7 @@ class MainActivity : Activity() {
                     return@runBg
                 }
                 val sessionId = sessions.getJSONObject(0).getLong("id")
-                val sessionName = sessions.getJSONObject(0).optString("name")
+                val sessionName = sessions.getJSONObject(0).optOdooString("name")
                 openSessionId = sessionId
                 openSessionName = sessionName
                 val orderRows = client.searchRead(
@@ -3001,16 +3002,16 @@ class MainActivity : Activity() {
                     val id = row.getLong("id")
                     orderIds.put(id)
                     orderTriples.add(
-                        Triple(id, row.optDouble("amount_total"), row.optString("state"))
+                        Triple(id, row.optDouble("amount_total"), row.optOdooString("state"))
                     )
                     val partnerRef = row.optJSONArray("partner_id")
                     loadedOrders.add(
                         SessionOrder(
                             id = id,
-                            ref = row.optString("pos_reference").ifEmpty { row.optString("name") },
-                            dateOrder = row.optString("date_order"),
+                            ref = row.optOdooString("pos_reference").ifEmpty { row.optOdooString("name") },
+                            dateOrder = row.optOdooString("date_order"),
                             total = row.optDouble("amount_total"),
-                            state = row.optString("state"),
+                            state = row.optOdooString("state"),
                             partnerName = if (partnerRef != null && partnerRef.length() > 1) {
                                 partnerRef.optString(1)
                             } else {

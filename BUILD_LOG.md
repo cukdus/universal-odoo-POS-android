@@ -1085,3 +1085,151 @@ test berjalan di thread berbeda dan bisa tumpang tindih).
 - Bila QR tidak tercetak (kotak kosong / tidak ada QR): printer
   mungkin tidak mendukung GS ( k — laporkan merek/model printer
   (masih belum diketahui) supaya fallback QR raster bisa dibuat.
+
+## v0.7.2 — Logo ESC * + nilai Odoo False + wrap struk (6 Des 2026)
+
+### Brainstorm (foto pemilik, uji v0.7.1)
+
+Login PIN SUDAH OK (pemilik mengonfirmasi). Struk v0.7.1 dari foto
+19.48.24 (Test Product Rp1, bayar Bank): isi sudah benar (info
+toko, Order 260-1-000005, Served by Kasir Distro, TOTAL, footer,
+custom text, QR asli tercetak) — tersisa 3 cacat:
+
+(a) Sepertiga atas struk = karakter acak (area logo). v0.7.0 logo
+    jadi kotak hitam (alpha diabaikan); v0.7.1 alpha -> putih, tapi
+    printer tetap mencetak sampah karakter, bukan gambar. Encoder
+    GS v 0 (RasterImage.encode) sudah dicek byte-per-byte dan
+    BENAR per spesifikasi (GS 76 30 00 xL xH yL yH, MSB-first,
+    rowBytes = ceil(w/8)); jalur kirim juga benar (ByteArray
+    langsung ke BluetoothPrinter.print, tanpa konversi String).
+    Bukti dari foto: QR (GS ( k) tercetak baik, teks tercetak baik
+    — hanya raster GS v 0 yang gagal. Kesimpulan: printer ini
+    (merek/model masih belum diketahui) tidak menangani GS v 0
+    dengan benar. Perintah gambar yang jauh lebih tua dan lebih
+    universal adalah ESC * (bit-image, m=33, 24-dot double
+    density) — didukung hampir semua printer thermal ESC/POS.
+    Keputusan: logo pindah ke ESC *; RasterImage (GS v 0) dihapus
+    supaya tidak ada kode mati. Bila ESC * pun gagal di printer
+    ini, langkah berikut adalah melewati blok Logo (dicatat).
+(b) Baris literal "false" di bawah "Tel:". Penyebab TERBUKTI:
+    pos.config receipt_header = JSON false (kosong) dan
+    `JSONObject.optString()` mengubah nilai boolean false menjadi
+    string "false" — lalu blok config_header mencetaknya karena
+    "false".isNotBlank() = true. Jebakan yang sama ada di semua
+    optString atas data Odoo (street2, email, website, dsb.).
+    Perbaikan: helper murni `JSONObject.optOdooString()` (false /
+    null / "false" -> "") dipakai di semua pembacaan string Odoo
+    yang tampil di struk (dan semua optString data Odoo di
+    MainActivity), plus sanitasi di Prefs.currentReceiptInfo()
+    untuk nilai "false" yang mungkin sudah ter-cache dari versi
+    lama.
+(c) Footer wrap hilang spasi: "tidak dapatdikembalikan".
+    Penyebab TERBUKTI di kode: `EscPos.text()` menggabungkan
+    baris hasil `wrap()` TANPA line feed di antaranya — jadi
+    "Barang yang sudah dibeli tidak dapat" + "dikembalikan."
+    tercetak satu baris, spasi di titik potong hilang karena
+    trimEnd/trimStart. Perbaikan: text() menyisipkan LF antar
+    baris hasil wrap (tanpa LF di akhir — kontrak "no trailing
+    newline" tetap). Tes lama lolos walau ada bug ini karena hanya
+    memeriksa substring di dalam baris kedua.
+
+### Rencana (TDD dulu)
+
+1. Tes baru di LogicTests.kt (HARUS gagal dulu): BitImage ESC *
+   byte-per-byte (header ESC * m=33, nL/nH = jumlah kolom,
+   3 byte per kolom per slice, MSB = dot atas, slice 24 dot,
+   ESC 3 24 di depan + ESC 2 di belakang, alpha < 128 -> putih,
+   threshold 128, input kosong -> array kosong, panjang total
+   sesuai rumus); optOdooString (false/null/hilang/"false" ->
+   "", string normal utuh); text() menyisipkan LF antar baris
+   wrap (footer persis 50 karakter di lebar 32 dan 48; text()
+   tanpa LF akhir).
+2. Implementasi: BitImage.kt baru; RasterImage.kt dihapus
+   (beserta tes GS v 0-nya — diganti tes BitImage; pemakaian di
+   MainActivity.buildReceiptLogoRaster pindah ke BitImage);
+   OdooJson.kt baru (helper); EscPos.text() tambah LF antar
+   baris; MainActivity pakai optOdooString; Prefs sanitasi
+   "false" di currentReceiptInfo().
+3. Verifikasi: LogicTests hijau, build.sh, badging
+   sdkVersion:'26' + targetSdkVersion:'34', ukuran + SHA-256.
+
+### Implementasi (selesai 6 Des 2026)
+
+- `BitImage.kt` (baru, murni): `encode(argb, width, height)` ->
+  ESC 3 24 + slice ESC * 33 nL nH (3 byte/kolom, MSB = dot atas,
+  24 dot per slice) + LF per slice + ESC 2. Threshold 128,
+  alpha < 128 -> putih (sama seperti RasterImage). Input kosong /
+  0 -> array kosong (blok Logo dilewati).
+- `OdooJson.kt` (baru, murni): `JSONObject.optOdooString(key)` /
+  `(key, default)` + `sanitizeOdooText(value)`.
+- `EscPos.kt`: `text()` menyisipkan LF antar baris hasil wrap
+  (tanpa LF akhir); KDoc `rasterImage()` diperbarui ke ESC *.
+- `MainActivity.kt`: `buildReceiptLogoRaster()` memakai
+  `BitImage.encode`; semua `optString("...")` atas data Odoo
+  diganti `optOdooString("...")` (46 situs; `optString(1)` pada
+  JSONArray many2one dibiarkan — sudah terlindungi guard
+  `length() > 1`, dan `optJSONArray` mengembalikan null bila
+  nilainya false); cek `!= "false"` pada access_token yang kini
+  mubazir dihapus.
+- `Prefs.kt`: `currentReceiptInfo()` memakai `sanitizeOdooText`
+  untuk semua field (menutup nilai "false" yang ter-cache dari
+  versi lama).
+- `Receipt.kt`: KDoc `logoRaster` diperbarui (ESC *).
+- `RasterImage.kt` DIHAPUS (GS v 0 tidak dipakai lagi — tidak ada
+  kode mati). Tes GS v 0 di LogicTests diganti tes BitImage;
+  `fakeLogo` dan cek logo di tes desain pindah ke BitImage
+  (`\u001B*`); daftar compile di header tes diperbarui
+  (BitImage.kt + OdooJson.kt).
+- Versi: 0.7.2 / versionCode 10 (build.gradle.kts + build.sh).
+
+### TDD + verifikasi (6 Des 2026)
+
+- LogicTests.kt: **304 assert, SEMUA LOLOS** (sebelumnya 286;
+  +26 baru v0.7.2 — 13 BitImage, 8 optOdooString, 5 text/LF —
+  minus 8 tes RasterImage yang dihapus). Tes baru ditulis dulu
+  dan gagal compile (BitImage/OdooJson belum ada) sebelum
+  implementasi — merah-hijau tercatat.
+- Bukti byte-level (a): encoder GS v 0 lama diverifikasi benar
+  per spesifikasi (header 1D 76 30 00, xL/xH = rowBytes,
+  yL/yH = height, MSB-first) dan jalur kirim ByteArray langsung
+  tanpa konversi String — jadi sampah karakter di foto HANYA bisa
+  berasal dari printer yang tidak mengeksekusi GS v 0. Logo
+  perusahaan asli dicek read-only via Odoo Direct: PNG 1920x1600
+  RGBA, 84,9% piksel transparan; di-scale ke 259x215 (45% dari
+  576 dot) -> data raster 7.095 byte. Perintah pengganti ESC *
+  untuk ukuran yang sama: 9 slice x (5 + 777 + 1) + 5 = 7.052
+  byte (dites byte-per-byte).
+- Bukti (b): `pos.config` id 1 `receipt_header` = JSON `false`
+  (dicek read-only) + `JSONObject.optString()` mengembalikan
+  "false" untuk boolean false -> baris "false" di foto. Perilaku
+  optString pada `false`/`null` tidak dites dari VM terhadap
+  printer — perilaku org.json sudah dikenal dan dites via
+  JSONObject di JVM.
+- Bukti (c): `EscPos.text()` lama menggabungkan baris wrap tanpa
+  LF — direproduksi di tes dengan string footer persis
+  ("Barang yang sudah dibeli tidak dapat dikembalikan.", 50
+  karakter, lebar 48) -> "tidak dapatdikembalikan." sebelum
+  perbaikan, "tidak dapat\ndikembalikan." sesudahnya.
+- Build: manual-build/build.sh, selesai; APK 3.899.082 byte,
+  SHA-256 1820c2efbf2231c1aab807649a794cf5ec29cfe5c94a52ca01c92fc3d5424dde.
+  `aapt2 dump badging`: versionCode='10' versionName='0.7.2',
+  sdkVersion:'26', targetSdkVersion:'34'. `apksigner verify` lolos.
+  classes.dex terverifikasi berisi `BitImage` + `optOdooString`
+  dan TIDAK berisi `RasterImage`. (Ukuran APK sama persis dengan
+  v0.7.1 — kebetulan; SHA-256 berbeda.)
+- TIDAK dibuat GitHub release (ditunda pemilik) dan APK menunggu
+  di app/build/outputs/apk/debug/app-debug.apk untuk dikirim
+  parent via WAHA; source belum di-push (menunggu parent).
+
+### Masih butuh pemilik (di Odoo — TIDAK dilakukan sendiri)
+
+- **Check-in Absensi** masih butuh grup "Attendances / Officer"
+  (id 88) untuk Kasir Distro (id 7) — dari v0.7.1, belum ada
+  kabar sudah diberi atau belum.
+- Bila logo MASIH tercetak sampah karakter dengan ESC * di
+  v0.7.2, laporkan merek/model printer — langkah berikut adalah
+  melewati blok Logo (tidak mencetak gambar sama sekali) karena
+  perintah gambar printer itu tidak bisa diandalkan. Bila logo
+  tercetak benar, tidak ada yang perlu dilakukan.
+- "Served by" dibiarkan format pair (kiri-kanan satu baris)
+  seperti di foto pemilik — sesuai render modul desainer.

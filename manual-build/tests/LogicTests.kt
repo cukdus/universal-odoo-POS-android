@@ -15,7 +15,8 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/PosOrderDict.kt \
  *     app/src/main/java/id/distrosaja/pos/Receipt.kt \
  *     app/src/main/java/id/distrosaja/pos/ReceiptDesign.kt \
- *     app/src/main/java/id/distrosaja/pos/RasterImage.kt \
+ *     app/src/main/java/id/distrosaja/pos/BitImage.kt \
+ *     app/src/main/java/id/distrosaja/pos/OdooJson.kt \
  *     app/src/main/java/id/distrosaja/pos/PinLogin.kt \
  *     app/src/main/java/id/distrosaja/pos/LaunchRoute.kt \
  *     app/src/main/java/id/distrosaja/pos/Attendance.kt \
@@ -507,7 +508,7 @@ fun main() {
         partnerAddress = "Jl. Merdeka 1\nMalang",
         partnerVat = ""
     )
-    val fakeLogo = RasterImage.encode(intArrayOf(0xFF000000.toInt()), 1, 1)
+    val fakeLogo = BitImage.encode(intArrayOf(0xFF000000.toInt()), 1, 1)
     val receipt70 = Receipt.buildWithDesign(orderDesign, "2614-1-000021", "Distro SaJa", 32, sajaInfo, design, fakeLogo, 0.0)
     val receipt70Text = String(receipt70, Charsets.US_ASCII)
     check("design receipt has Order ref + short WIB date", receipt70Text.contains("Order 2614-1-000021") && receipt70Text.contains("06/12/2026 17:00"))
@@ -521,7 +522,7 @@ fun main() {
     check("design receipt has footer + custom text", receipt70Text.contains("Barang yang sudah dibeli") && receipt70Text.contains("Thank you for your purchase!") && receipt70Text.contains("Open Every Day") && receipt70Text.contains("09.00 - 21.00"))
     check("design receipt has no v0.6.0 labels", !receipt70Text.contains("No. Struk:") && !receipt70Text.contains("Kasir:") && !receipt70Text.contains("Terima kasih"))
     check("design receipt no Pajak when tax 0", !receipt70Text.contains("Pajak"))
-    check("design receipt logo raster present", receipt70Text.contains("\u001Dv0"))
+    check("design receipt logo bit-image present", receipt70Text.contains("\u001B*"))
     check("design receipt ends with cut", receipt70[receipt70.size - 3] == 0x1D.toByte() && receipt70[receipt70.size - 2] == 0x56.toByte())
     // No customer / no change / no logo: conditional blocks skipped.
     // (sampleOrder has change Rp40.000, so the no-change case needs a copy with change 0.)
@@ -533,28 +534,11 @@ fun main() {
     // not the customer block — it must be present even without a customer.
     check("design receipt company info has Tel:", receipt70PlainText.contains("Tel:"))
     check("design receipt skips change block", !receipt70PlainText.contains("Change"))
-    check("design receipt skips logo block", !receipt70PlainText.contains("\u001Dv0"))
+    check("design receipt skips logo block", !receipt70PlainText.contains("\u001B*"))
     check("design receipt still has order + total", receipt70PlainText.contains("Order 2614-1-000020") && receipt70PlainText.contains("TOTAL"))
     // Tax > 0: single Pajak line (per-rate breakdown unavailable at print time).
     val receipt70Tax = Receipt.buildWithDesign(order, "2614-1-000022", "Distro SaJa", 32, sajaInfo, design, null, 5000.0)
     check("design receipt shows Pajak when tax > 0", String(receipt70Tax, Charsets.US_ASCII).contains("Pajak") && String(receipt70Tax, Charsets.US_ASCII).contains("Rp5.000"))
-
-    // ---- RasterImage (v0.7.0) ----
-    val black1x1 = RasterImage.encode(intArrayOf(0xFF000000.toInt()), 1, 1)
-    check(
-        "raster 1x1 black header+data",
-        black1x1.size == 9 && black1x1[0] == 0x1D.toByte() && black1x1[1] == 0x76.toByte() &&
-            black1x1[2] == 0x30.toByte() && black1x1[3] == 0x00.toByte() &&
-            black1x1[4] == 0x01.toByte() && black1x1[5] == 0x00.toByte() &&
-            black1x1[6] == 0x01.toByte() && black1x1[7] == 0x00.toByte() &&
-            black1x1[8] == 0x80.toByte()
-    )
-    val white1x1 = RasterImage.encode(intArrayOf(0xFFFFFFFF.toInt()), 1, 1)
-    check("raster 1x1 white is zero byte", white1x1.size == 9 && white1x1[8] == 0x00.toByte())
-    val wide16 = RasterImage.encode(IntArray(16) { 0xFF000000.toInt() }, 16, 1)
-    check("raster 16 wide is 2 bytes per row", wide16.size == 10 && wide16[4] == 0x02.toByte() && wide16[8] == 0xFF.toByte() && wide16[9] == 0xFF.toByte())
-    check("raster empty input", RasterImage.encode(intArrayOf(), 0, 0).isEmpty())
-    check("raster grey threshold", RasterImage.encode(intArrayOf(0xFF808080.toInt()), 1, 1)[8] == 0x00.toByte())
 
     // ---- EscPos separator styles (v0.7.0) ----
     val sepSolid = EscPos(32).apply { separator("solid") }.bytes()
@@ -644,17 +628,6 @@ fun main() {
     check("pin verify dispatch wrong algo", !PinLogin.verifyPin("1234", 4L, sha1Hash, "sha256"))
     check("pin verify dispatch unknown algo", !PinLogin.verifyPin("1234", 4L, sha1Hash, "md5"))
 
-    // ---- RasterImage alpha (v0.7.1) ----
-    // Transparent black (alpha 0) must print WHITE (paper), not black.
-    val alphaPixels = intArrayOf(0x00000000, 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0x64000000)
-    val alphaRaster = RasterImage.encode(alphaPixels, 4, 1)
-    // Row data is 1 byte: only the opaque black pixel (x=1) sets a bit.
-    check("raster transparent -> white", alphaRaster.size == 9 && alphaRaster[8] == 0x40.toByte())
-    val opaqueWhite = RasterImage.encode(intArrayOf(0xFFFFFFFF.toInt()), 1, 1)
-    check("raster opaque white -> empty row", opaqueWhite.size == 9 && opaqueWhite[8] == 0.toByte())
-    val semiDark = RasterImage.encode(intArrayOf(0xC8000000.toInt()), 1, 1)
-    check("raster alpha 200 dark -> black", semiDark.size == 9 && semiDark[8] == 0x80.toByte())
-
     // ---- Receipt design company lines (v0.7.1) ----
     val info = ReceiptInfo(
         street = "Jl. B. S. Riyadi 76A", city = "Malang", zip = "65119",
@@ -724,6 +697,95 @@ fun main() {
     )
     check("legacy cache algo", legacy.size == 1 && legacy[0].hashAlgo == "sha256")
     check("legacy cache verify dispatch", !PinLogin.verifyPin("1234", 4L, "abc", legacy[0].hashAlgo))
+
+    // ---- v0.7.2: BitImage ESC * (logo), optOdooString, text() LF ----
+    // BitImage: 1x1 black pixel -> ESC 3 24, one slice ESC * 33 (nL=1,
+    // nH=0), 3 data bytes (top dot set), LF, ESC 2. Total 14 bytes.
+    val bit1x1 = BitImage.encode(intArrayOf(0xFF000000.toInt()), 1, 1)
+    check(
+        "bitimage 1x1 black framing",
+        bit1x1.size == 14 &&
+            bit1x1[0] == 0x1B.toByte() && bit1x1[1] == 0x33.toByte() && bit1x1[2] == 24.toByte() &&
+            bit1x1[3] == 0x1B.toByte() && bit1x1[4] == 0x2A.toByte() && bit1x1[5] == 33.toByte() &&
+            bit1x1[6] == 0x01.toByte() && bit1x1[7] == 0x00.toByte() &&
+            bit1x1[8] == 0x80.toByte() && bit1x1[9] == 0x00.toByte() && bit1x1[10] == 0x00.toByte() &&
+            bit1x1[11] == 0x0A.toByte() &&
+            bit1x1[12] == 0x1B.toByte() && bit1x1[13] == 0x32.toByte()
+    )
+    // 8x1 all black: 8 columns x 3 bytes = 24 data bytes; every
+    // column's first byte is 0x80 (top dot of the slice).
+    val bit8x1 = BitImage.encode(IntArray(8) { 0xFF000000.toInt() }, 8, 1)
+    check(
+        "bitimage 8x1 all black",
+        bit8x1.size == 3 + 5 + 24 + 1 + 2 &&
+            bit8x1[6] == 0x08.toByte() && bit8x1[7] == 0x00.toByte() &&
+            bit8x1[8] == 0x80.toByte() && bit8x1[29] == 0x80.toByte() &&
+            bit8x1[9] == 0x00.toByte() && bit8x1[31] == 0x00.toByte()
+    )
+    // Bit order inside one column: y=0 -> 0x80, y=7 -> 0x01 (first
+    // byte); y=8 -> 0x80 in the SECOND byte; y=23 -> 0x01 in third.
+    val bitOrder = BitImage.encode(
+        intArrayOf(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFF000000.toInt()),
+        1, 8
+    )
+    check("bitimage bit order y0+y7", bitOrder[8] == 0x81.toByte() && bitOrder[9] == 0x00.toByte())
+    val bitY8 = BitImage.encode(IntArray(9) { if (it == 8) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }, 1, 9)
+    check("bitimage bit order y8", bitY8[9] == 0x80.toByte() && bitY8[8] == 0x00.toByte())
+    val bitY23 = BitImage.encode(IntArray(24) { if (it == 23) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }, 1, 24)
+    check("bitimage bit order y23", bitY23[10] == 0x01.toByte() && bitY23[8] == 0x00.toByte())
+    // Height 25 -> 2 slices (24 + 1 row); second slice's only black
+    // dot is the top dot of that slice.
+    val bit25 = BitImage.encode(IntArray(25) { if (it == 24) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }, 1, 25)
+    check(
+        "bitimage height 25 is 2 slices",
+        bit25.size == 3 + 2 * (5 + 3 + 1) + 2 &&
+            bit25[8] == 0x00.toByte() && bit25[17] == 0x80.toByte()
+    )
+    // 9 columns wide: nL=9, 27 data bytes per slice.
+    val bit9 = BitImage.encode(IntArray(9) { 0xFF000000.toInt() }, 9, 1)
+    check("bitimage 9 wide nL", bit9.size == 3 + 5 + 27 + 1 + 2 && bit9[6] == 0x09.toByte() && bit9[7] == 0x00.toByte())
+    // Real logo size (259 x 215 at 45% of 80mm): 9 slices, exact total.
+    val bitLogo = BitImage.encode(IntArray(259 * 215) { 0xFFFFFFFF.toInt() }, 259, 215)
+    check("bitimage 259x215 size", bitLogo.size == 3 + 9 * (5 + 259 * 3 + 1) + 2)
+    // Alpha: transparent black -> white; semi-transparent dark
+    // (alpha 200) -> black; grey 128 luminance -> white.
+    val bitAlpha = BitImage.encode(intArrayOf(0x00000000, 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0x64000000), 4, 1)
+    check("bitimage transparent -> white", bitAlpha[8] == 0x00.toByte() && bitAlpha[11] == 0x80.toByte() && bitAlpha[14] == 0x00.toByte() && bitAlpha[17] == 0x00.toByte())
+    val bitSemi = BitImage.encode(intArrayOf(0xC8000000.toInt()), 1, 1)
+    check("bitimage alpha 200 dark -> black", bitSemi[8] == 0x80.toByte())
+    val bitGrey = BitImage.encode(intArrayOf(0xFF808080.toInt()), 1, 1)
+    check("bitimage grey 128 -> white", bitGrey[8] == 0x00.toByte())
+    check("bitimage empty input", BitImage.encode(intArrayOf(), 0, 0).isEmpty())
+    check("bitimage zero width", BitImage.encode(intArrayOf(0xFF000000.toInt()), 0, 1).isEmpty())
+
+    // ---- v0.7.2: optOdooString — Odoo JSON false/null must never
+    // print as the literal "false" (photo proof: receipt_header).
+    val odooRow = JSONObject("{\"a\": false, \"b\": null, \"c\": \"hello\", \"d\": \"false\", \"e\": \"\"}")
+    check("odoo string false -> empty", odooRow.optOdooString("a") == "")
+    check("odoo string null -> empty", odooRow.optOdooString("b") == "")
+    check("odoo string missing -> empty", odooRow.optOdooString("zz") == "")
+    check("odoo string normal kept", odooRow.optOdooString("c") == "hello")
+    check("odoo string literal false -> empty", odooRow.optOdooString("d") == "")
+    check("odoo string empty kept empty", odooRow.optOdooString("e") == "")
+    check("odoo string default on false", odooRow.optOdooString("a", "x") == "x")
+    check("odoo string default kept on value", odooRow.optOdooString("c", "x") == "hello")
+
+    // ---- v0.7.2: text() must put a line feed BETWEEN wrapped
+    // lines (photo proof: footer printed "tidak dapatdikembalikan"
+    // because the two wrapped lines were concatenated with no LF).
+    val footer = "Barang yang sudah dibeli tidak dapat dikembalikan."
+    val footer48 = String(EscPos(48).apply { text(footer) }.bytes(), Charsets.US_ASCII)
+    check("text LF between wrapped lines 48", footer48 == "Barang yang sudah dibeli tidak dapat\ndikembalikan.")
+    val footer32 = String(EscPos(32).apply { text(footer) }.bytes(), Charsets.US_ASCII)
+    check("text LF between wrapped lines 32", footer32 == "Barang yang sudah dibeli tidak\ndapat dikembalikan.")
+    val shortText = String(EscPos(48).apply { text("Hi") }.bytes(), Charsets.US_ASCII)
+    check("text short has no LF", shortText == "Hi")
+    val footerLine = String(EscPos(48).apply { textLine(footer) }.bytes(), Charsets.US_ASCII)
+    check("textLine ends with single LF", footerLine == "Barang yang sudah dibeli tidak dapat\ndikembalikan.\n")
+    // Receipt level: the footer must never join words across the wrap.
+    val receipt72 = Receipt.build(order, "2614-1-000024", "Distro SaJa", "Distro SaJa", 48, sajaInfo)
+    val receipt72Text = String(receipt72, Charsets.US_ASCII)
+    check("receipt footer words not joined", receipt72Text.contains("tidak dapat\ndikembalikan.") && !receipt72Text.contains("dapatdikembalikan"))
 
     println()
     if (failures == 0) {
