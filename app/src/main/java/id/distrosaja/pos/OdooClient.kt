@@ -113,6 +113,55 @@ class OdooClient(baseUrl: String) {
         return result as? JSONArray ?: JSONArray()
     }
 
+    /**
+     * Generic execute_kw call for any model method (read or write).
+     * [args] is the positional argument list; [kwargs] the keyword
+     * arguments. Returns whatever the method returns (usually a
+     * JSONObject, JSONArray, number, or boolean).
+     */
+    fun executeKw(
+        db: String,
+        uid: Int,
+        password: String,
+        model: String,
+        method: String,
+        args: JSONArray = JSONArray(),
+        kwargs: JSONObject = JSONObject()
+    ): Any? {
+        val callArgs = JSONArray().apply {
+            put(db)
+            put(uid)
+            put(password)
+            put(model)
+            put(method)
+            put(args)
+            put(kwargs)
+        }
+        return call(service = "object", method = "execute_kw", args = callArgs)
+    }
+
+    /**
+     * Creates/updates POS orders the way the Odoo 19 web POS does:
+     * `pos.order.sync_from_ui([orderDict, ...])`. The server runs
+     * `_process_order` -> `action_pos_order_paid()` +
+     * `_create_order_picking()`, so stock moves and accounting are
+     * created exactly like a web POS sale. Returns the raw
+     * read_pos_data result (a JSONObject with a "pos.order" list).
+     */
+    fun syncOrders(
+        db: String,
+        uid: Int,
+        password: String,
+        orders: JSONArray
+    ): JSONObject {
+        val result = executeKw(
+            db, uid, password,
+            "pos.order", "sync_from_ui",
+            JSONArray().put(orders)
+        )
+        return result as? JSONObject ?: JSONObject()
+    }
+
     private fun call(service: String, method: String, args: JSONArray): Any? {
         val payload = JSONObject().apply {
             put("jsonrpc", "2.0")
@@ -143,4 +192,17 @@ class OdooClient(baseUrl: String) {
             return if (json.has("result")) json.get("result") else null
         }
     }
+}
+
+/** Builds an Odoo domain: odooDomain(Triple("sale_ok", "=", true)). */
+fun odooDomain(vararg conditions: Triple<String, String, Any>): JSONArray {
+    val domain = JSONArray()
+    for ((field, operator, value) in conditions) {
+        domain.put(JSONArray().apply {
+            put(field)
+            put(operator)
+            put(value)
+        })
+    }
+    return domain
 }

@@ -3,6 +3,42 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.3.0 — 6 Desember 2026
+
+- **Kasir (berfungsi):** produk dimuat dari Odoo (`sale_ok` +
+  `available_in_pos`, harga = `lst_price`), kotak pencarian
+  (nama/kode/barcode), ketuk produk untuk masuk keranjang (ketuk item
+  keranjang +1, tahan −1), total dihitung di aplikasi.
+- **Bayar:** metode dari `pos.config` (hanya type `cash`/`bank`;
+  Customer Account `pay_later` disaring keluar). Tunai: isi uang
+  diterima, kembalian dihitung. Bank: langsung sebesar total.
+- **Order dibuat di Odoo via `pos.order.sync_from_ui`** (jalur resmi
+  POS web Odoo 19) — stok dan jurnal terbentuk seperti penjualan
+  web. Sesi harus sudah terbuka di Odoo; aplikasi TIDAK membuka sesi
+  sendiri. Setelah berhasil, nomor referensi order ditampilkan.
+- **Printer (berfungsi):** daftar printer paired + scan Bluetooth,
+  pilih printer, kertas 58mm (32 karakter) / 80mm (48 karakter),
+  tes cetak, tersimpan di Settings. Cetak struk ESC/POS otomatis
+  setelah bayar + tombol cetak ulang.
+- **Antrean offline:** kalau Odoo tidak terjangkau saat bayar,
+  pesanan disimpan di perangkat ("Menunggu kirim") dan bisa dikirim
+  ulang dengan tombol yang sama; uuid order yang sama dipakai ulang
+  sehingga Odoo tidak menduplikasi order. Kalau Odoo menolak
+  pesanan (bukan gangguan jaringan), keranjang tetap tersimpan dan
+  pesanan tidak masuk antrean.
+- Tes logika JVM: 60 assert hijau (`manual-build/tests/LogicTests.kt`:
+  Money, Cart, EscPos, PendingOrders, PosOrderDict, Receipt).
+
+APK (debug, signed dengan debug keystore):
+
+- File: `app-debug.apk` (build `app/build/outputs/apk/debug/`)
+- versionName `0.3.0`, versionCode `3`
+- Ukuran: **3.568.700 byte (±3,5 MB)**
+- SHA-256:
+  `ad9f0cfe2e5383906d9d600a49aa796b34ce2da8f8cfd86041c5c9048c3c324c`
+- Terverifikasi: `sdkVersion:'26'` `targetSdkVersion:'34'`,
+  `apksigner verify` lolos, semua class baru ada di classes.dex.
+
 ## v0.2.1 — 6 Desember 2026
 
 - **Perbaikan install di Android 16 (Xiaomi/HyperOS):** APK v0.2.0

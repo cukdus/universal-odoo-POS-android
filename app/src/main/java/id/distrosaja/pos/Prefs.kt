@@ -53,6 +53,26 @@ class Prefs(context: Context) {
         get() = prefs.getString(KEY_PASSWORD_ENC, null)
         set(value) = prefs.edit().putString(KEY_PASSWORD_ENC, value).apply()
 
+    /** Bluetooth thermal printer: MAC address of the chosen printer. */
+    var printerMac: String?
+        get() = prefs.getString(KEY_PRINTER_MAC, null)
+        set(value) = prefs.edit().putString(KEY_PRINTER_MAC, value).apply()
+
+    /** Display name of the chosen printer (for the settings screen). */
+    var printerName: String?
+        get() = prefs.getString(KEY_PRINTER_NAME, null)
+        set(value) = prefs.edit().putString(KEY_PRINTER_NAME, value).apply()
+
+    /** Receipt width in characters: 32 (kertas 58mm) or 48 (80mm). */
+    var paperWidth: Int
+        get() = prefs.getInt(KEY_PAPER_WIDTH, 32)
+        set(value) = prefs.edit().putInt(KEY_PAPER_WIDTH, value).apply()
+
+    /** Offline queue: JSON array of PendingOrder (see PendingOrders). */
+    var pendingOrdersJson: String
+        get() = prefs.getString(KEY_PENDING_ORDERS, "[]") ?: "[]"
+        set(value) = prefs.edit().putString(KEY_PENDING_ORDERS, value).apply()
+
     fun clearLogin() {
         prefs.edit()
             .remove(KEY_UID)
@@ -70,5 +90,9 @@ class Prefs(context: Context) {
         private const val KEY_POS_CONFIG_ID = "pos_config_id"
         private const val KEY_POS_CONFIG_NAME = "pos_config_name"
         private const val KEY_PASSWORD_ENC = "password_enc"
+        private const val KEY_PRINTER_MAC = "printer_mac"
+        private const val KEY_PRINTER_NAME = "printer_name"
+        private const val KEY_PAPER_WIDTH = "paper_width"
+        private const val KEY_PENDING_ORDERS = "pending_orders"
     }
 }

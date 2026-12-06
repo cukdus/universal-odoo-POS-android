@@ -1,0 +1,166 @@
+package id.distrosaja.pos
+
+/**
+ * JVM unit tests for the pure-logic files (no Android classes).
+ *
+ * Run:
+ *   kotlinc -cp manual-build/deps/json-20240303.jar -d /tmp/pos-tests \
+ *     app/src/main/java/id/distrosaja/pos/Money.kt \
+ *     app/src/main/java/id/distrosaja/pos/Cart.kt \
+ *     app/src/main/java/id/distrosaja/pos/EscPos.kt \
+ *     app/src/main/java/id/distrosaja/pos/PendingOrders.kt \
+ *     app/src/main/java/id/distrosaja/pos/PosOrderDict.kt \
+ *     app/src/main/java/id/distrosaja/pos/Receipt.kt \
+ *     manual-build/tests/LogicTests.kt
+ *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar \
+ *     id.distrosaja.pos.LogicTestsKt
+ *
+ * The org.json jar is fetched with curl (test-only, gitignored) —
+ * see BUILD_LOG.md v0.3.0.
+ */
+private var failures = 0
+
+private fun check(name: String, condition: Boolean) {
+    if (condition) {
+        println("PASS: $name")
+    } else {
+        failures++
+        println("FAIL: $name")
+    }
+}
+
+private fun sampleOrder(): PendingOrder = PendingOrder(
+    uuid = "test-uuid-1",
+    sessionId = 12L,
+    configId = 1L,
+    companyId = 1L,
+    userId = 7,
+    total = 310000.0,
+    tendered = 350000.0,
+    change = 40000.0,
+    methodId = 1L,
+    methodName = "Cash",
+    isCash = true,
+    dateOrder = "2026-12-06 10:00:00",
+    lines = listOf(
+        PendingLine(311L, "Stamp Nosurrender (XL)", 1.0, 135000.0, listOf(9L), 1L),
+        PendingLine(600L, "Ts On Tour 26 (XL)", 1.0, 175000.0, listOf(9L), 1L)
+    ),
+    createdAt = 1796500000000L
+)
+
+fun main() {
+    // ---- Money ----
+    check("format 135000", Money.formatRupiah(135000.0) == "Rp135.000")
+    check("format 0", Money.formatRupiah(0.0) == "Rp0")
+    check("format 1000", Money.formatRupiah(1000.0) == "Rp1.000")
+    check("format 175000", Money.formatRupiah(175000.0) == "Rp175.000")
+    check("format 1000000", Money.formatRupiah(1000000.0) == "Rp1.000.000")
+    check("format negative", Money.formatRupiah(-5000.0) == "-Rp5.000")
+    check("parse plain", Money.parseRupiah("135000") == 135000.0)
+    check("parse dotted", Money.parseRupiah("135.000") == 135000.0)
+    check("parse Rp prefix", Money.parseRupiah("Rp135.000") == 135000.0)
+    check("parse empty -> null", Money.parseRupiah("") == null)
+    check("parse junk -> null", Money.parseRupiah("abc") == null)
+    check("change", Money.change(200000.0, 135000.0) == 65000.0)
+    check("change negative", Money.change(100000.0, 135000.0) == -35000.0)
+
+    // ---- Cart ----
+    val productA = CartProduct(311L, "Stamp Nosurrender (XL)", 135000.0, listOf(9L), 1L)
+    val productB = CartProduct(600L, "Ts On Tour 26 (XL)", 175000.0, listOf(9L), 1L)
+    val cart = Cart()
+    check("cart empty", cart.isEmpty())
+    cart.add(productA)
+    check("cart add 1", cart.total() == 135000.0 && cart.itemCount() == 1.0)
+    cart.add(productA)
+    check("cart add same -> qty 2", cart.lines().size == 1 && cart.lines()[0].qty == 2.0 && cart.total() == 270000.0)
+    cart.add(productB)
+    check("cart add other", cart.lines().size == 2 && cart.total() == 445000.0)
+    cart.increment(600L)
+    check("cart increment", cart.lines().first { it.product.id == 600L }.qty == 2.0)
+    cart.decrement(600L)
+    check("cart decrement", cart.lines().first { it.product.id == 600L }.qty == 1.0)
+    cart.decrement(311L)
+    check("cart decrement to 1", cart.lines().first { it.product.id == 311L }.qty == 1.0)
+    cart.decrement(311L)
+    check("cart decrement removes at 0", cart.lines().none { it.product.id == 311L })
+    cart.remove(600L)
+    check("cart remove", cart.isEmpty())
+    cart.add(productA, 3.0)
+    cart.clear()
+    check("cart clear", cart.isEmpty() && cart.total() == 0.0)
+
+    // ---- EscPos ----
+    val esc = EscPos(32)
+    esc.init()
+    val initBytes = esc.bytes()
+    check("esc init = ESC @", initBytes.size == 2 && initBytes[0] == 0x1B.toByte() && initBytes[1] == 0x40.toByte())
+    val sep = EscPos(32).separator().bytes()
+    check("separator 32 dashes + LF", sep.size == 33 && sep.count { it == '-'.code.toByte() } == 32)
+    val sep48 = EscPos(48).separator().bytes()
+    check("separator 48 dashes", sep48.count { it == '-'.code.toByte() } == 48)
+    val cut = EscPos(32).cut().bytes()
+    check("cut = GS V 0", cut.size == 3 && cut[0] == 0x1D.toByte() && cut[1] == 0x56.toByte() && cut[2] == 0x00.toByte())
+    val bold = EscPos(32).bold(true).textLine("X").bold(false).bytes()
+    check("bold on/off sequences", bold[0] == 0x1B.toByte() && bold[1] == 0x45.toByte() && bold[2] == 0x01.toByte())
+    val pair = EscPos(32).pair("TOTAL", "Rp310.000").bytes()
+    val pairText = String(pair, Charsets.US_ASCII)
+    check("pair fits one line", pairText.contains("TOTAL") && pairText.contains("Rp310.000") && pairText.trimEnd('\n').length == 32)
+    val wrapped = EscPos(10).wrap("abcdefghij klmnop")
+    check("wrap splits long text", wrapped.size == 2 && wrapped[0] == "abcdefghij" && wrapped[1] == "klmnop")
+    val ascii = EscPos(32).textLine("café").bytes()
+    check("non-ascii replaced", String(ascii, Charsets.US_ASCII).contains("caf?"))
+
+    // ---- PendingOrders ----
+    val order = sampleOrder()
+    val encoded = PendingOrders.encode(listOf(order))
+    val decoded = PendingOrders.decode(encoded)
+    check("pending round-trip count", decoded.size == 1)
+    check("pending round-trip uuid", decoded[0].uuid == "test-uuid-1")
+    check("pending round-trip total", decoded[0].total == 310000.0)
+    check("pending round-trip lines", decoded[0].lines.size == 2 && decoded[0].lines[1].productId == 600L)
+    check("pending round-trip tax", decoded[0].lines[0].taxIds == listOf(9L))
+    check("pending decode blank", PendingOrders.decode("").isEmpty())
+    check("pending decode corrupt", PendingOrders.decode("not json{{").isEmpty())
+    check("pending decode empty list", PendingOrders.decode("[]").isEmpty())
+
+    // ---- PosOrderDict ----
+    val dict = PosOrderDict.build(order)
+    check("dict uuid", dict.getString("uuid") == "test-uuid-1")
+    check("dict session/config/company", dict.getLong("session_id") == 12L && dict.getLong("config_id") == 1L && dict.getLong("company_id") == 1L)
+    check("dict state paid", dict.getString("state") == "paid")
+    check("dict amounts", dict.getDouble("amount_total") == 310000.0 && dict.getDouble("amount_paid") == 350000.0 && dict.getDouble("amount_return") == 40000.0)
+    val lines = dict.getJSONArray("lines")
+    check("dict lines count", lines.length() == 2)
+    val line0 = lines.getJSONArray(0).getJSONObject(2)
+    check("dict line fields", line0.getLong("product_id") == 311L && line0.getDouble("qty") == 1.0 && line0.getDouble("price_unit") == 135000.0)
+    check("dict line full name", line0.getString("full_product_name") == "Stamp Nosurrender (XL)")
+    check("dict line tax command", line0.getJSONArray("tax_ids").toString() == "[[6,0,[9]]]")
+    check("dict line subtotal", line0.getDouble("price_subtotal") == 135000.0)
+    check("dict line uuid", line0.getString("uuid") == "test-uuid-1-L1")
+    val payments = dict.getJSONArray("payment_ids")
+    val pay0 = payments.getJSONArray(0).getJSONObject(2)
+    check("dict payment", pay0.getDouble("amount") == 350000.0 && pay0.getLong("payment_method_id") == 1L && pay0.getString("payment_date") == "2026-12-06 10:00:00")
+    check("nowUtc format", PosOrderDict.nowUtc().matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")))
+    check("newUuid unique", PosOrderDict.newUuid() != PosOrderDict.newUuid())
+
+    // ---- Receipt ----
+    val receipt = Receipt.build(order, "2614-1-000020", "Distro SaJa", "Distro SaJa", 32)
+    val receiptText = String(receipt, Charsets.US_ASCII)
+    check("receipt starts ESC @", receipt[0] == 0x1B.toByte() && receipt[1] == 0x40.toByte())
+    check("receipt has store + ref", receiptText.contains("Distro SaJa") && receiptText.contains("2614-1-000020"))
+    check("receipt has items + total", receiptText.contains("Stamp Nosurrender") && receiptText.contains("TOTAL") && receiptText.contains("Rp310.000"))
+    check("receipt has payment + change", receiptText.contains("Cash") && receiptText.contains("Rp350.000") && receiptText.contains("Rp40.000"))
+    check("receipt ends with cut", receipt[receipt.size - 3] == 0x1D.toByte() && receipt[receipt.size - 2] == 0x56.toByte())
+    check("receipt thank you", receiptText.contains("Terima kasih"))
+    check("formatQty whole", Receipt.formatQty(2.0) == "2")
+    check("formatQty fraction", Receipt.formatQty(1.5) == "1.5")
+
+    println()
+    if (failures == 0) {
+        println("ALL TESTS PASSED")
+    } else {
+        println("$failures TEST(S) FAILED")
+        kotlin.system.exitProcess(1)
+    }
+}

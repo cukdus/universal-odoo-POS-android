@@ -296,3 +296,97 @@ Setelah laporan v0.1.0, pembangunan berlanjut ke slice pertama:
 - Pelajaran: setiap build manual WAJIB dicek `aapt2 dump badging`
   untuk sdkVersion/targetSdkVersion sebelum dikirim — jangan percaya
   angka di build.gradle.kts saja.
+
+## 2026-12-06 — v0.3.0: kasir + printer (rencana, Superpowers)
+
+Brainstorm (pilihan yang dipertimbangkan):
+- Jalur pembuatan order: (a) `pos.order.create` + `pos.payment.create`
+  langsung — sederhana tapi TIDAK memanggil `action_pos_order_paid` /
+  `_create_order_picking`, jadi stok & jurnal bisa tidak terbentuk;
+  (b) `pos.order.sync_from_ui` — jalur resmi frontend POS Odoo 19
+  (dicek di source server: `pos_order.py`, `sync_from_ui` ->
+  `_process_order` -> `_process_saved_order` ->
+  `action_pos_order_paid` + `_create_order_picking`). Dipilih (b):
+  satu panggilan, stok + jurnal terbentuk seperti kasir web.
+- Idempotensi: `_get_open_order` mencari order by `uuid`, jadi
+  kirim ulang dengan uuid yang sama TIDAK menduplikasi order — ini
+  yang membuat antrean offline aman.
+- Kembalian tunai: kirim payment = uang diterima, `amount_return` =
+  kembalian; `_process_payment_lines` membuat sendiri payment
+  `is_change` untuk kembalian.
+- Pajak: tiap produk membawa `taxes_id` (di SaJa: [9] = 0%); disalin
+  ke tiap baris order sebagai `tax_ids`. Harga jual varian =
+  `lst_price` (bukan `list_price`).
+- Metode bayar: hanya type `cash`/`bank` dari `pos.payment.method`
+  (Customer Account type `pay_later` disaring keluar).
+- Sesi: TIDAK auto-open. Kalau tidak ada `pos.session` state
+  `opened` untuk config yang dipilih, aplikasi menampilkan pesan
+  untuk membuka sesi dulu di POS web Odoo.
+- Printer: Bluetooth classic SPP (UUID SPP standar), koneksi hanya
+  saat mencetak (tidak dipegang terus).
+
+Rencana (file):
+- Murni/testable di JVM: `Money.kt` (format Rupiah, hitung kembalian),
+  `Cart.kt` (keranjang + total), `EscPos.kt` (builder byte ESC/POS),
+  `PendingOrders.kt` (serialisasi antrean offline), `PosOrderDict.kt`
+  (bangun dict order untuk `sync_from_ui`).
+- Android: `BluetoothPrinter.kt` (paired + scan + SPP + tulis byte),
+  `OdooClient.kt` (+ `executeKw` generik, `syncOrders`,
+  pemuatan produk/metode/sesi), `Prefs.kt` (+ printer MAC/nama,
+  lebar kertas, antrean), `MainActivity.kt` (layar Printer + Kasir
+  nyata), layout `screen_printer.xml` + `screen_cashier.xml`.
+- Tes: `manual-build/tests/LogicTests.kt` (main() dengan assert),
+  dijalankan di JVM dengan kotlinc + org.json (diambil via curl ke
+  manual-build/deps/json-20240303.jar, test-only, gitignored).
+
+TDD: tulis file murni + tes dulu, jalankan tes sampai hijau, baru
+sambungkan ke UI. Verifikasi akhir: build manual, `aapt2 dump
+badging` (sdkVersion 26 / targetSdkVersion 34 WAJIB ada), `apksigner
+verify`, cek alur UI dari kode (tidak ada perangkat fisik di VM).
+TIDAK ada order/mutasi apa pun yang dibuat di Odoo produksi selama
+pengembangan — riset model hanya via search_read / fields_get /
+baca source.
+
+## 2026-12-06 — v0.3.0: kasir + printer (hasil build)
+
+- TDD: file murni ditulis dulu (Money, Cart, EscPos, PendingOrders,
+  PosOrderDict, Receipt) + `manual-build/tests/LogicTests.kt`;
+  60 assert HIJAU di JVM sebelum UI disambungkan. Satu perbaikan
+  selama tes: urutan definisi fungsi lokal di showCashier
+  (refreshCartView memanggil updateChangeText — harus dideklarasi
+  dulu). org.json untuk tes diambil via curl
+  (json-20240303.jar, SHA-256
+  3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed,
+  test-only, gitignored).
+- Riset model (read-only, tanpa mutasi produksi): `pos.config` id 1
+  Distro SaJa (payment_method_ids [2,3,1], sesi terbuka 00007);
+  metode: Cash id 1 (cash), Bank id 2 (bank), Customer Account id 3
+  (pay_later — disaring keluar); produk `available_in_pos` +
+  `taxes_id` [9] (pajak 0%); contoh order/lines/payment dibaca untuk
+  meniru field persis (full_product_name, tax_ids, payment_date).
+- Jalur order: `pos.order.sync_from_ui` (bukan create langsung) —
+  dibuktikan dari source server (`pos_order.py`): sync_from_ui ->
+  _process_order -> _process_saved_order -> action_pos_order_paid +
+  _create_order_picking. Kembalian ditangani server
+  (_process_payment_lines membuat payment is_change). Dedup by uuid
+  (_get_open_order) — dasar antrean offline.
+- File baru: Money.kt, Cart.kt, EscPos.kt, PendingOrders.kt,
+  PosOrderDict.kt, Receipt.kt, BluetoothPrinter.kt;
+  OdooClient.kt (+ executeKw, syncOrders, odooDomain); Prefs.kt
+  (+ printer MAC/nama, paperWidth, pendingOrdersJson);
+  MainActivity.kt (showPrinter + showCashier nyata, izin runtime
+  Bluetooth, onDestroy stopDiscovery); layout screen_printer.xml +
+  screen_cashier.xml ditulis ulang.
+- Build manual pertama langsung berhasil (kotlinc tanpa error).
+  Terverifikasi: versionCode 3 / versionName 0.3.0, sdkVersion:'26'
+  targetSdkVersion:'34', `apksigner verify` lolos, APK 3.568.700
+  byte, SHA-256
+  ad9f0cfe2e5383906d9d600a49aa796b34ce2da8f8cfd86041c5c9048c3c324c,
+  semua class baru ada di classes.dex.
+- TIDAK dibuat: order/payment/session apa pun di Odoo produksi
+  selama pengembangan. Pemilik menguji sendiri penjualan kecil di
+  perangkatnya.
+- Masih placeholder: absensi (check-in/out) dan dashboard
+  pendapatan harian. Belum diuji: cetak ke printer fisik, login +
+  pilih perusahaan di perangkat (dibatasi kebijakan dari VM),
+  penjualan nyata end-to-end.

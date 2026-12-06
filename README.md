@@ -52,9 +52,11 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.2.0** (6 Des 2026) — onboarding + login + pilih
-perusahaan/POS sudah berfungsi; kasir, printer, absensi, dan dashboard
-masih dalam pengembangan.
+ditulis: **v0.3.0** (6 Des 2026) — kasir berfungsi penuh (produk,
+keranjang, bayar Tunai/Bank, order dibuat di Odoo via `sync_from_ui`,
+struk ESC/POS via Bluetooth, antrean offline) dan setting printer
+nyata (pilih printer Bluetooth, kertas 58/80mm, tes cetak). Yang
+masih placeholder: absensi dan dashboard pendapatan harian.
 
 File APK hasil build dicatat per versi di CHANGELOG.md (nama file,
 ukuran, SHA-256). APK adalah build debug (signed dengan debug keystore
