@@ -718,3 +718,45 @@ Plan:
   tablet (launcher kadang butuh buka-tutup aplikasi dulu untuk
   refresh ikon), dan pilihan gambar sendiri + shortcut — semuanya
   baru bisa dipastikan lewat uji pemilik di perangkat.
+
+## 2026-12-06 — v0.6.0 follow-up: ikon digenerate otomatis saat build (tanpa bump versi)
+
+- Masalah: push GitHub v0.6.0 (commit 1c874a01) hanya berisi 61 file
+  teks — 18 PNG ikon (15 mipmap + 3 adaptive foreground) tidak bisa
+  lewat push-files yang hanya menerima teks, sehingga clone baru
+  tidak bisa build (aapt2 gagal: resource mipmap yang dirujuk
+  manifest tidak ada).
+- Perbaikan (tanpa mengubah desain ikon):
+  - `manual-build/build.sh` langkah 0 baru: bila ada satu pun dari
+    18 PNG ikon yang hilang, jalankan
+    `manual-build/icons/make_icons.py` sebelum aapt2 compile. Bila
+    semua PNG sudah ada, tidak ada yang di-generate ulang (build
+    tetap cepat, output stabil). Bila Pillow tidak terpasang, build
+    berhenti dengan pesan jelas (`pip install Pillow`).
+  - `manual-build/icons/make_icons.py`: path res/ kini dihitung
+    relatif terhadap lokasi skrip (dulu hardcoded
+    /home/hatch/workspace/...), jadi generator jalan dari checkout
+    mana pun.
+- Verifikasi clean-clone: salinan proyek ke /tmp (tanpa app/build
+  dan manual-build/work), 18 PNG dihapus, `bash
+  manual-build/build.sh` dari salinan itu berhasil. 18 PNG
+  ter-generate ulang dan byte-identik dengan aslinya (deterministik).
+  APK hasil: 3.833.469 byte, SHA-256
+  877590af1cfeba1dc23601b6998ac1e612491a468372be4c3824e9ab9d602229,
+  badging: versionCode 7, versionName 0.6.0, sdkVersion '26',
+  targetSdkVersion '34', application icon
+  'res/mipmap-anydpi-v26/ic_launcher.xml'. Build in-place di proyek
+  asli juga jalan (APK 3.833.469 byte, SHA-256
+  9360101c7fe9e49826255ab10a4dc1a37925b411dd54091675e4241a8295015a).
+- Perbandingan SHA dengan APK v0.6.0 yang sudah didistribusikan
+  (c02dcb16bbe9e911a14c7d89919ffd34c7fc2daa880c4e7aac8fd61ffdf9d7d1,
+  3.833.469 byte): SHA berbeda, ukuran byte sama persis. Penyebabnya
+  hanya timestamp di dalam zip + blok signature apksigner — semua isi
+  APK di luar META-INF (AndroidManifest.xml, resources.arsc,
+  classes.dex, semua layout dan semua PNG ikon) diverifikasi
+  byte-identik antara APK hasil clean-clone dan APK yang
+  didistribusikan. Kode dan resource tidak berubah; tidak ada APK
+  yang dikirim ulang.
+- README.md: catatan singkat bahwa PNG ikon adalah artifact
+  generate (build.sh membuatnya bila hilang; tidak di-commit karena
+  jalur push GitHub teks saja).

@@ -8,7 +8,11 @@ and the XML wrappers are written by hand in res/.
 from PIL import Image, ImageDraw
 import os
 
-RES = "/home/hatch/workspace/saja-pos-android/app/src/main/res"
+# Resolve res/ relative to this script (manual-build/icons/) so the
+# generator works from any checkout, not just the original VM path.
+RES = os.path.normpath(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "..", "..", "app", "src", "main", "res"))
 S = 512
 
 GREEN = (2, 171, 55, 255)      # #02AB37

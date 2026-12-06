@@ -101,6 +101,14 @@ Persyaratan: JDK 17, Android SDK (platform android-34, build-tools
 34.0.0). `manual-build/build.sh` memakai `aapt2` → `kotlinc` → `d8` →
 `zipalign` → `apksigner`.
 
+**Ikon launcher:** 18 file PNG ikon (`mipmap-*/ic_launcher*.png`
+dan `drawable/ic_launcher_foreground*.png`) adalah artifact yang
+digenerate — tidak di-commit, karena jalur push ke GitHub hanya
+menerima file teks. Cukup jalankan build: `build.sh` otomatis
+menjalankan `manual-build/icons/make_icons.py` bila ada PNG yang
+hilang (butuh Pillow: `pip install Pillow`), atau jalankan generatornya
+langsung. Desain ikon tidak berubah bila PNG sudah ada.
+
 ## Struktur proyek
 
 ```
