@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Magnifier icon (v0.14.0, Figma search field): Material search
+     glyph, Grey1. Used as drawableStart on the cashier search box. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#8E8E93"
+        android:pathData="M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.79 16,11c0,-2.76 -2.24,-5 -5,-5S6,8.24 6,11s2.24,5 5,5c0.79,0 1.59,-0.21 2.29,-0.59l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z" />
+</vector>

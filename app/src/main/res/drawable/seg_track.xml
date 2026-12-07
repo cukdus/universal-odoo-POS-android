@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Segmented-control track (v0.14.0, Figma): Grey6 fill, radius
+     12dp. Holds the Tunai/Bank buttons in the payment modal and
+     the Pesanan Kasir/Web tabs; the buttons sit inside with 4dp
+     padding around them. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/ios_grey6" />
+    <corners android:radius="12dp" />
+</shape>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "SAJA" logo tile, phone portrait (v0.14.0, Figma): brand green
+     #02AB37, radius 20dp, white bold "SAJA" label on top. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/pos_brand_green" />
+    <corners android:radius="20dp" />
+</shape>

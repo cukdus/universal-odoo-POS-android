@@ -3,6 +3,136 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.14.0 — 7 Desember 2026
+
+Redesign TOTAL tampilan mengikuti desain Figma (perintah pemilik:
+"di apk v0.13.0 design tampilan tidak 100% ikut seperti design
+yang ada di figma, masih menggunakan di penpot sebelumnya,
+redesign total seperti design yang ada di figma"). File Figma
+"Universal Odoo POS — Polish", salinan impor di akun belajar
+(fileKey `v64ZeDHwjX28IuGq1sibKk`). **Limit MCP Figma Starter
+masih terblokir saat pengerjaan** (probe `get_metadata` ditolak
+~11:13 WIB), jadi tidak ada frame yang dibaca ulang live —
+spesifikasi diambil dari `~/workspace/penpot-migration/
+frames-inventory.md` + `tokens.json` (catatan setia desain
+Figma), `~/workspace/figma-fixed-header/README.md`, dan
+CHANGELOG v0.10.0–v0.12.0; bila Figma dan dokumen migrasi
+berbeda, Figma yang menang. **Visual saja — tidak ada perilaku
+atau logika yang berubah** (PIN single-box SHA-1, badge stok +
+aturan 0-stok, menu hamburger, lonceng + pesanan web, validasi
+modal bayar, cache offline + banner, drag sheet keranjang,
+tombol × pencarian, saklar barang habis, cetak struk,
+absensi, pendapatan). Struk cetak TIDAK berubah.
+
+Per layar (delta vs v0.13.0 — yang sudah cocok tidak diubah):
+
+- **PIN login (4 varian layout):** logo "SAJA" hijau #02AB37
+  (tablet 120×120 radius 24 "SAJA" 28sp bold, HP portrait
+  80×80 radius 20 "SAJA" 22sp, HP landscape 64×64 radius 16
+  "SAJA" 18sp) + judul "Masuk sebagai kasir" (tablet 28sp,
+  HP portrait 22sp, HP landscape 20sp bold) + subjudul Grey1
+  (17/14/13sp); dropdown baru `dropdown_bg` (putih, radius
+  16, stroke Grey4) tinggi 64dp tablet / 56dp HP, dengan
+  avatar 32dp + nama 17sp semibold + role 13sp Grey1 dan
+  chevron `ic_chevron_down` (adapter baru
+  `CashierSpinnerAdapter.kt`; baris tanpa PIN redup + "Belum
+  ada PIN", baris terpilih ber-check biru); field PIN tetap
+  48dp HP / 64dp tablet; tombol Masuk kini 56dp 17sp bold
+  (`PosButtonPrimary`/`PosButtonSuccess` naik jadi 56dp 17sp
+  bold); keypad baru `key_bg` radius 16, ukuran per form
+  factor — tablet portrait 160×72 label 28sp, HP portrait
+  96×64 label 24sp, landscape 110×52 label 22sp; tiga tombol
+  bawah kini link teks biru 15sp berjajar (bukan tombol abu
+  penuh). Layout tablet baru: `layout-sw600dp-port/` dan
+  `layout-sw600dp-land/screen_pin_login.xml`.
+- **Kasir (4 varian layout):** search baru `search_bg` (Grey6,
+  tanpa stroke, radius 12) tinggi 48dp tablet / 44dp HP
+  portrait / 40dp HP landscape, ikon kaca pembesar
+  `ic_search` Grey1; chip kategori 15sp, tinggi 36dp, chip
+  nonaktif kini putih + stroke Grey4 (`chip_unselected` baru);
+  header satu baris: teks sesi 17sp bold, lonceng + ☰ kini
+  ikon polos tanpa latar abu; teks pelanggan 17sp bold; label
+  saklar barang habis 15sp + toggle iOS (hijau ON / Grey5 OFF,
+  knob putih, `toggle_track`); cart bar portrait kini bar datar
+  putih + garis pemisah Grey5 1px (tanpa elevasi kartu), tombol
+  Bayar 48dp; panel keranjang landscape: judul "Keranjang"
+  20sp bold, total 20sp bold, diskon 13sp. **Header portrait
+  TETAP di dalam ScrollView** (perintah pemilik 11:11 WIB:
+  perbaikan header portrait ditunda, "Figma saja dulu") —
+  hanya tampilannya yang disamakan Figma.
+- **Tile produk:** kartu putih radius 16 + stroke Grey5
+  (`tile_bg` baru; landscape `tile_bg_land` radius 12),
+  area gambar Grey6 radius 8 (`tile_image_bg`, 100dp
+  portrait / 48×48 landscape), nama 15sp semibold
+  (13sp landscape), harga 15sp BIRU regular (13sp landscape,
+  dulu hitam tebal).
+- **Keranjang & baris keranjang:** sheet: handle 34×5dp,
+  judul "Keranjang" 20sp bold, total 20sp bold, diskon 13sp;
+  baris: nama 17sp semibold, jumlah 17sp semibold, varian
+  13sp Grey1, diskon 13sp.
+- **Dialog varian:** kartu match putih radius 16, 17sp
+  semibold — kini menampilkan label varian ("M, Panjang,
+  Doreng — Rp170.000"); label grup 15sp bold; chip 15sp,
+  tinggi 36dp, jarak 12dp; tombol "Tambah ke Keranjang" 17sp,
+  tinggi 56dp.
+- **Modal bayar:** segmented control Figma — track Grey6
+  radius 12 + padding 4dp, segmen terpilih biru
+  (`seg_selected`), tidak terpilih putih (`seg_unselected`),
+  tombol 48dp 17sp semibold; total 20sp bold; input + kembalian
+  + error 15sp.
+- **Pesanan:** tab Pesanan Kasir/Web kini segmented control
+  yang sama (track Grey6, 48dp, 15sp semibold); baris kasir
+  16sp; baris web: nama 17sp semibold, sub 13sp Grey1, pill
+  13sp (pill nonaktif kini putih + stroke Grey4); detail web
+  order: header 17sp bold, isi 15sp, total 17sp bold; detail
+  pesanan kasir: header 17sp bold, isi 15sp.
+- **Absensi:** baris teks polos diganti kartu Figma
+  (`item_attendance_row.xml`): avatar 56dp, nama 20sp
+  semibold, role 15sp Grey1, pill status 32dp ("Masuk 08:02"
+  hijau / "Pulang 17:30" biru / "Belum masuk" putih-stroke),
+  tombol aksi 44dp (Check In hijau / Check Out biru) yang
+  langsung mencatat — ketuk baris tetap membuka dialog detail
+  seperti sebelumnya. (Perbaikan build: adapter di dalam
+  `load()` tidak bisa forward-reference `doCheckIn`/
+  `doCheckOut` — dilewatkan `checkInAction`/`checkOutAction`.)
+- **Pendapatan:** teks ringkasan diganti kartu Figma
+  (`screen_dashboard.xml` baru): kartu total (label 15sp
+  Grey1, nilai 34sp bold, jumlah 15sp Grey1) + 3 kartu metode
+  110dp (Tunai/Bank/Lainnya: nama 15sp Grey1, nilai 20sp
+  bold, jumlah 13sp Grey1) + baris pesanan
+  (`item_revenue_order.xml`, 60dp: ref 17sp semibold, sub
+  13sp Grey1, pill metode 90×32 — Tunai hijau / Bank biru /
+  lain abu / "Belum dibayar" untuk draft).
+- **Desain Struk & Settings:** 10 toggle kini toggle iOS
+  (hijau/Grey5, knob putih), label 17sp, header seksi 17sp
+  bold, field teks `input_bg` radius 12; Settings: teks
+  pengantar 15sp, catatan 13sp Grey1.
+- **Global:** semua kartu putih kini radius 16 + stroke Grey5
+  (`card_bg`); input putih radius 10 → 12 (`input_bg`);
+  tombol primer/sukses 48dp 16sp → 56dp 17sp bold; tombol
+  kecil 12sp → 13sp; judul header aplikasi 22sp → 28sp bold
+  (judul layar Figma) + ellipsize. Ikon baru: `ic_search`,
+  `ic_chevron_down`; drawable baru: `search_bg`,
+  `dropdown_bg`, `tile_bg_land`, `tile_image_bg`, `seg_track`,
+  `seg_selected`, `seg_unselected`, `logo_bg` / `logo_bg_hp` /
+  `logo_bg_land`, `avatar_bg`, `pill_green`; warna baru
+  `color/toggle_track.xml`.
+- Yang sengaja TIDAK diubah: tile landscape tablet tetap
+  horizontal (seperti frame HP landscape Figma; orientasi
+  tile tablet-landscape di Figma belum terverifikasi live —
+  bila pemilik mau tile vertikal di tablet landscape, itu
+  follow-up); layar Onboarding/Login/Company/Printer dan
+  dialog pelanggan tidak punya frame Figma — hanya mendapat
+  gaya tombol/input global baru; menu hamburger tetap
+  PopupMenu sistem.
+- Tes JVM: **447 assert lolos, 0 gagal** (tidak ada file
+  logika murni yang berubah — perubahan hanya layout/style +
+  `MainActivity.kt` presentasional + `CashierSpinnerAdapter.kt`
+  baru; tes dijalankan ulang setelah semua perubahan logika,
+  file tes tidak disentuh).
+- APK: `app-debug.apk`, 4.070.764 byte, SHA-256
+  `8ca9c7184e6c66c5d883ff6598e96c7cb1751b45dc3099d8fe2154bdc28711dd`.
+
 ## v0.13.0 — 7 Desember 2026
 
 Satu perubahan dari Figma (perintah pemilik: lanjutkan Kotlin

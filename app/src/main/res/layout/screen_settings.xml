@@ -8,7 +8,8 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Unit bisnis, printer, dan server sudah dipilih sekali saat pengaturan awal — ubah di sini bila perlu." />
+        android:text="Unit bisnis, printer, dan server sudah dipilih sekali saat pengaturan awal — ubah di sini bila perlu."
+        android:textSize="15sp" />
 
     <Button
         style="@style/PosButtonSecondary"
@@ -55,7 +56,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:text="Ikon launcher hanya bisa diganti ke pilihan bawaan (Struk / Keranjang / Toko). Gambar sendiri dipakai sebagai logo di dalam aplikasi + shortcut layar utama."
-        android:textSize="12sp" />
+        android:textColor="@color/pos_text_secondary"
+        android:textSize="13sp" />
 
     <Button
         style="@style/PosButtonSecondary"

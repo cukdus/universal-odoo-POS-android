@@ -94,10 +94,15 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.13.0** (7 Des 2026) — login PIN kini satu field
-(digit tampil "•", seperti Figma) menggantikan 12 kotak per
-digit v0.10.0, karena panjang PIN tiap pekerja tidak diketahui;
-verifikasi SHA-1 dan semua perilaku lain tidak berubah.
+ditulis: **v0.14.0** (7 Des 2026) — redesign TOTAL tampilan
+mengikuti desain Figma (logo "SAJA" hijau, dropdown kasir
+beravatar, keypad per form factor, search Grey6, chip putih
+ber-stroke, tile harga biru, segmented control di modal bayar
+dan tab Pesanan, kartu Absensi & Pendapatan ala Figma); visual
+saja — PIN single-box SHA-1, stok, lonceng, cache offline, dan
+semua perilaku v0.10.0–v0.13.0 tidak berubah. Struk cetak tidak
+berubah. Header portrait kasir tetap di dalam ScrollView
+(perintah pemilik: perbaikan itu ditunda, "Figma saja dulu").
 Struk cetak tidak berubah. Logo struk tetap **di tengah**
 dan border transparannya dipangkas sebelum di-scale (v0.8.1), jadi
 tidak ada lagi jarak kosong yang jauh ke info toko (foto struk order
@@ -194,7 +199,7 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (447 assert di v0.13.0)
+  tests/LogicTests.kt   # tes logika JVM (447 assert di v0.14.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

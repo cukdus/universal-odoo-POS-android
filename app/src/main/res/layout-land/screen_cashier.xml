@@ -51,6 +51,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Sesi: —"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <!-- v0.11.0: web-order notification bell (vector,
@@ -64,7 +65,7 @@
                     android:id="@+id/btn_bell"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:background="@drawable/btn_secondary"
+                    android:background="@android:color/transparent"
                     android:contentDescription="Pesanan web"
                     android:padding="8dp"
                     android:scaleType="fitCenter"
@@ -89,13 +90,18 @@
             </FrameLayout>
 
 
+            <!-- v0.14.0 (Figma): plain ☰ icon, no grey button
+                 background. -->
             <Button
                 android:id="@+id/btn_menu"
-                style="@style/PosButtonSmall"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@android:color/transparent"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
                 android:text="☰"
-                android:textSize="18sp" />
+                android:textColor="@color/pos_text_primary"
+                android:textSize="20sp" />
 
         </LinearLayout>
 
@@ -150,6 +156,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Pelanggan: Umum"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <Button
@@ -166,15 +173,22 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp">
 
+            <!-- v0.14.0 (Figma search field, HP landscape): Grey6
+                 fill, no stroke, radius 12, height 40dp, with a
+                 magnifier icon. -->
             <EditText
                 android:id="@+id/search_box"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/input_bg"
+                android:layout_height="40dp"
+                android:background="@drawable/search_bg"
+                android:drawableStart="@drawable/ic_search"
+                android:drawableTint="@color/ios_grey1"
+                android:drawablePadding="8dp"
+                android:gravity="center_vertical"
                 android:hint="Cari produk / barcode… (Enter untuk barcode)"
                 android:inputType="text"
                 android:imeOptions="actionSearch"
-                android:padding="10dp"
+                android:paddingStart="12dp"
                 android:paddingEnd="44dp" />
 
             <!-- v0.12.0 (revisi 9): × clears the search text
@@ -212,13 +226,17 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Tampilkan barang habis"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
 
+            <!-- v0.14.0 (Figma toggle 51x31): green when ON,
+                 Grey5 when OFF, white knob. -->
             <Switch
                 android:id="@+id/switch_show_out_of_stock"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:checked="true" />
+                android:checked="true"
+                android:thumbTint="@android:color/white"
+                android:trackTint="@color/toggle_track" />
 
         </LinearLayout>
 
@@ -284,10 +302,12 @@
         android:orientation="vertical"
         android:padding="12dp">
 
+        <!-- v0.14.0 (Figma): cart title 20sp bold. -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Keranjang:"
+            android:text="Keranjang"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <ListView
@@ -303,7 +323,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text=""
-            android:textColor="@color/pos_danger" />
+            android:textColor="@color/pos_danger"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/total_text"
@@ -311,7 +332,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="Total: Rp0"
-            android:textSize="18sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <LinearLayout

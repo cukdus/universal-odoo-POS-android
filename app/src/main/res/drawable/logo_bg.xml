@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "SAJA" logo tile, tablet (v0.14.0, Figma PIN login): brand
+     green #02AB37 (the ONLY place the brand green is used),
+     radius 24dp, used with a white bold "SAJA" label on top. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/pos_brand_green" />
+    <corners android:radius="24dp" />
+</shape>

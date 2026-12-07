@@ -6,19 +6,23 @@
         <item name="android:textColorSecondary">@color/pos_text_secondary</item>
     </style>
 
-    <!-- iOS-style buttons (v0.9.0). Apply with style="..." on Button. -->
+    <!-- iOS-style buttons (v0.9.0). Apply with style="..." on Button.
+         v0.14.0 (Figma): primary/success buttons are 56dp high with
+         17sp semibold text (Masuk / Bayar); secondary stays 48dp. -->
     <style name="PosButtonPrimary" parent="android:Widget.Material.Button">
         <item name="android:background">@drawable/btn_primary</item>
         <item name="android:textColor">@android:color/white</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">56dp</item>
     </style>
 
     <style name="PosButtonSuccess" parent="android:Widget.Material.Button">
         <item name="android:background">@drawable/btn_success</item>
         <item name="android:textColor">@android:color/white</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">56dp</item>
     </style>
 
     <style name="PosButtonSecondary" parent="android:Widget.Material.Button">
@@ -35,11 +39,12 @@
         <item name="android:minHeight">48dp</item>
     </style>
 
-    <!-- Small secondary button (header rows, nav row). -->
+    <!-- Small secondary button (header rows, nav row). v0.14.0:
+         13sp text to match the Figma small-button sizes. -->
     <style name="PosButtonSmall" parent="android:Widget.Material.Button">
         <item name="android:background">@drawable/btn_secondary</item>
         <item name="android:textColor">@color/pos_text_primary</item>
-        <item name="android:textSize">12sp</item>
+        <item name="android:textSize">13sp</item>
         <item name="android:minHeight">36dp</item>
     </style>
 

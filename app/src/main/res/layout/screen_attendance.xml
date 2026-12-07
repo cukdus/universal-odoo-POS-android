@@ -9,14 +9,20 @@
         android:id="@+id/status_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Memuat daftar karyawan…" />
+        android:text="Memuat daftar karyawan…"
+        android:textSize="15sp" />
 
+    <!-- v0.14.0 (Figma "04 — Absensi"): rows are cards
+         (item_attendance_row.xml); the ListView gaps are 8dp and
+         the divider is transparent. -->
     <ListView
         android:id="@+id/list_employees"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="8dp" />
+        android:layout_marginTop="8dp"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="8dp" />
 
     <Button
         style="@style/PosButtonSecondary"

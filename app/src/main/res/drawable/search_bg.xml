@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Search field (v0.14.0, Figma): Grey6 fill, NO stroke, radius
+     12dp. Replaces the white + Grey4-stroke input_bg on the
+     cashier search box in all 4 cashier layouts. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/ios_grey6" />
+    <corners android:radius="12dp" />
+</shape>

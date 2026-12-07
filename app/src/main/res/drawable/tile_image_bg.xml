@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Product-tile image area (v0.14.0, Figma): Grey6 fill, radius
+     8dp. The tile image / initial letter sits on this instead of
+     the flat pos_tile_bg colour. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/ios_grey6" />
+    <corners android:radius="8dp" />
+</shape>

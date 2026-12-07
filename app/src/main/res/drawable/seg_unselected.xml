@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Segmented-control UNSELECTED segment (v0.14.0, Figma): white
+     fill, radius 12dp, black text. Sits on the Grey6 seg_track. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/pos_surface" />
+    <corners android:radius="12dp" />
+</shape>

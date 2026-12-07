@@ -21,9 +21,10 @@
     android:background="@drawable/card_bg"
     android:padding="16dp">
 
+    <!-- v0.14.0 (Figma): drag handle 34x5dp. -->
     <View
         android:id="@+id/cart_sheet_handle"
-        android:layout_width="48dp"
+        android:layout_width="34dp"
         android:layout_height="5dp"
         android:layout_gravity="center_horizontal"
         android:background="@drawable/sheet_handle" />
@@ -33,7 +34,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="Keranjang"
-        android:textSize="17sp"
+        android:textSize="20sp"
         android:textStyle="bold" />
 
     <ListView
@@ -49,7 +50,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:text=""
-        android:textColor="@color/pos_danger" />
+        android:textColor="@color/pos_danger"
+        android:textSize="13sp" />
 
     <TextView
         android:id="@+id/total_text"
@@ -57,7 +59,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:text="Total: Rp0"
-        android:textSize="18sp"
+        android:textSize="20sp"
         android:textStyle="bold" />
 
     <LinearLayout

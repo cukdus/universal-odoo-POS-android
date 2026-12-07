@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS toggle track tint (v0.14.0, Figma toggle 51x31): ON =
+     iOS Green, OFF = Grey5. Applied as android:trackTint on
+     Switch widgets (receipt-design toggles, "Tampilkan barang
+     habis"); thumb stays white via android:thumbTint. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true" android:color="@color/ios_green" />
+    <item android:color="@color/ios_grey5" />
+</selector>

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Search field / text input: white, radius 10dp, thin Grey4 stroke. -->
+<!-- Search field / text input: white, radius 12dp (v0.14.0,
+     Figma input radius), thin Grey4 stroke. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="@color/pos_surface" />
     <stroke android:width="1dp" android:color="@color/ios_grey4" />
-    <corners android:radius="10dp" />
+    <corners android:radius="12dp" />
 </shape>

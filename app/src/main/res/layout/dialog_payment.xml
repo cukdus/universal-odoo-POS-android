@@ -30,37 +30,45 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:text="Total: Rp0"
-            android:textSize="18sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Metode bayar:" />
+            android:text="Metode bayar:"
+            android:textSize="15sp" />
 
+        <!-- v0.14.0 (Figma segmented control): Grey6 track radius
+             12 with 4dp padding; the two buttons switch between
+             seg_selected (blue) / seg_unselected (white) in code. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:background="@drawable/seg_track"
+            android:orientation="horizontal"
+            android:padding="4dp">
 
             <Button
                 android:id="@+id/btn_pay_cash"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_weight="1"
                 android:text="Tunai"
-                android:textSize="15sp" />
+                android:textSize="17sp"
+                android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btn_pay_bank"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:text="Bank"
-                android:textSize="15sp" />
+                android:textSize="17sp"
+                android:textStyle="bold" />
 
         </LinearLayout>
 
@@ -72,14 +80,16 @@
             android:background="@drawable/input_bg"
             android:hint="Uang diterima (Rp)"
             android:inputType="number"
-            android:padding="10dp" />
+            android:padding="12dp"
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/pay_change_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Kembalian: —" />
+            android:text="Kembalian: —"
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/pay_error_text"
@@ -88,6 +98,7 @@
             android:layout_marginTop="8dp"
             android:text=""
             android:textColor="@color/pos_danger"
+            android:textSize="15sp"
             android:visibility="gone" />
 
         <Button

@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PIN login (v0.13.0, Figma single-box PIN): cashier in a
-     DROPDOWN (Spinner). The PIN is shown in ONE field
-     (pin_field, numberPassword — digits masked as "•", spaced
-     by letterSpacing like Figma's "• • • •") instead of one box
-     per digit. The field is display-only (not focusable, no soft
-     keyboard); the numeric pad below is the only input. The
-     "Masuk" button sits DIRECTLY UNDER the PIN field.
-     Order (portrait, one column): dropdown, PIN field, Masuk,
-     keypad, status, Coba Lagi, Login dengan password, Kembali.
-     Landscape variant: layout-land/screen_pin_login.xml, same IDs. -->
+<!-- PIN login, phone portrait (v0.14.0, Figma "HP — PIN Login
+     (Portrait)"): logo "SAJA" 80x80 radius 20 green + title 22sp
+     bold "Masuk sebagai kasir" + subtitle 14sp Grey1 + dropdown
+     56dp (avatar + name + role, chevron overlaid) + PIN field
+     48dp + Masuk 56dp + keypad + blue text links side by side.
+     Same view IDs as every other PIN variant, so showPinLogin
+     needs no changes except the spinner adapter + keypad sizing.
+     Order (portrait, one column): logo/title/subtitle, dropdown,
+     PIN field, Masuk, keypad, status, links. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -22,20 +21,58 @@
         android:padding="16dp">
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Pilih kasir, lalu masukkan PIN."
-            android:textSize="17sp"
+            android:layout_width="80dp"
+            android:layout_height="80dp"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/logo_bg_hp"
+            android:gravity="center"
+            android:text="SAJA"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
             android:textStyle="bold" />
 
-        <Spinner
-            android:id="@+id/cashier_spinner"
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:text="Masuk sebagai kasir"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:text="Pilih kasir, lalu masukkan PIN."
+            android:textColor="@color/pos_text_secondary"
+            android:textSize="14sp" />
+
+        <!-- Dropdown field: Spinner (avatar + name + role via
+             CashierSpinnerAdapter) with the chevron overlaid at
+             the end — Spinner has no drawableEnd of its own. -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/input_bg"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp" />
+            android:layout_marginTop="24dp">
+
+            <Spinner
+                android:id="@+id/cashier_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/dropdown_bg" />
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="16dp"
+                android:clickable="false"
+                android:focusable="false"
+                android:src="@drawable/ic_chevron_down" />
+
+        </FrameLayout>
 
         <TextView
             android:layout_width="match_parent"
@@ -48,8 +85,7 @@
 
         <!-- PIN field (v0.13.0, Figma single-box PIN): one white
              field, digits masked as "•" (numberPassword). Display
-             only — the pad below is the input; no soft keyboard.
-             Text set from PinLogin.maskedPin / entered digits. -->
+             only — the pad below is the input; no soft keyboard. -->
         <EditText
             android:id="@+id/pin_field"
             android:layout_width="match_parent"
@@ -96,29 +132,52 @@
             android:textColor="@color/pos_text_secondary"
             android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/btn_pin_retry"
-            style="@style/PosButtonSecondary"
+        <!-- Figma: blue text links 15sp, side by side (were
+             full-width grey secondary buttons). Same IDs, so the
+             click wiring in showPinLogin is untouched. -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Coba Lagi" />
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btn_password_login"
-            style="@style/PosButtonSecondary"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Login dengan password" />
+            <TextView
+                android:id="@+id/btn_pin_retry"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp"
+                android:text="Coba Lagi"
+                android:textColor="@color/ios_blue"
+                android:textSize="15sp" />
 
-        <Button
-            android:id="@+id/btn_back"
-            style="@style/PosButtonSecondary"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Kembali" />
+            <TextView
+                android:id="@+id/btn_password_login"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp"
+                android:text="Login dengan password"
+                android:textColor="@color/ios_blue"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/btn_back"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp"
+                android:text="Kembali"
+                android:textColor="@color/ios_blue"
+                android:textSize="15sp" />
+
+        </LinearLayout>
 
     </LinearLayout>
 </ScrollView>

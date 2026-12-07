@@ -55,6 +55,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Sesi: —"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <!-- v0.11.0: web-order notification bell (vector,
@@ -68,7 +69,7 @@
                         android:id="@+id/btn_bell"
                         android:layout_width="40dp"
                         android:layout_height="40dp"
-                        android:background="@drawable/btn_secondary"
+                        android:background="@android:color/transparent"
                         android:contentDescription="Pesanan web"
                         android:padding="8dp"
                         android:scaleType="fitCenter"
@@ -93,13 +94,18 @@
                 </FrameLayout>
 
 
+                <!-- v0.14.0 (Figma): plain ☰ icon, no grey button
+                     background. -->
                 <Button
                     android:id="@+id/btn_menu"
-                    style="@style/PosButtonSmall"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@android:color/transparent"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
                     android:text="☰"
-                    android:textSize="18sp" />
+                    android:textColor="@color/pos_text_primary"
+                    android:textSize="20sp" />
 
             </LinearLayout>
 
@@ -154,6 +160,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Pelanggan: Umum"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <Button
@@ -170,15 +177,22 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp">
 
+                <!-- v0.14.0 (Figma search field, tablet): Grey6
+                     fill, no stroke, radius 12, height 48dp, with
+                     a magnifier icon. -->
                 <EditText
                     android:id="@+id/search_box"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/input_bg"
+                    android:layout_height="48dp"
+                    android:background="@drawable/search_bg"
+                    android:drawableStart="@drawable/ic_search"
+                    android:drawableTint="@color/ios_grey1"
+                    android:drawablePadding="8dp"
+                    android:gravity="center_vertical"
                     android:hint="Cari produk / barcode… (Enter untuk barcode)"
                     android:inputType="text"
                     android:imeOptions="actionSearch"
-                    android:padding="10dp"
+                    android:paddingStart="12dp"
                     android:paddingEnd="44dp" />
 
                 <!-- v0.12.0 (revisi 9): × clears the search text
@@ -216,13 +230,17 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Tampilkan barang habis"
-                    android:textSize="14sp" />
+                    android:textSize="15sp" />
 
+                <!-- v0.14.0 (Figma toggle 51x31): green when ON,
+                     Grey5 when OFF, white knob. -->
                 <Switch
                     android:id="@+id/switch_show_out_of_stock"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:checked="true" />
+                    android:checked="true"
+                    android:thumbTint="@android:color/white"
+                    android:trackTint="@color/toggle_track" />
 
             </LinearLayout>
 
@@ -271,15 +289,20 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- Cart bar: item count + total on the left, Pay on the right.
-         Tapping it opens the cart bottom sheet (dialog_cart.xml). -->
+    <!-- Cart bar (v0.14.0, Figma): flat white bar with a Grey5 1px
+         top divider, no card elevation. Tapping it opens the cart
+         bottom sheet (dialog_cart.xml). -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/ios_grey5" />
+
     <LinearLayout
         android:id="@+id/cart_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:background="@drawable/card_bg"
-        android:elevation="4dp"
+        android:background="@color/pos_surface"
         android:gravity="center_vertical"
         android:padding="12dp">
 
@@ -296,7 +319,7 @@
             android:id="@+id/cart_bar_pay"
             style="@style/PosButtonSuccess"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:text="Bayar" />
 
     </LinearLayout>

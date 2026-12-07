@@ -1969,3 +1969,100 @@ ImageButton + AlertDialog konfirmasi.
   lolos, backspace + tombol C, rotasi saat PIN terisi (field
   kembali kosong setelah recreate — perilaku sama seperti
   v0.10.0; PIN tidak dipertahankan saat rotasi).
+
+## 2026-12-07 — v0.14.0: redesign total mengikuti Figma (visual saja)
+
+- Perintah pemilik (7 Des 2026 11:12 WIB): "di apk v0.13.0 design
+  tampilan tidak 100% ikut seperti design yang ada di figma, masih
+  menggunakan di penpot sebelumnya, redesign total seperti design
+  yang ada di figma". Superpowers: brainstorm → plan → TDD →
+  verifikasi (pengingat diberikan di awal tugas).
+- Figma TIDAK bisa dibaca ulang live: limit MCP Starter masih
+  terblokir saat pengerjaan (probe `get_metadata` ditolak ~11:13
+  WIB; jangan hammer retry). Spesifikasi dari
+  `~/workspace/penpot-migration/frames-inventory.md` +
+  `tokens.json`, `~/workspace/figma-fixed-header/README.md`, dan
+  CHANGELOG v0.10.0–v0.12.0. Bila Figma dan dokumen migrasi
+  berbeda, Figma menang. Frame "01 — PIN Login (Dropdown
+  Terbuka)" yang masih menampilkan PIN dot lama diabaikan —
+  yang diikuti 3 frame PIN utama (single-box).
+- Audit per layar vs Figma (delta terbesar): PIN tanpa
+  logo/judul/subjudul + spinner teks polos + keypad 88x64/72x48
+  label 20sp + tombol bawah abu penuh; search putih + stroke
+  radius 10; chip nonaktif Grey5 tanpa stroke; tile radius 12
+  tanpa stroke, nama 13sp regular, harga hitam tebal; cart bar
+  kartu + elevasi; modal bayar tombol pill radius 18; tab
+  Pesanan pill radius 18; absensi + pendapatan list teks polos
+  (simple_list_item_1); toggle Switch bawaan abu; tombol primer
+  48dp 16sp radius 12 (radius sudah benar, tinggi/teks belum).
+- Implementasi (semua di `app/src/main/res/` + 2 file Kotlin):
+  drawable baru search_bg (Grey6 radius 12), dropdown_bg
+  (putih radius 16 stroke Grey4), tile_bg_land (radius 12
+  stroke Grey5), tile_image_bg (Grey6 radius 8), seg_track /
+  seg_selected / seg_unselected, logo_bg / logo_bg_hp /
+  logo_bg_land (hijau #02AB37), avatar_bg (oval Grey6),
+  pill_green, ic_search, ic_chevron_down,
+  color/toggle_track.xml (hijau ON / Grey5 OFF); chip_unselected
+  → putih + stroke Grey4; tile_bg → radius 16 + stroke Grey5;
+  key_bg → radius 16; input_bg → radius 12; card_bg → +
+  stroke Grey5; themes: PosButtonPrimary/Success 56dp 17sp
+  bold, PosButtonSmall 13sp; judul app header 28sp bold.
+  Layout baru: item_cashier_dropdown(.xml + _row),
+  item_attendance_row, item_revenue_order,
+  layout-sw600dp-port/screen_pin_login.xml,
+  layout-sw600dp-land/screen_pin_login.xml. Layout diubah:
+  4 varian PIN, 4 varian kasir (default/land/sw600dp-port/
+  sw600dp-land — sw600dp-land sempat terlewat, ketahuan dari
+  `aapt2 dump resources`, lalu disamakan dengan search 48dp
+  tablet), 2 tile, dialog_cart, item_cart_line,
+  dialog_payment, screen_session_orders, item_session_order,
+  item_web_order, dialog_web_order, screen_order_detail,
+  activity_main, screen_attendance, screen_dashboard (rewrite
+  jadi kartu), screen_receipt_design, screen_settings.
+- Kode (`MainActivity.kt` saja + baru `CashierSpinnerAdapter.kt`):
+  keypad per form factor (tablet portrait 160x72/28sp, HP
+  portrait 96x64/24sp, landscape 110x52/22sp); spinner memakai
+  CashierSpinnerAdapter (avatar + nama + role, check biru,
+  tanpa-PIN redup; posisi 0 placeholder — indeks sama seperti
+  listener lama); chip kategori 15sp/36dp/12dp (helper dp()
+  baru di level class — dp() lokal showPinLogin hanya berlaku
+  di sana); modal bayar + tab Pesanan → seg drawables; dialog
+  varian → kartu match 17sp semibold ("label — harga"), chip
+  15sp/36dp, Tambah 17sp/56dp; absensi → adapter kartu +
+  checkInAction/checkOutAction (forward-reference local fun
+  tidak bisa — satu build gagal dulu dengan "unresolved
+  reference doCheckIn/doCheckOut", diperbaiki via var aksi);
+  dashboard → kartu total + 3 kartu metode + adapter baris
+  dengan pill metode dari paymentTriples. TIDAK ada perubahan
+  perilaku/logika; struk cetak tidak disentuh; 0 referensi
+  pos.receipt.design di dex (tetap).
+- Guardrail dipatuhi: header portrait kasir TETAP di dalam
+  ScrollView (perintah pemilik 11:11 WIB, "Figma saja dulu") —
+  hanya tampilan disamakan; file Figma tidak disentuh.
+- Versi: versionCode 18, versionName 0.14.0 — di
+  `app/build.gradle.kts` DAN `manual-build/build.sh` (aapt2 link
+  hardcode --version-code/--version-name; build pertama sempat
+  menghasilkan 0.13.0 karena build.sh belum diubah).
+- TDD: LogicTests.kt 447 assert, SEMUA LOLOS, 0 gagal (tidak ada
+  file logika murni yang berubah; tes dijalankan setelah semua
+  perubahan; file tes tidak disentuh).
+- Verifikasi: badging package id.distrosaja.pos versionCode 18
+  versionName 0.14.0 sdkVersion 26 targetSdkVersion 34;
+  apksigner verify lolos; resources: semua drawable/layout baru
+  ada; screen_pin_login 4 varian (default/sw600dp-port/land/
+  sw600dp-land), screen_cashier 4 varian; dex:
+  CashierSpinnerAdapter ada, pos.receipt.design 0. Jejak R8
+  ("Should never be called") muncul lagi di log d8 — non-fatal,
+  sudah ada di build sebelumnya. APK: app-debug.apk, 4.070.764
+  byte, SHA-256
+  8ca9c7184e6c66c5d883ff6598e96c7cb1751b45dc3099d8fe2154bdc28711dd.
+- TIDAK push GitHub, TIDAK kirim WhatsApp (distribusi oleh parent
+  agent setelah verifikasi independen).
+- Tersisa / catatan jujur: (1) tile landscape tablet tetap
+  horizontal (seperti frame HP landscape Figma; orientasi tile
+  tablet-landscape di Figma belum terverifikasi live — bila
+  pemilik mau tile vertikal di tablet landscape, itu follow-up);
+  (2) layar Onboarding/Login/Company/Printer + dialog pelanggan
+  tidak punya frame Figma — hanya gaya tombol/input global baru;
+  (3) menu hamburger tetap PopupMenu sistem; (4) semua rendering
+  di perangkat hanya bisa diverifikasi pemilik (tablet/HP).

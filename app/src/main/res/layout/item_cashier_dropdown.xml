@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Closed cashier dropdown (v0.14.0, Figma "Dropdown — pilih
+     kasir"): avatar circle 32dp (Grey6, initial letter 17sp
+     semibold Grey1) + name 17sp semibold + role 13sp Grey1.
+     Bound by CashierSpinnerAdapter; the chevron is overlaid in
+     the screen layout, so this row leaves 28dp end padding. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp"
+    android:paddingStart="4dp"
+    android:paddingEnd="28dp">
+
+    <TextView
+        android:id="@+id/cashier_avatar"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="@drawable/avatar_bg"
+        android:gravity="center"
+        android:text="K"
+        android:textColor="@color/ios_grey1"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/cashier_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="Kasir Distro"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/cashier_role"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="Kasir"
+            android:textColor="@color/ios_grey1"
+            android:textSize="13sp" />
+
+    </LinearLayout>
+
+</LinearLayout>

@@ -15,13 +15,15 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Atur sendiri tampilan struknya. Nama toko, alamat, dan kontak tetap diambil dari Odoo." />
+            android:text="Atur sendiri tampilan struknya. Nama toko, alamat, dan kontak tetap diambil dari Odoo."
+            android:textSize="15sp" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="Isi struk"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <Switch
@@ -29,109 +31,149 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Logo toko" />
+            android:text="Logo toko"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <Switch
             android:id="@+id/sw_store_info"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Info toko (alamat &amp; kontak)" />
+            android:text="Info toko (alamat &amp; kontak)"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <Switch
             android:id="@+id/sw_address"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="24dp"
-            android:text="Alamat" />
+            android:text="Alamat"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <Switch
             android:id="@+id/sw_phone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="24dp"
-            android:text="Telepon" />
+            android:text="Telepon"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <Switch
             android:id="@+id/sw_email"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="24dp"
-            android:text="Email" />
+            android:text="Email"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <Switch
             android:id="@+id/sw_website"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="24dp"
-            android:text="Website" />
+            android:text="Website"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <Switch
             android:id="@+id/sw_cashier"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Nama kasir" />
+            android:text="Nama kasir"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <Switch
             android:id="@+id/sw_customer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Pelanggan" />
+            android:text="Pelanggan"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <Switch
             android:id="@+id/sw_qr"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Kode QR" />
+            android:text="Kode QR"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <Switch
             android:id="@+id/sw_thanks"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="&quot;Terima kasih&quot;" />
+            android:text="&quot;Terima kasih&quot;"
+            android:textSize="17sp"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="Teks"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Teks header (di bawah info toko)" />
+            android:text="Teks header (di bawah info toko)"
+            android:textSize="15sp" />
 
         <EditText
             android:id="@+id/et_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="@drawable/input_bg"
             android:hint="Kosong = tidak ada teks header"
-            android:inputType="text" />
+            android:inputType="text"
+            android:padding="12dp"
+            android:textSize="15sp" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Teks footer (di bawah total)" />
+            android:text="Teks footer (di bawah total)"
+            android:textSize="15sp" />
 
         <EditText
             android:id="@+id/et_footer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="@drawable/input_bg"
             android:hint="Kosong = tidak ada teks footer"
-            android:inputType="text" />
+            android:inputType="text"
+            android:padding="12dp"
+            android:textSize="15sp" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="Pratinjau"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
@@ -149,7 +191,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="Logo dan kode QR ditampilkan sebagai [Logo] dan [Kode QR] pada pratinjau."
-            android:textSize="12sp" />
+            android:textColor="@color/pos_text_secondary"
+            android:textSize="13sp" />
 
         <Button
         style="@style/PosButtonPrimary"

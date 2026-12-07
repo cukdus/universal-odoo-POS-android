@@ -109,6 +109,12 @@ class MainActivity : Activity() {
     private lateinit var secureStore: SecureStore
     private lateinit var bluetoothPrinter: BluetoothPrinter
 
+    /** dp -> px, for views built in code (v0.14.0: chip heights,
+     * variant-dialog chips, keypad keys). showPinLogin keeps its
+     * own local dp() — this member covers every other screen. */
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     /** Password for the current session (in memory only). */
     private var sessionPassword: String? = null
 
@@ -627,6 +633,9 @@ class MainActivity : Activity() {
                 )
                 selected = choice.selected
                 selectedPosition = position
+                // Keep the dropdown check mark in sync (the adapter
+                // draws the blue ✓ on the selected row).
+                (spinner.adapter as? CashierSpinnerAdapter)?.selectedPosition = position
                 enteredPin.clear()
                 refreshPinField()
                 if (choice.status.isNotEmpty()) status.text = choice.status
@@ -638,15 +647,15 @@ class MainActivity : Activity() {
 
         fun renderCashiers() {
             val previousId = selected?.employeeId
-            val labels = listOf("— Pilih kasir —") +
-                PinLogin.cashierLabels(cashiers, prefs.cashierEmployeeId)
-            spinner.adapter = ArrayAdapter(
-                this, android.R.layout.simple_spinner_item, labels
-            ).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
+            // v0.14.0 (Figma dropdown): avatar + name + role rows
+            // instead of the plain-text spinner items.
+            val adapter = CashierSpinnerAdapter(
+                this, cashiers, prefs.cashierEmployeeId
+            )
+            spinner.adapter = adapter
             val restore = cashiers.indexOfFirst { it.employeeId == previousId }
             selectedPosition = if (restore >= 0) restore + 1 else 0
+            adapter.selectedPosition = selectedPosition
             spinner.setSelection(selectedPosition, false)
             // Attach the listener only after the first render, so
             // the initial adapter/selection never fires as a choice.
@@ -795,16 +804,24 @@ class MainActivity : Activity() {
         // screen; portrait keeps the roomy keys. The old code used
         // raw pixels (160x120), which made the pad far too tall on
         // dense screens — part of why "Masuk" was cut off.
+        // v0.14.0 (Figma keypad keys): tablet portrait 160x72
+        // label 28sp, phone portrait 96x64 label 24sp, landscape
+        // 110x52 label 22sp (tablet landscape uses the landscape
+        // size — its keypad column is narrower than portrait's).
         val isLandscape =
             resources.configuration.orientation ==
                 android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val keyWidth = dp(if (isLandscape) 72 else 88)
-        val keyHeight = dp(if (isLandscape) 48 else 64)
+        val isTablet = resources.configuration.smallestScreenWidthDp >= 600
+        val (keyWidth, keyHeight, keyTextSize) = when {
+            isLandscape -> Triple(dp(110), dp(52), 22f)
+            isTablet -> Triple(dp(160), dp(72), 28f)
+            else -> Triple(dp(96), dp(64), 24f)
+        }
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫")
         for (key in keys) {
             val button = Button(this).apply {
                 text = key
-                textSize = 20f
+                textSize = keyTextSize
                 setBackgroundResource(R.drawable.key_bg)
             }
             button.setOnClickListener {
@@ -1669,11 +1686,13 @@ class MainActivity : Activity() {
             refreshProductList()
         }
 
-        /** One filter chip (parent or sub-category row). */
+        /** One filter chip (parent or sub-category row, v0.14.0
+         * Figma: 15sp text, 36dp high, 12dp gap). */
         fun chipFor(name: String, selected: Boolean, onClick: () -> Unit): Button {
             return Button(this).apply {
                 text = name
-                textSize = 13f
+                textSize = 15f
+                minimumHeight = dp(36)
                 setTextColor(
                     if (selected) android.graphics.Color.WHITE
                     else resources.getColor(R.color.pos_chip_text, theme)
@@ -1685,7 +1704,7 @@ class MainActivity : Activity() {
                 val params = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, 0, 12, 0) }
+                ).apply { setMargins(0, 0, dp(12), 0) }
                 layoutParams = params
                 setOnClickListener { onClick() }
             }
@@ -2694,9 +2713,11 @@ class MainActivity : Activity() {
             var modalMethod = selectedMethod ?: cashMethod ?: bankMethod ?: paymentMethods.first()
             if (cashMethod == null) cashButton.visibility = View.GONE
             if (bankMethod == null) bankButton.visibility = View.GONE
+            // v0.14.0 (Figma segmented control): blue selected
+            // segment, white unselected segment on the Grey6 track.
             fun styleMethodButton(button: Button, active: Boolean) {
                 button.setBackgroundResource(
-                    if (active) R.drawable.chip_selected else R.drawable.chip_unselected
+                    if (active) R.drawable.seg_selected else R.drawable.seg_unselected
                 )
                 button.setTextColor(
                     if (active) android.graphics.Color.WHITE
@@ -2923,14 +2944,27 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 16, 48, 8)
         }
-        val info = TextView(this).apply { textSize = 14f }
+        // v0.14.0 (Figma match card): the matched-variant line sits
+        // on a white radius-16 card, 17sp semibold — e.g. "M,
+        // Panjang, Doreng — Rp170.000" when one variant matches.
+        val info = TextView(this).apply {
+            textSize = 17f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setBackgroundResource(R.drawable.card_bg)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
         layout.addView(info)
         val valueButtons = mutableMapOf<Long, Button>()
         // ptavId -> (attributeId, value), for the stock lookup in refreshPicker.
         val buttonValues = mutableMapOf<Long, Pair<Long, VariantValue>>()
         val addButton = Button(this).apply {
             text = "Tambah ke Keranjang"
-            textSize = 14f
+            textSize = 17f
+            minimumHeight = dp(56)
             setBackgroundResource(R.drawable.btn_primary)
             setTextColor(android.graphics.Color.WHITE)
             isEnabled = false
@@ -2978,9 +3012,19 @@ class MainActivity : Activity() {
             val unpicked = groups.filter { !selections.containsKey(it.attributeId) }
             val singleOutOfStock = matched.size == 1 &&
                 matched[0].qtyAvailable != null && matched[0].qtyAvailable!! <= 0.0
+            // The matched variant's display label for the match
+            // card ("M, Panjang, Doreng"), "" when it has none.
+            val singleLabel = if (matched.size == 1) {
+                val variant = shop.variants.firstOrNull {
+                    it.product.id == matched[0].productId
+                }
+                variant?.let { shop.variantLabel(it) } ?: ""
+            } else ""
             info.text = when {
                 matched.isEmpty() -> "Kombinasi ini tidak tersedia."
                 singleOutOfStock -> "Varian ini habis."
+                matched.size == 1 && singleLabel.isNotEmpty() ->
+                    "$singleLabel — ${Money.formatRupiah(matched[0].price)}"
                 matched.size == 1 -> "Harga: ${Money.formatRupiah(matched[0].price)}"
                 unpicked.isEmpty() -> "${matched.size} varian cocok."
                 else -> "${matched.size} varian cocok — pilih ${unpicked.joinToString(", ") { it.name }}."
@@ -2993,18 +3037,20 @@ class MainActivity : Activity() {
         for (group in groups) {
             val label = TextView(this).apply {
                 text = group.name
-                textSize = 14f
+                textSize = 15f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(0, 20, 0, 4)
+                setPadding(0, dp(16), 0, dp(4))
             }
             layout.addView(label)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
             for (value in group.values) {
+                // v0.14.0 (Figma chips): 15sp text, 36dp high.
                 val button = Button(this).apply {
                     text = value.name
-                    textSize = 13f
+                    textSize = 15f
+                    minimumHeight = dp(36)
                 }
                 button.setOnClickListener {
                     if (selections[group.attributeId] == value.ptavId) {
@@ -3019,7 +3065,7 @@ class MainActivity : Activity() {
                 val params = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, 0, 12, 0) }
+                ).apply { setMargins(0, 0, dp(12), 0) }
                 button.layoutParams = params
                 row.addView(button)
             }
@@ -3321,9 +3367,11 @@ class MainActivity : Activity() {
         }
 
         fun renderTabs() {
+            // v0.14.0 (Figma segmented control): blue selected
+            // segment, white unselected segment on the Grey6 track.
             fun styleTab(button: Button, selected: Boolean) {
                 button.setBackgroundResource(
-                    if (selected) R.drawable.chip_selected else R.drawable.chip_unselected
+                    if (selected) R.drawable.seg_selected else R.drawable.seg_unselected
                 )
                 button.setTextColor(
                     if (selected) android.graphics.Color.WHITE
@@ -3998,27 +4046,14 @@ class MainActivity : Activity() {
         val status = view.findViewById<TextView>(R.id.status_text)
         val listView = view.findViewById<ListView>(R.id.list_employees)
         var employees: List<EmployeeAttendance> = emptyList()
-
-        fun employeeLabel(emp: EmployeeAttendance): String {
-            val job = if (emp.jobTitle.isEmpty()) "" else " (${emp.jobTitle})"
-            // The cashier logged in with a PIN (v0.7.0) is marked.
-            val you = if (emp.id == prefs.cashierEmployeeId) " — Anda" else ""
-            val nameJob = "${emp.name}$job$you"
-            return when {
-                emp.isCheckedIn -> {
-                    val inTime = Attendance.formatWib(emp.todayCheckIn)
-                    val worked = Attendance.formatDuration(Attendance.workedMinutes(emp))
-                    "$nameJob — Masuk $inTime ($worked)"
-                }
-                emp.todayCheckOut.isNotEmpty() -> {
-                    val inTime = Attendance.formatWib(emp.todayCheckIn)
-                    val outTime = Attendance.formatWib(emp.todayCheckOut)
-                    val worked = Attendance.formatDuration(Attendance.workedMinutes(emp))
-                    "$nameJob — Pulang $outTime (Masuk $inTime, $worked)"
-                }
-                else -> "$nameJob — Belum absen hari ini"
-            }
-        }
+        // v0.14.0: the card adapter is built inside load() (declared
+        // first) but its buttons call doCheckIn/doCheckOut (declared
+        // later, because THEY call load() back after recording).
+        // Kotlin local funs cannot forward-reference each other, so
+        // the buttons go through these refs, assigned right after
+        // those funs are declared — before load() is ever invoked.
+        var checkInAction: (EmployeeAttendance) -> Unit = {}
+        var checkOutAction: (EmployeeAttendance) -> Unit = {}
 
         fun load() {
             val url = prefs.serverUrl
@@ -4094,10 +4129,65 @@ class MainActivity : Activity() {
                     } else {
                         "Ketuk nama karyawan untuk Check In / Check Out."
                     }
-                    listView.adapter = ArrayAdapter(
-                        this, android.R.layout.simple_list_item_1,
-                        loaded.map { employeeLabel(it) }
-                    )
+                    // v0.14.0 (Figma "04 — Absensi"): card rows
+                    // (item_attendance_row.xml) — avatar + name +
+                    // role + status pill + inline Check In/Out
+                    // button. Tapping the row still opens the
+                    // detail dialog (see below); the button acts
+                    // directly. The worked-time detail lives in
+                    // that dialog, as before.
+                    listView.adapter = object : BaseAdapter() {
+                        override fun getCount(): Int = loaded.size
+                        override fun getItem(position: Int): Any = loaded[position]
+                        override fun getItemId(position: Int): Long = loaded[position].id
+                        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                            val rowView = convertView
+                                ?: inflater.inflate(R.layout.item_attendance_row, parent, false)
+                            val emp = loaded[position]
+                            // The cashier logged in with a PIN
+                            // (v0.7.0) is marked.
+                            val you = if (emp.id == prefs.cashierEmployeeId) " — Anda" else ""
+                            rowView.findViewById<TextView>(R.id.att_avatar).text =
+                                emp.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+                            rowView.findViewById<TextView>(R.id.att_name).text = "${emp.name}$you"
+                            val roleView = rowView.findViewById<TextView>(R.id.att_role)
+                            if (emp.jobTitle.isEmpty()) {
+                                roleView.visibility = View.GONE
+                            } else {
+                                roleView.visibility = View.VISIBLE
+                                roleView.text = emp.jobTitle
+                            }
+                            val pill = rowView.findViewById<TextView>(R.id.att_status)
+                            val action = rowView.findViewById<Button>(R.id.att_action)
+                            when {
+                                emp.isCheckedIn -> {
+                                    pill.text = "Masuk ${Attendance.formatWib(emp.todayCheckIn)}"
+                                    pill.setBackgroundResource(R.drawable.pill_green)
+                                    pill.setTextColor(android.graphics.Color.WHITE)
+                                    action.text = "Check Out"
+                                    action.setBackgroundResource(R.drawable.btn_primary)
+                                    action.setOnClickListener { checkOutAction(emp) }
+                                }
+                                emp.todayCheckOut.isNotEmpty() -> {
+                                    pill.text = "Pulang ${Attendance.formatWib(emp.todayCheckOut)}"
+                                    pill.setBackgroundResource(R.drawable.chip_selected)
+                                    pill.setTextColor(android.graphics.Color.WHITE)
+                                    action.text = "Check In"
+                                    action.setBackgroundResource(R.drawable.btn_success)
+                                    action.setOnClickListener { checkInAction(emp) }
+                                }
+                                else -> {
+                                    pill.text = "Belum masuk"
+                                    pill.setBackgroundResource(R.drawable.chip_unselected)
+                                    pill.setTextColor(resources.getColor(R.color.pos_text_secondary, theme))
+                                    action.text = "Check In"
+                                    action.setBackgroundResource(R.drawable.btn_success)
+                                    action.setOnClickListener { checkInAction(emp) }
+                                }
+                            }
+                            return rowView
+                        }
+                    }
                 }
             }
         }
@@ -4155,6 +4245,12 @@ class MainActivity : Activity() {
             }
         }
 
+        // Wire the card buttons (see the checkInAction /
+        // checkOutAction note above) — assigned here, before load()
+        // is invoked at the end of showAttendance.
+        checkInAction = { emp -> doCheckIn(emp) }
+        checkOutAction = { emp -> doCheckOut(emp) }
+
         listView.setOnItemClickListener { _, _, position, _ ->
             val emp = employees.getOrNull(position) ?: return@setOnItemClickListener
             val dialog = AlertDialog.Builder(this)
@@ -4201,6 +4297,16 @@ class MainActivity : Activity() {
         titleView.text = "Pendapatan Hari Ini — ${Attendance.todayLabelWib()}"
         val view = inflater.inflate(R.layout.screen_dashboard, container, false)
         val revenueText = view.findViewById<TextView>(R.id.revenue_text)
+        // v0.14.0 (Figma "05 — Pendapatan Hari Ini"): total card +
+        // 3 method cards (bound below in load()).
+        val totalValue = view.findViewById<TextView>(R.id.revenue_total_value)
+        val totalCount = view.findViewById<TextView>(R.id.revenue_total_count)
+        val cashValue = view.findViewById<TextView>(R.id.revenue_cash_value)
+        val cashCountView = view.findViewById<TextView>(R.id.revenue_cash_count)
+        val bankValue = view.findViewById<TextView>(R.id.revenue_bank_value)
+        val bankCountView = view.findViewById<TextView>(R.id.revenue_bank_count)
+        val otherValue = view.findViewById<TextView>(R.id.revenue_other_value)
+        val otherCountView = view.findViewById<TextView>(R.id.revenue_other_count)
         val listView = view.findViewById<ListView>(R.id.list_orders)
         var orders: List<SessionOrder> = emptyList()
 
@@ -4307,33 +4413,77 @@ class MainActivity : Activity() {
                 loadedOrders.sortByDescending { it.dateOrder }
                 runOnUiThread {
                     orders = loadedOrders
-                    val text = StringBuilder()
-                    text.append("Sesi: $sessionName\n")
-                    text.append("Pesanan: ${summary.paidOrderCount} dibayar")
-                    if (summary.orderCount != summary.paidOrderCount) {
-                        text.append(" (${summary.orderCount - summary.paidOrderCount} belum dibayar)")
-                    }
-                    text.append("\n\n")
-                    text.append("Tunai: ${Money.formatRupiah(summary.cashTotal)}\n")
-                    text.append("Bank: ${Money.formatRupiah(summary.bankTotal)}\n")
-                    if (summary.otherTotal > 0) {
-                        text.append("Lainnya: ${Money.formatRupiah(summary.otherTotal)}\n")
-                    }
-                    for (method in summary.methodTotals) {
-                        if (Revenue.isCashMethod(method.methodName) ||
-                            Revenue.isBankMethod(method.methodName)
-                        ) continue
-                        text.append("${method.methodName}: ${Money.formatRupiah(method.total)} (${method.count}x)\n")
-                    }
-                    text.append("Total: ${Money.formatRupiah(summary.grandTotal)}")
-                    revenueText.text = text.toString()
-                    listView.adapter = ArrayAdapter(
-                        this, android.R.layout.simple_list_item_1,
-                        loadedOrders.map { order ->
-                            val partner = if (order.partnerName.isEmpty()) "" else " — ${order.partnerName}"
-                            "${order.ref} — ${Money.formatRupiah(order.total)} (${order.state})$partner"
+                    // v0.14.0 (Figma): the numbers live in the total
+                    // + method cards; revenueText is only the
+                    // session/status line. Counts come from the
+                    // already aggregated method totals.
+                    val cashCount = summary.methodTotals
+                        .filter { Revenue.isCashMethod(it.methodName) }.sumOf { it.count }
+                    val bankCount = summary.methodTotals
+                        .filter { Revenue.isBankMethod(it.methodName) }.sumOf { it.count }
+                    val otherCount = summary.methodTotals
+                        .filter { !Revenue.isCashMethod(it.methodName) && !Revenue.isBankMethod(it.methodName) }
+                        .sumOf { it.count }
+                    revenueText.text = "Sesi: $sessionName"
+                    totalValue.text = Money.formatRupiah(summary.grandTotal)
+                    totalCount.text = "${summary.paidOrderCount} pesanan dibayar" +
+                        if (summary.orderCount != summary.paidOrderCount) {
+                            " (${summary.orderCount - summary.paidOrderCount} belum dibayar)"
+                        } else {
+                            ""
                         }
-                    )
+                    cashValue.text = Money.formatRupiah(summary.cashTotal)
+                    cashCountView.text = "$cashCount pesanan"
+                    bankValue.text = Money.formatRupiah(summary.bankTotal)
+                    bankCountView.text = "$bankCount pesanan"
+                    otherValue.text = Money.formatRupiah(summary.otherTotal)
+                    otherCountView.text = "$otherCount pesanan"
+                    // Payment method per order, for the row pills
+                    // (first payment of each order; drafts have
+                    // none and show "Belum dibayar").
+                    val methodByOrder = HashMap<Long, String>()
+                    for ((orderId, methodName, _) in paymentTriples) {
+                        methodByOrder.putIfAbsent(orderId, methodName)
+                    }
+                    listView.adapter = object : BaseAdapter() {
+                        override fun getCount(): Int = loadedOrders.size
+                        override fun getItem(position: Int): Any = loadedOrders[position]
+                        override fun getItemId(position: Int): Long = loadedOrders[position].id
+                        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                            val rowView = convertView
+                                ?: inflater.inflate(R.layout.item_revenue_order, parent, false)
+                            val order = loadedOrders[position]
+                            rowView.findViewById<TextView>(R.id.rev_order_ref).text = order.ref
+                            val partner = if (order.partnerName.isEmpty()) "" else " — ${order.partnerName}"
+                            rowView.findViewById<TextView>(R.id.rev_order_sub).text =
+                                "${Money.formatRupiah(order.total)} (${order.state})$partner"
+                            val pill = rowView.findViewById<TextView>(R.id.rev_order_pill)
+                            val method = methodByOrder[order.id] ?: ""
+                            when {
+                                method.isEmpty() -> {
+                                    pill.text = "Belum dibayar"
+                                    pill.setBackgroundResource(R.drawable.chip_unselected)
+                                    pill.setTextColor(resources.getColor(R.color.pos_text_secondary, theme))
+                                }
+                                Revenue.isCashMethod(method) -> {
+                                    pill.text = method
+                                    pill.setBackgroundResource(R.drawable.pill_green)
+                                    pill.setTextColor(android.graphics.Color.WHITE)
+                                }
+                                Revenue.isBankMethod(method) -> {
+                                    pill.text = method
+                                    pill.setBackgroundResource(R.drawable.chip_selected)
+                                    pill.setTextColor(android.graphics.Color.WHITE)
+                                }
+                                else -> {
+                                    pill.text = method
+                                    pill.setBackgroundResource(R.drawable.chip_unselected)
+                                    pill.setTextColor(resources.getColor(R.color.pos_text_secondary, theme))
+                                }
+                            }
+                            return rowView
+                        }
+                    }
                 }
             }
         }

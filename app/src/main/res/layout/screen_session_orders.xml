@@ -25,26 +25,35 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
+    <!-- v0.14.0 (Figma segmented control): Grey6 track radius 12
+         with 4dp padding; the two tabs switch between seg_selected
+         (blue) / seg_unselected (white) in code. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:orientation="horizontal">
+        android:background="@drawable/seg_track"
+        android:orientation="horizontal"
+        android:padding="4dp">
 
         <Button
             android:id="@+id/btn_tab_kasir"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
-            android:text="Pesanan Kasir" />
+            android:text="Pesanan Kasir"
+            android:textSize="15sp"
+            android:textStyle="bold" />
 
         <Button
             android:id="@+id/btn_tab_web"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
-            android:text="Pesanan Web" />
+            android:text="Pesanan Web"
+            android:textSize="15sp"
+            android:textStyle="bold" />
 
     </LinearLayout>
 
@@ -53,7 +62,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Memuat…" />
+        android:text="Memuat…"
+        android:textSize="15sp" />
 
     <ListView
         android:id="@+id/list_orders"

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Segmented-control SELECTED segment (v0.14.0, Figma): iOS Blue
+     fill, radius 12dp, white text. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/ios_blue" />
+    <corners android:radius="12dp" />
+</shape>

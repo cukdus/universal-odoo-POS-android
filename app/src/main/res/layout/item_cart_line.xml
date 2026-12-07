@@ -13,6 +13,8 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal">
 
+        <!-- v0.14.0 (Figma cart line): name 17sp semibold, amount
+             17sp semibold, variant 13sp Grey1, discount 13sp red. -->
         <TextView
             android:id="@+id/line_name"
             android:layout_width="0dp"
@@ -20,14 +22,15 @@
             android:layout_weight="1"
             android:maxLines="2"
             android:ellipsize="end"
-            android:textSize="14sp" />
+            android:textSize="17sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/line_amount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textStyle="bold"
-            android:textSize="14sp" />
+            android:textSize="17sp" />
 
     </LinearLayout>
 
@@ -35,7 +38,8 @@
         android:id="@+id/line_variant"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textSize="12sp"
+        android:textColor="@color/pos_text_secondary"
+        android:textSize="13sp"
         android:visibility="gone" />
 
     <LinearLayout
@@ -76,7 +80,7 @@
             android:layout_height="36dp"
             android:layout_marginStart="8dp"
             android:text="Disc 0%"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <!-- v0.12.0 (revisi 7): the per-line delete is a trash icon
              only (no text) — tapping it removes that one line. -->

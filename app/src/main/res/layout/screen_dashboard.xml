@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Pendapatan Hari Ini (v0.14.0, Figma "05 — Pendapatan Hari
+     Ini"): total card 786x130 (label 15sp Grey1, value 34sp bold,
+     count 15sp Grey1) + 3 method cards 250x110 in a row (Tunai /
+     Bank / Lainnya: name 15sp Grey1, amount 20sp bold, count 13sp
+     Grey1) + order rows (item_revenue_order.xml, 60dp, method
+     pill). The revenue_text view is now only the session/status
+     line; the numbers live in the cards (bound in showDashboard).
+     ListView dividers are transparent with 8dp gaps so the cards
+     read as separate Figma cards. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:background="@color/pos_background"
     android:layout_width="match_parent"
@@ -9,14 +18,167 @@
         android:id="@+id/revenue_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Memuat pendapatan hari ini…" />
+        android:text="Memuat pendapatan hari ini…"
+        android:textSize="15sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/card_bg"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Total hari ini"
+            android:textColor="@color/pos_text_secondary"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/revenue_total_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Rp0"
+            android:textSize="34sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/revenue_total_count"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="0 pesanan"
+            android:textColor="@color/pos_text_secondary"
+            android:textSize="15sp" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="110dp"
+            android:layout_weight="1"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Tunai"
+                android:textColor="@color/pos_text_secondary"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/revenue_cash_value"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Rp0"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/revenue_cash_count"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="0 pesanan"
+                android:textColor="@color/pos_text_secondary"
+                android:textSize="13sp" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="110dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Bank"
+                android:textColor="@color/pos_text_secondary"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/revenue_bank_value"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Rp0"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/revenue_bank_count"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="0 pesanan"
+                android:textColor="@color/pos_text_secondary"
+                android:textSize="13sp" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="110dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Lainnya"
+                android:textColor="@color/pos_text_secondary"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/revenue_other_value"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Rp0"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/revenue_other_count"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="0 pesanan"
+                android:textColor="@color/pos_text_secondary"
+                android:textSize="13sp" />
+
+        </LinearLayout>
+
+    </LinearLayout>
 
     <ListView
         android:id="@+id/list_orders"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="8dp" />
+        android:layout_marginTop="12dp"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="8dp" />
 
     <Button
         style="@style/PosButtonSecondary"

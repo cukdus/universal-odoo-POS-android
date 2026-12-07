@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Avatar circle (v0.14.0, Figma dropdown + attendance cards):
+     Grey6 disc holding one initial letter. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/ios_grey6" />
+</shape>

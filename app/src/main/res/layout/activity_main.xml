@@ -24,13 +24,19 @@
             android:src="@mipmap/ic_launcher"
             android:contentDescription="Logo aplikasi" />
 
+        <!-- v0.14.0 (Figma screen titles are 28sp bold): the app
+             header title matches the Figma title size; long titles
+             (e.g. "Pendapatan Hari Ini — Senin, 7 Des 2026")
+             ellipsize instead of wrapping. -->
         <TextView
             android:id="@+id/title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="SaJa POS"
-            android:textSize="22sp"
+            android:textSize="28sp"
             android:textStyle="bold" />
     </LinearLayout>
 

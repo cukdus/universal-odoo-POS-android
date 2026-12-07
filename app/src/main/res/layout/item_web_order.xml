@@ -21,7 +21,7 @@
             android:id="@+id/web_order_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="14sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
@@ -45,7 +45,7 @@
         android:paddingEnd="10dp"
         android:paddingBottom="5dp"
         android:textColor="#FFFFFF"
-        android:textSize="12sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
 </LinearLayout>
