@@ -94,21 +94,21 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.14.1** (7 Des 2026) — perbaikan slop UI (audit
-`SLOP_AUDIT_0.14.1.md`): teks tombol & chip tidak lagi ALL CAPS
-(`textAllCaps=false` di tema), ikon vektor asli untuk menu
-(☰), centang dropdown, dan hapus keypad (bukan glif teks), chip
-dengan padding 16dp + minimumWidth 0, cart sheet & modal bayar
-tanpa latar ganda, cart line berspasi 15sp + pembatas, placeholder
-tile lebih tenang, padding pixel mentah diganti dp(), dan input
-pencarian pelanggan memakai gaya input yang sama. **Struktur
-baru atas perintah pemilik: edge-to-edge (tanpa margin halaman),
-header kasir tetap (fixed) di SEMUA orientasi — logo SAJA + sesi
-+ lonceng + ☰ tetap lengkap — dan kotak pencarian + chip kategori
-ikut di-scroll di dalam ScrollView bersama grid produk.** Visual
-saja — PIN single-box SHA-1, stok, lonceng, cache offline, dan
-semua perilaku v0.10.0–v0.14.0 tidak berubah. Struk cetak tidak
-berubah.
+ditulis: **v0.14.2** (7 Des 2026) — HOTFIX force close saat
+aplikasi dibuka ulang (cold start): tiga link teks layar login
+PIN (`btn_pin_retry`, `btn_password_login`, `btn_back`) masih
+di-cast ke `Button` padahal sudah `<TextView>` sejak v0.14.0 —
+diperbaiki ke `TextView`, tampilan tidak berubah. Regression
+test baru `manual-build/tests/ViewCastTests.kt` memeriksa semua
+164 cast `findViewById` terhadap tag XML-nya (gagal pada v0.14.1,
+lolos setelah perbaikan). Sebelumnya v0.14.1: perbaikan slop UI
+(tombol tidak lagi ALL CAPS, ikon vektor asli, chip tidak sempit)
++ edge-to-edge (tanpa margin halaman), header kasir tetap (fixed)
+di SEMUA orientasi — logo SAJA + sesi + lonceng + ☰ tetap lengkap —
+dan kotak pencarian + chip kategori ikut di-scroll di dalam
+ScrollView bersama grid produk. Visual saja — PIN single-box
+SHA-1, stok, lonceng, cache offline, dan semua perilaku
+v0.10.0–v0.14.0 tidak berubah. Struk cetak tidak berubah.
 Struk cetak tidak berubah. Logo struk tetap **di tengah**
 dan border transparannya dipangkas sebelum di-scale (v0.8.1), jadi
 tidak ada lagi jarak kosong yang jauh ke info toko (foto struk order
@@ -206,6 +206,7 @@ app/src/main/java/id/distrosaja/pos/
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
   tests/LogicTests.kt   # tes logika JVM (447 assert di v0.14.1)
+  tests/ViewCastTests.kt # tes regresi cast view (164 checks, v0.14.2)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

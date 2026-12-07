@@ -34,6 +34,14 @@ import org.json.JSONObject
  *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
  *     id.distrosaja.pos.LogicTestsKt
  *
+ * View-cast regression test (v0.14.2 cold-start crash — every
+ * findViewById<T> checked against the XML tag it inflates) lives in
+ * manual-build/tests/ViewCastTests.kt and has its own main; run it with:
+ *   kotlinc -d /tmp/pos-cast-tests manual-build/tests/ViewCastTests.kt
+ *   java -cp /tmp/pos-cast-tests:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
+ *     id.distrosaja.pos.ViewCastTestsKt
+ * (A quick Python version of the same audit is manual-build/audit_casts.py.)
+ *
  * The org.json jar is fetched with curl (test-only, gitignored) —
  * see BUILD_LOG.md v0.3.0.
  */

@@ -2170,3 +2170,59 @@ ImageButton + AlertDialog konfirmasi.
   gaya tombol/input global baru; (5) menu hamburger tetap
   PopupMenu sistem; (6) PIN yang sedang diketik tetap hilang
   saat rotasi (perilaku lama v0.10.0, bukan regresi).
+
+## v0.14.2 — HOTFIX force close cold start (7 Des 2026)
+
+- Laporan pemilik ~12:28 WIB (v0.14.1): buka aplikasi lain lalu
+  kembali ke POS -> force close. Stack trace: ClassCastException
+  TextView cannot be cast to Button di
+  MainActivity.showPinLogin, rantai onCreate -> showScreen ->
+  showLogin -> showPinLogin.
+- Akar masalah (terbukti dari kode, bukan asumsi): v0.14.0 mengubah
+  tiga tombol bawah layar login PIN (btn_pin_retry "Coba Lagi",
+  btn_password_login "Login dengan password", btn_back "Kembali")
+  dari <Button> menjadi link teks biru <TextView> di keempat
+  varian screen_pin_login (default/land/sw600dp-port/sw600dp-land),
+  sementara MainActivity.showPinLogin masih findViewById<Button>
+  untuk ketiganya. Crash hanya saat cold start karena proses yang
+  dibuat ulang menjalankan onCreate -> showPinLogin; saat aplikasi
+  masih hangat di background, Activity lama di-resume dan cast
+  yang salah tidak pernah dieksekusi.
+- Perbaikan: ketiga cast diubah ke TextView (MainActivity.kt,
+  showPinLogin). Tampilan/desain TIDAK berubah — hotfix crash.
+- Audit lengkap (164 findViewById): skrip
+  manual-build/audit_casts.py memeriksa setiap cast terhadap tag
+  XML di layout yang di-inflate call site-nya (semua varian).
+  Hasil: TIDAK ada mismatch lain. btn_back memang TextView di
+  pin_login tapi Button di semua layar lain — semua call site lain
+  sudah benar. ExpandableGridView extends GridView jadi cast ke
+  GridView aman. btn_close_cart (dihapus v0.14.1) tanpa referensi.
+  Dua jebakan audit dicatat: (1) Holder di CartAdapter punya
+  komentar berisi ')' yang memotong parsing regex — audit
+  Python + tes Kotlin kini memakai paren-balancing dan strip
+  komentar; (2) android.R.layout.simple_list_item_1 harus
+  dikecualikan dari resolusi layout.
+- Regression test baru manual-build/tests/ViewCastTests.kt
+  (JVM murni, main sendiri; header LogicTests.kt diperbarui
+  dengan perintah jalannya): memeriksa statis semua cast vs tag
+  XML. Dijalankan SEBELUM perbaikan -> GAGAL dengan tepat 3
+  mismatch (btn_pin_retry/btn_password_login/btn_back);
+  SESUDAH perbaikan -> LOLOS (164 checks, 0 gagal).
+  LogicTests.kt 447 assert tetap lolos, 0 gagal.
+- Versi: build.gradle.kts + manual-build/build.sh 19/0.14.1 ->
+  20/0.14.2 (periksa hardcode build.sh seperti insiden v0.14.0).
+- Verifikasi: badging package id.distrosaja.pos versionCode 20
+  versionName 0.14.2 sdkVersion 26 targetSdkVersion 34;
+  apksigner verify lolos. APK: app-debug.apk, 4.075.147 byte,
+  SHA-256 5b13dc248b5d4911103a590ce6ae8deaa3c11f6435d1655f19d97a63b1ee66f9.
+  Jejak R8 ("Should never be called") muncul lagi di log d8 —
+  non-fatal, sudah ada di build sebelumnya.
+- TIDAK push GitHub, TIDAK kirim WhatsApp (distribusi oleh parent
+  agent setelah verifikasi independen).
+- Catatan jujur: crash ini TIDAK bisa direproduksi di VM (tanpa
+  emulator/perangkat) — bukti yang ada adalah pembuktian statis
+  (cast TextView ke Button pasti meledak di runtime) + tes
+  regresi gagal-sebelum/lolos-sesudah. Pemilik memverifikasi di
+  perangkat: buka aplikasi, pindah ke aplikasi lain, kembali
+  (tidak boleh crash); ulangi setelah aplikasi dimatikan paksa
+  dari Recent Apps.

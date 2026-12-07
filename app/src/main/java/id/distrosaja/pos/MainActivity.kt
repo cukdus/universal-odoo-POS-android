@@ -869,18 +869,22 @@ class MainActivity : Activity() {
         // v0.7.1: retry the cashier load (e.g. after opening the POS
         // session in web Odoo, or after a transient failure) — the
         // screen must never strand the user on a bare pad.
-        view.findViewById<Button>(R.id.btn_pin_retry).setOnClickListener {
+        // v0.14.2 hotfix: these three are blue TEXT LINKS (TextView) in
+        // screen_pin_login since v0.14.0 (Figma), not Buttons — casting
+        // them to Button crashed every cold start (ClassCastException
+        // in showPinLogin). setOnClickListener works on any View.
+        view.findViewById<TextView>(R.id.btn_pin_retry).setOnClickListener {
             selected = null
             selectedPosition = 0
             enteredPin.clear()
             refreshPinField()
             load()
         }
-        view.findViewById<Button>(R.id.btn_password_login).setOnClickListener {
+        view.findViewById<TextView>(R.id.btn_password_login).setOnClickListener {
             forcePasswordLogin = true
             showScreen(Routes.LOGIN)
         }
-        view.findViewById<Button>(R.id.btn_back).setOnClickListener {
+        view.findViewById<TextView>(R.id.btn_back).setOnClickListener {
             showScreen(Routes.ONBOARDING)
         }
         container.addView(view)

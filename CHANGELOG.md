@@ -3,6 +3,47 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.14.2 — 7 Desember 2026
+
+**HOTFIX force close saat aplikasi dibuka ulang (cold start).**
+Laporan pemilik ~12:28 WIB, v0.14.1:
+`ClassCastException: android.widget.TextView cannot be cast to
+android.widget.Button` di `MainActivity.showPinLogin`. Penyebab:
+v0.14.0 mengubah tiga tombol bawah layar login PIN ("Coba Lagi",
+"Login dengan password", "Kembali") menjadi link teks biru
+(`<TextView>`) mengikuti Figma, tapi `MainActivity.kt` masih
+`findViewById<Button>` untuk ketiganya — cast pertama
+(`btn_pin_retry`) meledak setiap kali proses dibuat ulang
+(onCreate → showLogin → showPinLogin). Saat aplikasi masih hangat
+di background, onCreate tidak dipanggil sehingga tidak crash —
+persis seperti laporan pemilik (pindah ke aplikasi lain, kembali,
+force close).
+
+Perbaikan: ketiga cast diubah ke `TextView` (MainActivity.kt,
+showPinLogin); tampilan/desain TIDAK berubah sama sekali —
+ini hotfix crash, bukan redesign.
+
+**Audit semua cast (164 `findViewById` diperiksa):** tidak ada
+mismatch lain. `btn_back` memang `<TextView>` di 4 varian
+screen_pin_login tapi `<Button>` di semua layar lain — setiap
+call site lain sudah benar (diperiksa per layout yang di-inflate,
+bukan global). `ExpandableGridView` extends `GridView`, jadi
+cast ke `GridView` aman. `btn_close_cart` (dihapus v0.14.1)
+tidak punya referensi tersisa.
+
+**Regression test baru** `manual-build/tests/ViewCastTests.kt`
+(+ `manual-build/audit_casts.py`, versi Python dari audit yang
+sama): memeriksa statis setiap cast terhadap tag XML di layout
+yang di-inflate (semua varian). GAGAL pada kode v0.14.1 (tepat
+3 mismatch) dan LOLOS setelah perbaikan (164 checks, 0 gagal).
+LogicTests.kt 447 assert tetap lolos. Nomor baris stack trace
+pemilik (856) sedikit berbeda dari source saat ini karena file
+berkembang — rantai fungsinya identik (onCreate → showScreen →
+showLogin → showPinLogin).
+
+- APK: `app-debug.apk`, 4.075.147 byte, SHA-256
+  5b13dc248b5d4911103a590ce6ae8deaa3c11f6435d1655f19d97a63b1ee66f9.
+
 ## v0.14.1 — 7 Desember 2026
 
 Perbaikan slop UI (perintah pemilik: "design UI apk masih banyak
