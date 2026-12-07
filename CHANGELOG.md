@@ -3,6 +3,102 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.15.1 — 7 Desember 2026
+
+**Perbaikan 9 cacat UI dari tes pemilik atas v0.15.0 di tablet
+(8 foto beranotasi, ~19:07 WIB) + 1 perintah baru keranjang
+landscape (~19:20 WIB). Skill UIUX: antislop (R-03/R-05/R-11/R-25,
+satu sistem) + design-taste-frontend. Hanya visual/layout — logika
+(PIN SHA-1, stok, lonceng + pesanan web, modal bayar, cache offline,
+struk, absensi, pendapatan, header tetap, sheet expandable)
+tidak berubah.**
+
+1. **Modal Pembayaran sempit + tidak konsisten** (foto: modal
+   terbuka di atas sheet, portrait + landscape) — modal membungkus
+   konten (~290dp di tablet). Kini lebar eksplisit: 90% layar,
+   dibatasi 560dp, ATURAN SAMA di portrait dan landscape
+   (`DialogGeometry.paymentWidthPx`, `setLayout` setelah `show()`).
+2. **Tile produk tidak konsisten, ada yang tumpang tindih** (foto:
+   grid "Semua" baris tengah bertumpuk; harga dua baris
+   "Rp150.000 – Rp170.000") — akar masalah: tinggi teks
+   `wrap_content` + badge/varian `GONE` mengubah tinggi baris.
+   Kini SEMUA register teks bertinggi tetap (portrait: nama 40dp,
+   harga 40dp/2 baris, varian 18dp/1 baris; landscape: 36/36/18dp;
+   badge 20dp) + `maxLines` + `ellipsize`; adapter memakai
+   `INVISIBLE` (bukan `GONE`) saat slot kosong — semua tile
+   terukur sama tingginya, tidak ada yang bisa tumpang tindih.
+   Badge ada DI DALAM area gambar 100dp yang tetap, jadi tidak
+   pernah terpotong di tepi bawah tile.
+3. **Kotak pencarian tak terlihat** (foto: search tanpa border) —
+   `search_bg.xml` kini putih + stroke Grey4 1dp (dulu Grey6 tanpa
+   stroke, menyatu dengan latar Grey6). JUGA: tombol **Bayar pindah
+   ke baris bawah** di samping trash (dulu di baris ringkasan atas);
+   baris atas kini hanya close (×) + ringkasan. Konsekuensi:
+   bayar dari baris ringkasan yang collapsed TIDAK bisa lagi —
+   sheet harus di-expand dulu (perintah eksplisit pemilik).
+4. **Tombol pelanggan** — "Pilih Pelanggan" → **"Pelanggan"** di
+   keempat layout kasir. Label "Pelanggan: Umum" tetap.
+5. **Jarak tepi tombol tidak konsisten / terpotong** (foto:
+   "Pilih Pelanggan" dan Bayar terpotong di tepi kanan) — butir 9
+   di bawah memperbaikinya; tombol Bayar kini di baris bawah
+   dengan `minWidth` 88dp + padding 16dp.
+6. **Login portrait berantakan** (foto: portrait vs landscape) —
+   (a) padding 16dp di kolom login keempat varian; (b) tombol
+   Masuk saat disabled kini biru muda `#99CAFF` (dan hijau muda
+   `#AEE9BD` untuk tombol sukses), bukan lempeng abu-abu `#C7C7CC`;
+   (c) hint "Masukkan PIN" tidak lagi ikut `letterSpacing` 0.35
+   (dulu "M a s u k k a n P I N") — `ZeroLetterSpacingSpan`
+   (baru; tidak ada `LetterSpacingSpan` di SDK) mereset spacing
+   hint ke 0, titik-titik PIN tetap berjarak.
+7. **Foto produk sudut atas harus melengkung** — area gambar kini
+   `clipToOutline=true` + sudut atas 10dp (konsentris dengan kartu
+   16dp − padding 6dp), bawah 8dp; landscape 6dp (kartu 12dp).
+8. **Tinggi kartu konsisten** — sama dengan butir 2: tinggi tetap
+   di semua orientasi dan jumlah kolom.
+9. **Jarak tepi terlalu rapat — MENGGANTIKAN edge-to-edge v0.14.1**
+   — margin halaman 16dp yang konsisten di SEMUA layar konten
+   (header + isi kasir keempat varian, login, Pesanan, printer).
+   Sheet keranjang tetap full-bleed kiri-kanan (perintah pemilik
+   v0.15.0).
+10. **Keranjang landscape penuh, tanpa jarak dengan header**
+    (perintah baru) — jendela keranjang kini `TOP|END`, `y` =
+    tinggi header, tinggi = tinggi layar − header (penuh sampai
+    bawah), lebar 90% dibatasi 480dp (`DialogGeometry`); latar
+    baru `cart_panel_land_bg` (sudut kiri membulat 16dp, sudut
+    kanan lurus — menempel header/tepi kanan/bawah). Grid tetap
+    terlihat di samping/belakang panel.
+
+**Tinggi collapsed sheet 104dp → 84dp** (Bayar keluar dari baris
+ringkasan: 16 + 5 + 8 + 36 + 16); padding bawah grid tetap cukup
+(112dp portrait / 72dp landscape).
+
+**TDD:** `LayoutTests.kt` BARU (49 checks statis XML/drawable/
+sumber — ditulis dulu, 45/47 gagal sebelum perbaikan, lalu hijau);
+`DialogGeometry.kt` baru (9 assert baru); `LogicTests.kt` total
+489 assert lolos; `ViewCastTests.kt` 173 checks, 0 gagal;
+`audit_casts.py` OK. Figma: probe `get_metadata` ~18:02 WIB
+ditolak limit Starter — tanpa retry; file Figma tidak disentuh.
+
+- APK: `app-debug.apk`, 4.100.100 byte, SHA-256
+  b0d22ee126ab6875ae5eea5c0dcc30c882d87ffb834ba459b232d6b7bc613156.
+- Verifikasi: badging `id.distrosaja.pos` versionCode 22
+  versionName 0.15.1 sdkVersion 26 targetSdkVersion 34; apksigner
+  verify lolos (1 signer); aapt2 dump resources: 4 varian
+  screen_cashier + 4 varian screen_pin_login + dialog_cart +
+  item_product_tile (default + land) + drawable baru
+  (cart_panel_land_bg, tile_image_bg_land); dex memuat
+  DialogGeometry + ZeroLetterSpacingSpan.
+- TIDAK push GitHub, TIDAK kirim WhatsApp (distribusi oleh parent
+  agent setelah verifikasi independen).
+- Catatan jujur: tampilan di layar nyata (lebar modal, tinggi tile
+  seragam, border search, panel landscape menempel header, login
+  portrait) TIDAK bisa diverifikasi di VM (tanpa emulator/perangkat)
+  — bukti yang ada adalah tes statis + tes logika + build lolos.
+  Pemilik memverifikasi di perangkat: modal bayar portrait +
+  landscape, grid nama/harga panjang, search, baris bawah keranjang,
+  tombol "Pelanggan", login portrait, sudut foto tile, margin tepi,
+  keranjang landscape menempel header.
+
 ## v0.15.0 — 7 Desember 2026
 
 **Keranjang jadi expandable (perintah pemilik ~18:00 WIB + 2 koreksi,

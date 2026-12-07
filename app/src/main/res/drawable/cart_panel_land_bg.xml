@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Landscape cart panel background (v0.15.1, owner order): the
+     floating cart window is FULL height below the fixed header with
+     NO gap — its top edge sits flush under the header and it extends
+     to the bottom of the screen, flush to the right edge. So the
+     corners that touch the header / right / bottom edges are SQUARE
+     (0dp); only the left corners facing the product grid are
+     rounded (16dp). White + Grey5 1dp stroke, like card_bg. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/pos_surface" />
+    <stroke android:width="1dp" android:color="@color/ios_grey5" />
+    <corners
+        android:topLeftRadius="16dp"
+        android:topRightRadius="0dp"
+        android:bottomLeftRadius="16dp"
+        android:bottomRightRadius="0dp" />
+</shape>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Product-tile image area, landscape (v0.15.1): the horizontal
+     tile (tile_bg_land) is radius 12dp with 6dp padding, so the
+     48x48 image's corners are 12 - 6 = 6dp (concentric). The
+     FrameLayout using this sets clipToOutline=true. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/ios_grey6" />
+    <corners android:radius="6dp" />
+</shape>

@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Product-tile image area (v0.14.0, Figma): Grey6 fill, radius
-     8dp. The tile image / initial letter sits on this instead of
-     the flat pos_tile_bg colour. -->
+<!-- Product-tile image area (v0.15.1, owner photo): the photo's TOP
+     corners must curve like the card. The card (tile_bg) is radius
+     16dp with 6dp padding, so the image area's top corners are
+     16 - 6 = 10dp (concentric with the card's curve); the bottom
+     corners stay 8dp. The FrameLayout using this sets
+     clipToOutline=true, so the photo itself is clipped to the
+     curve instead of a square photo on a round card. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="@color/ios_grey6" />
-    <corners android:radius="8dp" />
+    <corners
+        android:topLeftRadius="10dp"
+        android:topRightRadius="10dp"
+        android:bottomLeftRadius="8dp"
+        android:bottomRightRadius="8dp" />
 </shape>

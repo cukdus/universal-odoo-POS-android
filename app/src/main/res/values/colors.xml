@@ -19,8 +19,15 @@
     <!-- iOS Light tokens -->
     <color name="ios_blue">#007AFF</color>
     <color name="ios_blue_dark">#0051D5</color>
+    <!-- v0.15.1: disabled primary button — iOS blue at ~40% over
+         white, so a disabled "Masuk" still reads as the primary
+         button instead of the dead grey slab (#C7C7CC) the owner
+         circled on the portrait login photo. -->
+    <color name="ios_blue_disabled">#99CAFF</color>
     <color name="ios_green">#34C759</color>
     <color name="ios_green_dark">#248A3D</color>
+    <!-- v0.15.1: same rule for the success (green) buttons. -->
+    <color name="ios_green_disabled">#AEE9BD</color>
     <color name="ios_red">#FF3B30</color>
     <color name="ios_red_dark">#D70015</color>
     <color name="ios_orange">#FF9500</color>

@@ -31,9 +31,18 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/ProductFilter.kt \
  *     app/src/main/java/id/distrosaja/pos/PaymentValidation.kt \
  *     app/src/main/java/id/distrosaja/pos/CartSheet.kt \
+ *     app/src/main/java/id/distrosaja/pos/DialogGeometry.kt \
  *     manual-build/tests/LogicTests.kt
  *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
  *     id.distrosaja.pos.LogicTestsKt
+ *
+ * Layout regression test (v0.15.1 — static XML/drawable/source
+ * checks for the owner's tablet photos) lives in
+ * manual-build/tests/LayoutTests.kt and has its own main; run it with:
+ *   kotlinc -d /tmp/pos-layout-tests manual-build/tests/LayoutTests.kt
+ *   java -cp /tmp/pos-layout-tests:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
+ *     id.distrosaja.pos.LayoutTestsKt
+ *
  *
  * View-cast regression test (v0.14.2 cold-start crash — every
  * findViewById<T> checked against the XML tag it inflates) lives in
@@ -1398,8 +1407,12 @@ fun main() {
     // Tinggi sheet: collapsed tetap (handle + baris ringkasan),
     // expanded = tinggi jendela - header - celah, jadi header
     // tetap kelihatan di atas sheet.
-    check("sheet collapsed height @2x", CartSheet.collapsedHeightPx(2.0f) == 208)
-    check("sheet collapsed height @3x", CartSheet.collapsedHeightPx(3.0f) == 312)
+    // v0.15.1: the collapsed sheet is 84dp (was 104dp) — the Bayar
+    // button moved OUT of the summary row into the bottom row, so
+    // the row is only the 36dp chevron/text: 16 + 5 + 8 + 36 + 16.
+    check("sheet collapsed height @1x", CartSheet.collapsedHeightPx(1.0f) == 84)
+    check("sheet collapsed height @2x", CartSheet.collapsedHeightPx(2.0f) == 168)
+    check("sheet collapsed height @3x", CartSheet.collapsedHeightPx(3.0f) == 252)
     check(
         "sheet expanded max leaves header visible",
         CartSheet.expandedMaxHeightPx(1600, 80, 2.0f) == 1488
@@ -1431,6 +1444,20 @@ fun main() {
     check("grid landscape tablet full width 8 cols", GridColumns.columns(true, true, 1280) == 8)
     check("grid landscape old panel width 3 cols", GridColumns.columns(true, false, 520) == 3)
     check("grid landscape minimum 2 cols", GridColumns.columns(true, false, 200) == 2)
+
+    // ---- v0.15.1: dialog geometry (DialogGeometry) ----
+    // Payment modal: 90% of the screen, capped at 560dp — the SAME
+    // rule in portrait and landscape (one consistent design).
+    check("payment width phone portrait", DialogGeometry.paymentWidthPx(1080, 2.75f) == 972)
+    check("payment width tablet landscape capped", DialogGeometry.paymentWidthPx(2560, 2.0f) == 1120)
+    check("payment width small screen", DialogGeometry.paymentWidthPx(720, 2.0f) == 648)
+    // Landscape cart panel: 90% capped at 480dp wide, FULL height
+    // below the header — no gap with the header.
+    check("cart panel width tablet landscape capped", DialogGeometry.cartPanelWidthPx(2560, 2.0f) == 960)
+    check("cart panel width phone landscape", DialogGeometry.cartPanelWidthPx(1800, 2.5f) == 1200)
+    check("cart panel height below header", DialogGeometry.cartPanelHeightPx(1600, 112) == 1488)
+    check("cart panel height header taller than screen", DialogGeometry.cartPanelHeightPx(300, 400) == 0)
+    check("cart panel height no header", DialogGeometry.cartPanelHeightPx(1600, 0) == 1600)
 
     println()
     if (failures == 0) {

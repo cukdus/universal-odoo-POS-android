@@ -2287,3 +2287,54 @@ ImageButton + AlertDialog konfirmasi.
   dan landscape, rotasi saat sheet terbuka dan tertutup, tambah
   barang dan lihat grid melebar/menyempit, bayar dari baris
   ringkasan yang collapsed.
+
+## v0.15.1 — 7 Des 2026 (perbaikan 9 cacat UI v0.15.0 + keranjang landscape penuh)
+- Perintah pemilik ~19:07 WIB (8 foto beranotasi tablet) + perintah
+  baru keranjang landscape ~19:20 WIB. Skill: antislop (R-03/R-05/
+  R-11/R-25, satu sistem) + design-taste-frontend. Hanya visual/
+  layout — logika tidak berubah.
+- TDD dulu: LayoutTests.kt BARU (49 checks statis XML/drawable/
+  sumber) — 45/47 gagal sebelum perbaikan (red), hijau setelahnya.
+  DialogGeometry.kt baru + 9 assert baru di LogicTests (total 489).
+  ViewCastTests 173 checks, 0 gagal; audit_casts.py OK.
+- Perbaikan: (1) modal Pembayaran lebar eksplisit 90% layar maks
+  560dp, sama portrait+landscape (DialogGeometry.paymentWidthPx,
+  setLayout setelah show()); (2)+(8) tile bertinggi tetap —
+  portrait nama 40dp/harga 40dp (2 baris)/varian 18dp, landscape
+  36/36/18dp, badge 20dp; adapter INVISIBLE bukan GONE; (3) search
+  putih + stroke Grey4 1dp; Bayar pindah ke baris bawah di samping
+  trash (baris atas hanya × + ringkasan) — bayar dari collapsed
+  TIDAK bisa lagi, sheet harus di-expand dulu; (4) "Pilih
+  Pelanggan" -> "Pelanggan"; (5)+(9) margin halaman 16dp di semua
+  layar konten (MENGGANTIKAN edge-to-edge v0.14.1; sheet tetap
+  full-bleed); (6) login portrait: padding 16dp, disabled primary
+  biru muda #99CAFF / sukses hijau muda #AEE9BD (bukan abu #C7C7CC),
+  hint PIN tanpa letter-spacing via ZeroLetterSpacingSpan BARU
+  (tidak ada LetterSpacingSpan di SDK — percobaan import gagal
+  build, diganti MetricAffectingSpan yang mereset
+  TextPaint.letterSpacing ke 0); (7) foto tile clipToOutline=true
+  + sudut atas 10dp (portrait) / 6dp (landscape); (10) keranjang
+  landscape TOP|END, y = tinggi header, tinggi = layar − header
+  (penuh sampai bawah), latar cart_panel_land_bg (sudut kiri 16dp,
+  kanan 0).
+- Tinggi collapsed sheet 104dp -> 84dp (Bayar keluar dari baris
+  ringkasan).
+- Build: manual-build/build.sh; versionCode 22, versionName 0.15.1
+  sdkVersion 26 targetSdkVersion 34; apksigner verify lolos
+  (1 signer); aapt2 dump resources: 4 varian screen_cashier +
+  4 varian screen_pin_login + dialog_cart + item_product_tile
+  (default + land) + drawable baru; dex memuat DialogGeometry +
+  ZeroLetterSpacingSpan. APK: app-debug.apk, 4.100.100 byte,
+  SHA-256 b0d22ee126ab6875ae5eea5c0dcc30c882d87ffb834ba459b232d6b7bc613156.
+- Figma: probe get_metadata ~18:02 WIB ditolak limit Starter —
+  tanpa retry; fitur ini didefinisikan dari kata pemilik + foto,
+  file Figma tidak disentuh.
+- TIDAK push GitHub, TIDAK kirim WhatsApp (distribusi oleh parent
+  agent setelah verifikasi independen).
+- Catatan jujur: tampilan di layar nyata TIDAK bisa diverifikasi di
+  VM (tanpa emulator/perangkat) — bukti yang ada adalah tes statis
+  (49 checks) + tes logika (489 assert) + build lolos. Pemilik
+  memverifikasi di perangkat: modal bayar portrait + landscape,
+  grid nama/harga panjang, search, baris bawah keranjang, tombol
+  "Pelanggan", login portrait, sudut foto tile, margin tepi,
+  keranjang landscape menempel header.

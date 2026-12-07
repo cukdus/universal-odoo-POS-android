@@ -10,8 +10,10 @@
      bottom-right (blue circle + red count badge); tapping it opens
      the cart as a floating window (dialog_cart.xml) that never
      covers the whole screen. Same view IDs as every other cashier
-     variant, so showCashier binds one panel either way. No page
-     margin: content reaches the screen edges (owner decision). -->
+     variant, so showCashier binds one panel either way. v0.15.1:
+     16dp page margins on the header + content (the v0.14.1
+     edge-to-edge rule caused the clipping the owner photographed);
+     the cart sheet/window itself stays full-bleed. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -27,7 +29,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:gravity="center_vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
 
         <!-- v0.12.0 (revisi 5): the app logo sits on the SAME
              line as the session text, bell and ☰ menu — the
@@ -116,6 +120,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:paddingBottom="72dp">
 
 
@@ -178,7 +184,7 @@
             style="@style/PosButtonSmall"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Pilih Pelanggan" />
+            android:text="Pelanggan" />
 
     </LinearLayout>
 

@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Product tile for the cashier grid (like Odoo web POS): image on
      top, name + price below. When a product has no image, the tile
-     shows its initial letter on a grey background. -->
+     shows its initial letter on a grey background.
+     v0.15.1 (owner photo): EVERY text register has a FIXED height —
+     name 40dp (2 lines x 15sp), price 40dp (2 lines x 15sp for
+     ranges like "Rp150.000 – Rp170.000"), variants 18dp (1 line) —
+     so every tile measures exactly the same height and no tile in
+     the GridView can ever overlap the next (R-03). The badge is
+     INSIDE the fixed 100dp image area, so it can never be cut off
+     at the tile's bottom edge. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -10,11 +17,15 @@
     android:padding="6dp">
 
     <!-- v0.14.0 (Figma tile 180x190): image 164x100 on a Grey6
-         radius-8 area. -->
+         radius-8 area. v0.15.1: clipToOutline=true clips the photo
+         to the background's top curve (10dp), so the photo sits
+         inside the card's curve instead of a square photo on a
+         round card. -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="100dp"
-        android:background="@drawable/tile_image_bg">
+        android:background="@drawable/tile_image_bg"
+        android:clipToOutline="true">
 
         <ImageView
             android:id="@+id/tile_image"
@@ -38,11 +49,13 @@
 
         <!-- Stock badge (v0.10.0, revisi 1): total inventory of the
              template ("Stok 12" green, "Habis" red); hidden when
-             the stock is unknown. -->
+             the stock is unknown. v0.15.1: fixed 20dp height, and
+             the adapter uses INVISIBLE (never GONE) when hidden, so
+             the tile height never changes. -->
         <TextView
             android:id="@+id/tile_stock"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="20dp"
             android:layout_gravity="top|end"
             android:layout_margin="4dp"
             android:background="@drawable/stock_badge"
@@ -60,7 +73,7 @@
     <TextView
         android:id="@+id/tile_name"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="40dp"
         android:layout_marginTop="4dp"
         android:maxLines="2"
         android:ellipsize="end"
@@ -70,14 +83,18 @@
     <TextView
         android:id="@+id/tile_price"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="40dp"
+        android:maxLines="2"
+        android:ellipsize="end"
         android:textColor="@color/ios_blue"
         android:textSize="15sp" />
 
     <TextView
         android:id="@+id/tile_variants"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="18dp"
+        android:maxLines="1"
+        android:ellipsize="end"
         android:textColor="@color/pos_text_secondary"
         android:textSize="13sp"
         android:visibility="gone" />

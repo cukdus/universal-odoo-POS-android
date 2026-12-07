@@ -14,8 +14,9 @@
      cart_sheet_container) has two states: COLLAPSED shows only the
      handle + summary row (item count + total + Bayar) and the grid
      gains more ROWS; EXPANDED rises to just below the fixed header
-     and the background dims. No page margin: content reaches the
-     screen edges (owner decision); gaps between blocks stay 8dp.
+     and the background dims. v0.15.1: 16dp page margins on the header + content
+     (the v0.14.1 edge-to-edge rule caused the clipping the
+     owner photographed); gaps between blocks stay 8dp.
      Same view IDs as every other cashier variant, so showCashier
      binds one panel either way. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -33,7 +34,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:gravity="center_vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
 
         <!-- v0.12.0 (revisi 5): the app logo sits on the SAME
              line as the session text, bell and ☰ menu — the
@@ -117,13 +120,15 @@
         android:layout_weight="1">
 
         <!-- v0.15.0: bottom padding so the last product row can
-             scroll fully above the collapsed sheet (104dp) instead
+             scroll fully above the collapsed sheet (84dp) instead
              of hiding behind it. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingBottom="112dp">
+            android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="112dp">
 
             <TextView
                 android:id="@+id/offline_text"
@@ -184,7 +189,7 @@
                     style="@style/PosButtonSmall"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pilih Pelanggan" />
+                    android:text="Pelanggan" />
 
             </LinearLayout>
 

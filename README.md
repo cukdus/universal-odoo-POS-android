@@ -94,7 +94,20 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.15.0** (7 Des 2026) — keranjang jadi expandable:
+ditulis: **v0.15.1** (7 Des 2026) — perbaikan 9 cacat UI dari tes
+pemilik atas v0.15.0 di tablet + keranjang landscape penuh tanpa
+jarak dengan header: modal Pembayaran lebar eksplisit (90% layar,
+maks 560dp, sama di portrait + landscape); tile produk bertinggi
+tetap (nama/harga/varian/badge) sehingga tidak ada yang tumpang
+tindih dan badge tidak terpotong; search putih + border Grey4;
+tombol Bayar pindah ke baris bawah di samping trash; tombol
+"Pelanggan"; login portrait rapi (padding 16dp, tombol disabled
+biru/hijau muda, hint PIN tanpa letter-spacing); sudut atas foto
+tile melengkung mengikuti kartu; margin halaman 16dp di semua layar
+(menggantikan edge-to-edge v0.14.1; sheet keranjang tetap
+full-bleed); keranjang landscape menempel di bawah header tetap
+sampai bawah layar. Tinggi collapsed sheet 104dp → 84dp. Versi
+sebelumnya **v0.15.0** (7 Des 2026) — keranjang jadi expandable:
 portrait = bottom sheet in-layout mirip video referensi (collapsed
 hanya handle + baris ringkasan jumlah barang + total + Bayar,
 expanded naik sampai di bawah header tetap dengan latar meredup,
@@ -103,7 +116,8 @@ panel kanan tetap dihapus, grid full-width (HP 3 → 5 kolom, tablet
 5 → 8 kolom), keranjang jadi floating icon biru + badge merah jumlah
 barang di kanan bawah — ketuk membuka jendela melayang (baris
 keranjang + ringkasan + Bayar). Bayar bisa dari baris ringkasan
-tanpa expand dulu. Sebelumnya v0.14.2: HOTFIX force close saat
+tanpa expand dulu (v0.15.0; di v0.15.1 Bayar pindah ke baris bawah
+di samping trash, jadi sheet harus di-expand dulu). Sebelumnya v0.14.2: HOTFIX force close saat
 aplikasi dibuka ulang (cold start): tiga link teks layar login
 PIN (`btn_pin_retry`, `btn_password_login`, `btn_back`) masih
 di-cast ke `Button` padahal sudah `<TextView>` sejak v0.14.0 —
@@ -214,8 +228,9 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (479 assert di v0.15.0)
-  tests/ViewCastTests.kt # tes regresi cast view (172 checks, v0.15.0)
+  tests/LogicTests.kt   # tes logika JVM (489 assert di v0.15.1)
+  tests/ViewCastTests.kt # tes regresi cast view (173 checks, v0.15.1)
+  tests/LayoutTests.kt  # tes regresi layout statis (49 checks, v0.15.1)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

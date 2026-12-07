@@ -2,7 +2,12 @@
 <!-- Product tile, landscape (v0.9.0, desain Penpot "HP — Kasir
      (Landscape)"): horizontal tile — image on the left, name +
      price on the right. Same view IDs as
-     layout/item_product_tile.xml. -->
+     layout/item_product_tile.xml.
+     v0.15.1 (owner photo): EVERY text register has a FIXED height —
+     name 36dp (2 lines x 13sp), price 36dp (2 lines for ranges
+     like "Rp150.000 – Rp170.000"), variants 18dp (1 line), badge
+     20dp — so every tile measures exactly the same height and no
+     tile can ever overlap the next (R-03). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -11,11 +16,14 @@
     android:padding="6dp">
 
     <!-- v0.14.0 (Figma horizontal tile 160x86): image 48x48 on a
-         Grey6 radius-8 area. -->
+         Grey6 radius-8 area. v0.15.1: its own 6dp background
+         (concentric with the 12dp card) + clipToOutline=true, so
+         the photo follows the card's curve. -->
     <FrameLayout
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:background="@drawable/tile_image_bg">
+        android:background="@drawable/tile_image_bg_land"
+        android:clipToOutline="true">
 
         <ImageView
             android:id="@+id/tile_image"
@@ -47,7 +55,7 @@
         <TextView
             android:id="@+id/tile_name"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="36dp"
             android:maxLines="2"
             android:ellipsize="end"
             android:textSize="13sp"
@@ -56,25 +64,31 @@
         <TextView
             android:id="@+id/tile_price"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="36dp"
+            android:maxLines="2"
+            android:ellipsize="end"
             android:textColor="@color/ios_blue"
             android:textSize="13sp" />
 
         <TextView
             android:id="@+id/tile_variants"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="18dp"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:textColor="@color/pos_text_secondary"
             android:textSize="13sp"
             android:visibility="gone" />
 
         <!-- Stock badge (v0.10.0, revisi 1): total inventory of the
              template ("Stok 12" green, "Habis" red); hidden when
-             the stock is unknown. -->
+             the stock is unknown. v0.15.1: fixed 20dp height, and
+             the adapter uses INVISIBLE (never GONE) when hidden, so
+             the tile height never changes. -->
         <TextView
             android:id="@+id/tile_stock"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="20dp"
             android:layout_marginTop="2dp"
             android:background="@drawable/stock_badge"
             android:paddingStart="8dp"

@@ -17,6 +17,8 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
+import android.text.Spannable
+import android.text.SpannableString
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -626,6 +628,18 @@ class MainActivity : Activity() {
         // letterSpacing like Figma's "• • • •"). The field is
         // display-only; the numeric pad below is the only input.
         // The old per-digit boxes (pin_boxes, v0.10.0) are gone.
+        // v0.15.1 (owner photo): the HINT must NOT inherit the
+        // field's 0.35 letter spacing — it rendered as
+        // "M a s u k k a n P I N". Only the masked dots are spaced,
+        // so the hint gets an explicit ZeroLetterSpacingSpan (there
+        // is no framework LetterSpacingSpan; this MetricAffectingSpan
+        // resets TextPaint.letterSpacing to 0 for the hint only).
+        val pinHintText = pinField.hint?.toString().orEmpty()
+        if (pinHintText.isNotEmpty()) {
+            pinField.hint = SpannableString(pinHintText).apply {
+                setSpan(ZeroLetterSpacingSpan(), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
         fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
         var cashiers: List<PinCashier> = emptyList()
@@ -1602,10 +1616,14 @@ class MainActivity : Activity() {
             null
         }
         val cartSheetViewLand: View? = if (landscapeFabMode) {
-            // Floating window: all corners rounded (card_bg), unlike
-            // the portrait sheet whose bottom corners are square.
+            // Floating window (v0.15.1): cart_panel_land_bg — the
+            // panel is FULL height below the fixed header, flush to
+            // the right edge, so only its left corners are rounded
+            // (16dp); the corners touching the header / right /
+            // bottom edges are square. Unlike the portrait sheet
+            // (sheet_bg: top corners only).
             inflater.inflate(R.layout.dialog_cart, null).also {
-                it.setBackgroundResource(R.drawable.card_bg)
+                it.setBackgroundResource(R.drawable.cart_panel_land_bg)
             }
         } else {
             null
@@ -1764,11 +1782,17 @@ class MainActivity : Activity() {
             }
         }
 
-        // Landscape: the floating cart window (Dialog, bottom-right,
-        // 90% width capped at 480dp, 80% height — the product grid
-        // stays visible beside/behind it). The chevron is a close
-        // button here; the window closes on tap outside / back too
-        // (setCancelable). The FAB toggles it open/closed.
+        // Landscape: the floating cart window (v0.15.1, owner
+        // order): FULL height below the fixed header with NO gap —
+        // TOP|END gravity + y = header height puts its top edge
+        // flush directly under the header, and its height is the
+        // screen height minus the header, so it extends to the
+        // bottom of the screen. Width 90% capped at 480dp
+        // (DialogGeometry — the same rule the payment modal uses).
+        // The product grid stays visible beside/behind it. The
+        // chevron is a close button here; the window closes on tap
+        // outside / back too (setCancelable). The FAB toggles it
+        // open/closed.
         var cartDialog: Dialog? = null
         fun openCartWindow() {
             val sheet = cartSheetViewLand ?: return
@@ -1777,7 +1801,7 @@ class MainActivity : Activity() {
                     setContentView(sheet)
                     setCancelable(true)
                     window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                    window?.setGravity(Gravity.BOTTOM or Gravity.END)
+                    window?.setGravity(Gravity.TOP or Gravity.END)
                 }
                 cartSheetViewLand.findViewById<ImageButton>(R.id.cart_sheet_chevron)
                     ?.let { chevron ->
@@ -1785,10 +1809,14 @@ class MainActivity : Activity() {
                         chevron.setOnClickListener { cartDialog?.dismiss() }
                     }
             }
-            val widthPx = (resources.displayMetrics.widthPixels * 0.9f).toInt()
-                .coerceAtMost(dp(480))
-            val heightPx = (resources.displayMetrics.heightPixels * 0.8f).toInt()
-            cartDialog?.window?.setLayout(widthPx, heightPx)
+            val dm = resources.displayMetrics
+            val headerHeightPx = view.findViewById<View>(R.id.header_row)?.height ?: dp(40)
+            val widthPx = DialogGeometry.cartPanelWidthPx(dm.widthPixels, dm.density)
+            val heightPx = DialogGeometry.cartPanelHeightPx(dm.heightPixels, headerHeightPx)
+            cartDialog?.window?.apply {
+                setLayout(widthPx, heightPx)
+                attributes = attributes.apply { y = headerHeightPx }
+            }
             cartDialog?.show()
         }
         if (landscapeFabMode) {
@@ -1834,8 +1862,9 @@ class MainActivity : Activity() {
             }
             totalText.text = "Total: ${Money.formatRupiah(cart.total())}"
             // v0.15.0: the sheet's summary row mirrors count + total
-            // in both modes ("Keranjang · N barang — Total RpX");
-            // the Pay button next to it just says "Bayar".
+            // in both modes ("Keranjang · N barang — Total RpX").
+            // v0.15.1: the Pay button moved to the bottom row next
+            // to the trash, so it is no longer in the summary row.
             cartBarTextView?.text = Cart.cartBarText(cart)
             // v0.15.0: landscape FAB badge — item count, hidden when
             // empty, "99+" above 99 (same rule as the bell badge).
@@ -2988,6 +3017,17 @@ class MainActivity : Activity() {
             }
             refreshMethodButtons()
             paymentDialog.show()
+            // v0.15.1 (owner photo): the modal wrapped to its
+            // content (~290dp on a tablet) and looked different in
+            // each orientation — now an explicit width, 90% of the
+            // screen capped at 560dp, the SAME rule in portrait and
+            // landscape (DialogGeometry). setLayout goes AFTER
+            // show(), when the window exists.
+            val dm = resources.displayMetrics
+            paymentDialog.window?.setLayout(
+                DialogGeometry.paymentWidthPx(dm.widthPixels, dm.density),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
 
         cartPanel.findViewById<Button>(R.id.btn_pay).setOnClickListener {

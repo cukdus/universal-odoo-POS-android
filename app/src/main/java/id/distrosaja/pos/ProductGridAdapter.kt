@@ -75,16 +75,25 @@ class ProductGridAdapter(
         if (shop.variants.size > 1) {
             holder.variants.text = "${shop.variants.size} varian"
             holder.variants.visibility = View.VISIBLE
+        // v0.15.1: the variants register keeps its slot even when a
+        // product has a single variant — INVISIBLE (never GONE),
+        // so every tile measures the same height and no GridView
+        // row can overlap the next.
         } else {
-            holder.variants.visibility = View.GONE
+            holder.variants.text = ""
+            holder.variants.visibility = View.INVISIBLE
         }
         // v0.10.0 (revisi 1): inventory badge — total stock of the
         // template. "Habis" (red) at 0, "Stok N" (green) above;
         // hidden when the stock is unknown (server did not return
         // qty_available, e.g. offline cache from an old load).
+        // v0.15.1: INVISIBLE (never GONE), so the tile height never
+        // changes and the badge is never cut off at the tile's
+        // bottom edge.
         val badge = shop.stockBadgeText
         if (badge == null) {
-            holder.stock.visibility = View.GONE
+            holder.stock.text = ""
+            holder.stock.visibility = View.INVISIBLE
         } else {
             holder.stock.text = badge
             holder.stock.setBackgroundResource(

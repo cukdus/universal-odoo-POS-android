@@ -10,9 +10,11 @@ package id.distrosaja.pos
  * dimmed background behind it when expanded):
  *
  * - PORTRAIT: an in-layout bottom sheet. COLLAPSED shows only the
- *   handle + one summary row (item count + total + Bayar); the product
+ *   handle + one summary row (item count + total); the product
  *   grid above stays fully visible and gains MORE ROWS, because only
- *   the thin summary bar remains at the bottom. EXPANDED rises to
+ *   the thin summary bar remains at the bottom. The Pay button lives
+ *   in the expanded sheet's bottom row, next to the clear-trash
+ *   button (v0.15.1, owner order). EXPANDED rises to
  *   just below the fixed header (logo + session + bell + menu), which
  *   stays visible above it; the background behind the sheet dims.
  *   Dragging the handle snaps to the nearer state on release.
@@ -30,10 +32,13 @@ object CartSheet {
 
     /**
      * Collapsed sheet height (dp): the handle (5dp) + the summary row
-     * (48dp Pay button) + the sheet's 16dp top/bottom padding + gaps.
+     * (36dp chevron/text — v0.15.1 moved the Pay button OUT of the
+     * summary row into the bottom row with the trash, so the row is
+     * no longer 48dp tall) + the sheet's 16dp top/bottom padding +
+     * 8dp gap: 16 + 5 + 8 + 36 + 16 = 81, rounded up to 84dp.
      * The summary row is the only thing visible in this state.
      */
-    const val COLLAPSED_HEIGHT_DP = 104
+    const val COLLAPSED_HEIGHT_DP = 84
 
     /**
      * Gap (dp) left between the top of the screen and the top of the
