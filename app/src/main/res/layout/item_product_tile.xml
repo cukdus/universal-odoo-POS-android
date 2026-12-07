@@ -23,15 +23,18 @@
             android:scaleType="centerCrop"
             android:contentDescription="@string/tile_image_desc" />
 
+        <!-- v0.14.1 (anti-slop): quiet placeholder initial — 24sp,
+             Grey2, not bold (was 40sp bold Grey1, the loudest thing
+             on the tile). Real product photos from Odoo show here
+             whenever the server returns one. -->
         <TextView
             android:id="@+id/tile_initial"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
             android:text="?"
-            android:textColor="@color/pos_initial"
-            android:textSize="40sp"
-            android:textStyle="bold" />
+            android:textColor="@color/ios_grey2"
+            android:textSize="24sp" />
 
         <!-- Stock badge (v0.10.0, revisi 1): total inventory of the
              template ("Stok 12" green, "Habis" red); hidden when

@@ -1,21 +1,105 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cashier, phone portrait (v0.10.0): single column — header,
-     search, category chips, 2-column product grid — plus a fixed
-     CART BAR at the bottom that opens the cart bottom sheet
-     (dialog_cart.xml). The cart/payment section lives ONLY in the
-     sheet on this layout; landscape + tablet keep it inline
-     (layout-land/ + layout-sw600dp-land/screen_cashier.xml) with
-     the same view IDs, so showCashier binds one panel either way.
-     v0.10.0 (revisi 2 + 3): the old header buttons (Pesanan /
-     Tutup Sesi / Muat Ulang) and the bottom nav row (Absensi /
-     Pendapatan / Settings / Ganti Kasir) moved into ONE hamburger
-     menu (btn_menu) in the header. v0.10.0 (revisi 6): offline_text
-     banner, shown when the cashier runs from the local cache. -->
+<!-- Cashier, phone portrait (v0.14.1, edge-to-edge + fixed header):
+     single column — FIXED header row on top (logo + session + bell +
+     ☰, full header kept per owner decision), then a ScrollView with
+     everything else (status, customer, search, switch, category
+     chips, product grid) so the search + chips scroll up with the
+     products like the cards do. The grid is an ExpandableGridView:
+     it measures its full content height and never scrolls on its
+     own — the outer ScrollView does all the scrolling (a fixed
+     340dp GridView used to scroll internally, so the search and
+     chips never moved). Fixed CART BAR at the bottom opens the cart
+     bottom sheet (dialog_cart.xml). No page margin: content reaches
+     the screen edges (owner decision); gaps between blocks stay 8dp.
+     Same view IDs as every other cashier variant, so showCashier
+     binds one panel either way. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/pos_background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <!-- v0.12.0 (revisi 5): the app logo sits on the SAME
+             line as the session text, bell and ☰ menu — the
+             activity header is hidden on the cashier screen,
+             so the product column is full height and not
+             split by a menu row. -->
+        <ImageView
+            android:id="@+id/header_logo"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="Logo aplikasi"
+            android:src="@mipmap/ic_launcher" />
+
+        <TextView
+            android:id="@+id/session_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Sesi: —"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <!-- v0.11.0: web-order notification bell (vector,
+             NOT emoji) + red count badge. Tapping opens the
+             Pesanan page on the "Pesanan Web" tab. -->
+        <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp">
+            <ImageButton
+                android:id="@+id/btn_bell"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="Pesanan web"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_bell"
+                android:tint="@color/pos_text_primary" />
+            <TextView
+                android:id="@+id/bell_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:background="@drawable/badge_bg"
+                android:gravity="center"
+                android:minHeight="18dp"
+                android:minWidth="18dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text=""
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </FrameLayout>
+
+
+        <!-- v0.14.1 (anti-slop): vector menu icon, not the "☰"
+             text glyph. -->
+        <ImageButton
+            android:id="@+id/btn_menu"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Menu"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_menu"
+            android:tint="@color/pos_text_primary" />
+
+    </LinearLayout>
+
 
     <ScrollView
         android:layout_width="match_parent"
@@ -25,89 +109,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="12dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <!-- v0.12.0 (revisi 5): the app logo sits on the SAME
-                     line as the session text, bell and ☰ menu — the
-                     activity header is hidden on the cashier screen,
-                     so the product column is full height and not
-                     split by a menu row. -->
-                <ImageView
-                    android:id="@+id/header_logo"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:layout_marginEnd="8dp"
-                    android:contentDescription="Logo aplikasi"
-                    android:src="@mipmap/ic_launcher" />
-
-                <TextView
-                    android:id="@+id/session_text"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Sesi: —"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <!-- v0.11.0: web-order notification bell (vector,
-                     NOT emoji) + red count badge. Tapping opens the
-                     Pesanan page on the "Pesanan Web" tab. -->
-                <FrameLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp">
-                    <ImageButton
-                        android:id="@+id/btn_bell"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@android:color/transparent"
-                        android:contentDescription="Pesanan web"
-                        android:padding="8dp"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_bell"
-                        android:tint="@color/pos_text_primary" />
-                    <TextView
-                        android:id="@+id/bell_badge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="top|end"
-                        android:background="@drawable/badge_bg"
-                        android:gravity="center"
-                        android:minHeight="18dp"
-                        android:minWidth="18dp"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
-                        android:text=""
-                        android:textColor="#FFFFFF"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
-                </FrameLayout>
-
-
-                <!-- v0.14.0 (Figma): plain ☰ icon, no grey button
-                     background. -->
-                <Button
-                    android:id="@+id/btn_menu"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="@android:color/transparent"
-                    android:minWidth="0dp"
-                    android:minHeight="0dp"
-                    android:text="☰"
-                    android:textColor="@color/pos_text_primary"
-                    android:textSize="20sp" />
-
-            </LinearLayout>
+            android:orientation="vertical">
 
             <TextView
                 android:id="@+id/offline_text"
@@ -276,10 +278,13 @@
 
             </HorizontalScrollView>
 
-            <GridView
+            <!-- v0.14.1: ExpandableGridView measures its full
+                 content height — the whole page scrolls in the
+                 ScrollView above, search + chips included. -->
+            <id.distrosaja.pos.ExpandableGridView
                 android:id="@+id/grid_products"
                 android:layout_width="match_parent"
-                android:layout_height="340dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:numColumns="2"
                 android:stretchMode="columnWidth"

@@ -22,6 +22,7 @@
     <color name="ios_green">#34C759</color>
     <color name="ios_green_dark">#248A3D</color>
     <color name="ios_red">#FF3B30</color>
+    <color name="ios_red_dark">#D70015</color>
     <color name="ios_orange">#FF9500</color>
     <color name="ios_yellow">#FFCC00</color>
     <color name="ios_teal">#5AC8FA</color>

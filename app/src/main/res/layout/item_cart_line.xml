@@ -48,13 +48,16 @@
         android:layout_marginTop="2dp"
         android:orientation="horizontal">
 
+        <!-- v0.14.1 (anti-slop): −/+ and qty share one 15sp size
+             (were 16sp/14sp). The −/+ glyphs are standard symbols,
+             kept as text. -->
         <Button
         style="@style/PosButtonSmall"
             android:id="@+id/btn_minus"
             android:layout_width="48dp"
             android:layout_height="36dp"
             android:text="−"
-            android:textSize="16sp" />
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/line_qty"
@@ -62,7 +65,7 @@
             android:layout_height="36dp"
             android:gravity="center"
             android:text="1"
-            android:textSize="14sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <Button
@@ -71,7 +74,7 @@
             android:layout_width="48dp"
             android:layout_height="36dp"
             android:text="+"
-            android:textSize="16sp" />
+            android:textSize="15sp" />
 
         <Button
         style="@style/PosButtonSmall"
@@ -97,5 +100,12 @@
             android:tint="@color/pos_danger" />
 
     </LinearLayout>
+
+    <!-- v0.14.1: iOS-style row separator under each cart line. -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="6dp"
+        android:background="@color/ios_grey5" />
 
 </LinearLayout>

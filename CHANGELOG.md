@@ -3,6 +3,112 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.14.1 — 7 Desember 2026
+
+Perbaikan slop UI (perintah pemilik: "design UI apk masih banyak
+yang slop"). Audit lengkap di `SLOP_AUDIT_0.14.1.md` (12 temuan).
+**Limit MCP Figma Starter masih terblokir saat pengerjaan**
+(probe `get_metadata` ditolak ~11:13 WIB), jadi tidak ada frame
+yang dibaca ulang live — spesifikasi dari
+`~/workspace/penpot-migration/frames-inventory.md` + `tokens.json`,
+`~/workspace/figma-fixed-header/README.md`, dan CHANGELOG
+v0.10.0–v0.14.0. **Visual saja — tidak ada perilaku atau logika
+yang berubah** (PIN single-box SHA-1, badge stok + aturan 0-stok,
+menu hamburger, lonceng + pesanan web, validasi modal bayar,
+cache offline + banner, drag sheet keranjang, tombol × pencarian,
+saklar barang habis, cetak struk, absensi, pendapatan). Struk
+cetak TIDAK berubah.
+
+**Koreksi pemilik (11:53 WIB, menggantikan guardrail awal):**
+(1) **edge-to-edge** — tidak ada lagi margin halaman di kiri/
+kanan/atas/bawah di semua layar (konten sampai ke tepi layar;
+jarak antar elemen di dalam tetap nyaman); (2) **search +
+kategori ikut di-scroll** — kotak pencarian + chip kategori
+(parent + sub) dipindahkan ke DALAM ScrollView di keempat layout
+kasir, naik bersama grid produk; (3) **header tetap di APK**
+— penundaan 11:11 WIB ("Figma saja dulu") dibatalkan; header
+dipindahkan KE LUAR ScrollView di semua orientasi, termasuk
+portrait; (4) **isi header tetap semua** — logo SAJA + sesi +
+lonceng + badge + ☰, tidak ada yang dihapus.
+
+Per temuan audit:
+
+- **(1) ALL CAPS di semua tombol** — penyebab: AOSP
+  `TextAppearance.Material.Button` (`textAllCaps=true`) dan
+  aplikasi tidak pernah meng-override. Perbaikan: style baru
+  `PosButtonBase` (`textAllCaps=false`, `minWidth=0dp`,
+  `minHeight=48dp`, `stateListAnimator=@null`) sebagai
+  `android:buttonStyle` di `Theme.SaJaPOS`; keempat style
+  `PosButton*` diwariskan dari `PosButtonBase`. Kini label
+  tampil seperti Figma: "Masuk", "Bayar", "Tunai"/"Bank",
+  "Fashion", "Panjang", "Disc 0%", "Cetak Ulang", "Check In".
+- **(2) Ikon glif teks** — "☰" (menu), "✓" (centang
+  dropdown), "⌫" (hapus keypad) diganti vektor Material baru:
+  `ic_menu.xml`, `ic_check.xml`, `ic_backspace.xml`. Menu kini
+  `ImageButton` (MainActivity `btn_menu` di-cast ke
+  `ImageButton`); centang dropdown kini `ImageView`
+  (`CashierSpinnerAdapter` di-cast ke `ImageView`); tombol hapus
+  keypad kini `ImageButton` (ukuran + penanganan klik sama).
+- **(3) Chip cramped** — `chipFor` (kategori) dan chip varian:
+  padding horizontal dp(16) + `minimumWidth = 0` (default
+  Material memaksa lebar ≥ 88dp dan teks menempel ke tepi pil).
+- **(4) Warna hardcoded** — `#FFFFFF` (12 tempat) →
+  `@android:color/white`; `btn_danger` pressed `#D70015` →
+  `@color/ios_red_dark` (baru, #D70015); `sheet_handle`
+  `#C7C7CC` → `@color/ios_grey3`.
+- **(5) Elevasi cart panel** — `android:elevation="2dp"` di
+  layout landscape dihapus (satu-satunya elevasi di aplikasi).
+- **(6) Latar ganda dialog** — cart sheet & modal bayar:
+  latar jendela dialog dibuat transparan
+  (`ColorDrawable(Color.TRANSPARENT)`) dan bentuk digambar
+  oleh root view (`sheet_bg` baru — putih, radius atas 16dp
+  saja, bawah kotak — untuk sheet; `card_bg` untuk modal).
+  Tombol "Tutup" di cart sheet dihapus (tidak ada di Figma;
+  sheet bisa ditutup lewat drag handle / tap luar / back) —
+  binding `btn_close_cart` di MainActivity juga dihapus.
+- **(7) Padding pixel mentah** — dialog varian
+  `setPadding(48, 16, 48, 8)` → dp(24)/dp(16)/dp(24)/dp(8);
+  `addButton.topMargin = 24` → dp(24); header grup pesanan web
+  → `textSize` 15f + padding dp(); margin baris pesanan web →
+  dp(8). (`dp()` member MainActivity sudah ada.)
+- **(8) Cart line** — −/+ 16sp → 15sp, jumlah 14sp → 15sp
+  (satu ukuran), plus pembatas 1dp `ios_grey5` di bawah setiap
+  baris.
+- **(9) Placeholder tile** — huruf awal produk 40sp bold
+  Grey1 → 24sp (tile portrait) / 16sp (tile landscape), Grey2,
+  tanpa bold (lebih tenang). Gambar produk asli dari Odoo
+  (`image_128`) tetap tampil bila server mengembalikannya.
+- **(10) Input pencarian pelanggan** — `dialog_customer.xml`:
+  EditText polos (garis bawah Material) → `input_bg` +
+  padding 12dp + 15sp (sama seperti kotak pencarian kasir).
+- **(11) Radius key_bg** — komentar "radius 12" diperbaiki
+  jadi 16 (kode sudah 16; hanya komentar).
+- **(12) Margin ganda** — `activity_main.xml` 24dp +
+  layout kasir 12–16dp → semua padding halaman 0dp
+  (edge-to-edge): `activity_main`, 4 layout kasir, 4 layout
+  PIN login, `screen_session_orders`, `screen_printer`.
+- **Struktur kasir baru** — 4 layout kasir direstrukturisasi:
+  portrait (HP + tablet): header di luar ScrollView (tetap),
+  di dalam ScrollView: status/offline/banner/pelanggan/
+  pencarian/saklar/chip/grid; grid `GridView` (tinggi tetap
+  340dp, scroll internal) → `ExpandableGridView` baru
+  (GridView yang mengukur tinggi penuh kontennya, supaya
+  ScrollView luar yang menggerakkan semuanya; trade-off:
+  semua baris di-layout sekaligus, tanpa daur ulang view —
+  aman untuk puluhan tile sederhana). Landscape (HP +
+  tablet): header tetap di atas, baris horizontal [ScrollView
+  kiri (konten yang sama) | panel keranjang tetap kanan];
+  cart panel: header Total tetap, HANYA daftar baris yang
+  scroll, baris bawah [BAYAR | ikon tempat sampah] tetap.
+
+Bukti & catatan jujur: verifikasi `get_metadata` Figma ditolak
+limit Starter — tidak ada perbandingan langsung dengan frame
+Figma. Rendering di perangkat hanya bisa dinilai pemilik
+(tablet/HP). File Figma tidak disentuh.
+
+- APK: `app-debug.apk`, 4.075.147 byte, SHA-256
+  `75552d49751035594e980434e09ef524ecaf7bd39729079fec8532da3f95da1d`
+
 ## v0.14.0 — 7 Desember 2026
 
 Redesign TOTAL tampilan mengikuti desain Figma (perintah pemilik:

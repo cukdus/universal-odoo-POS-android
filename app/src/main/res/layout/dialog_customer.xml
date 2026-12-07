@@ -7,13 +7,19 @@
     android:orientation="vertical"
     android:padding="16dp">
 
+    <!-- v0.14.1 (anti-slop): same input style as every other
+         search field (input_bg + 12dp padding + 15sp). Was a bare
+         EditText with the default Material underline. -->
     <EditText
         android:id="@+id/customer_search"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/input_bg"
         android:hint="Cari nama / telepon…"
         android:inputType="text"
-        android:imeOptions="actionSearch" />
+        android:imeOptions="actionSearch"
+        android:padding="12dp"
+        android:textSize="15sp" />
 
     <ListView
         android:id="@+id/customer_list"

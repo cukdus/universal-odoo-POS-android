@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.ImageView
 import android.widget.TextView
 
 /**
@@ -83,7 +84,8 @@ class CashierSpinnerAdapter(
         val avatar = view.findViewById<TextView>(R.id.cashier_avatar)
         val name = view.findViewById<TextView>(R.id.cashier_name)
         val role = view.findViewById<TextView>(R.id.cashier_role)
-        val check = view.findViewById<TextView>(R.id.cashier_check)
+        // v0.14.1: vector check icon (ic_check), not the "✓" text glyph.
+        val check = view.findViewById<ImageView>(R.id.cashier_check)
         if (position == 0) {
             avatar.visibility = View.GONE
             name.text = "— Pilih kasir —"

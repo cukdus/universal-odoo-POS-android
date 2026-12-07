@@ -13,12 +13,16 @@
      the payment modal (dialog_payment.xml) — no spinner/input here.
      v0.12.0 (revisi 8): drag handle on top — the sheet is draggable
      up to 2/3 of the screen (see MainActivity.openCartSheet); the
-     root fills the dialog window so the list scrolls inside it. -->
+     root fills the dialog window so the list scrolls inside it.
+     v0.14.1: root uses sheet_bg (top corners rounded only — the
+     sheet sits flush at the screen bottom) with a transparent
+     dialog window background; the "Tutup" button is gone (not in
+     Figma — the sheet closes by drag handle, outside tap, or back). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/card_bg"
+    android:background="@drawable/sheet_bg"
     android:padding="16dp">
 
     <!-- v0.14.0 (Figma): drag handle 34x5dp. -->
@@ -90,13 +94,5 @@
             android:tint="@color/pos_danger" />
 
     </LinearLayout>
-
-    <Button
-        android:id="@+id/btn_close_cart"
-        style="@style/PosButtonSecondary"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Tutup" />
 
 </LinearLayout>

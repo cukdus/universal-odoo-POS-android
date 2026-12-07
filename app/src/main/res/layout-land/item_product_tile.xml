@@ -24,15 +24,16 @@
             android:scaleType="centerCrop"
             android:contentDescription="@string/tile_image_desc" />
 
+        <!-- v0.14.1 (anti-slop): quiet placeholder initial — 16sp,
+             Grey2, not bold (was 20sp bold Grey1). -->
         <TextView
             android:id="@+id/tile_initial"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
             android:text="?"
-            android:textColor="@color/pos_initial"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:textColor="@color/ios_grey2"
+            android:textSize="16sp" />
 
     </FrameLayout>
 

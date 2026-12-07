@@ -11,6 +11,8 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -819,10 +821,24 @@ class MainActivity : Activity() {
         }
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫")
         for (key in keys) {
-            val button = Button(this).apply {
-                text = key
-                textSize = keyTextSize
-                setBackgroundResource(R.drawable.key_bg)
+            // v0.14.1: the delete key is an ImageButton with the
+            // ic_backspace vector (not the "⌫" text glyph); the
+            // other keys stay text Buttons. Same size, same
+            // background, same click handling.
+            val button: View = if (key == "⌫") {
+                ImageButton(this).apply {
+                    setImageResource(R.drawable.ic_backspace)
+                    setColorFilter(resources.getColor(R.color.pos_text_primary, theme))
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    setPadding(dp(16), dp(16), dp(16), dp(16))
+                    setBackgroundResource(R.drawable.key_bg)
+                }
+            } else {
+                Button(this).apply {
+                    text = key
+                    textSize = keyTextSize
+                    setBackgroundResource(R.drawable.key_bg)
+                }
             }
             button.setOnClickListener {
                 when (key) {
@@ -1579,6 +1595,11 @@ class MainActivity : Activity() {
                 cartDialog = Dialog(this).apply {
                     setContentView(sheet)
                     setCancelable(true)
+                    // v0.14.1: transparent window background — the
+                    // sheet root (sheet_bg) draws its own top-rounded
+                    // shape; the default dialog background would
+                    // double-round it and leave side gaps.
+                    window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                     window?.setGravity(Gravity.BOTTOM)
                 }
                 val handle = sheet.findViewById<View>(R.id.cart_sheet_handle)
@@ -1687,12 +1708,18 @@ class MainActivity : Activity() {
         }
 
         /** One filter chip (parent or sub-category row, v0.14.0
-         * Figma: 15sp text, 36dp high, 12dp gap). */
+         * Figma: 15sp text, 36dp high, 12dp gap). v0.14.1: 16dp
+         * horizontal padding so the text never touches the pill
+         * edge, minimumWidth 0 (the Material default forced every
+         * chip to at least 88dp wide). Sentence case comes from
+         * the theme's PosButtonBase (no ALL CAPS). */
         fun chipFor(name: String, selected: Boolean, onClick: () -> Unit): Button {
             return Button(this).apply {
                 text = name
                 textSize = 15f
                 minimumHeight = dp(36)
+                minimumWidth = 0
+                setPadding(dp(16), 0, dp(16), 0)
                 setTextColor(
                     if (selected) android.graphics.Color.WHITE
                     else resources.getColor(R.color.pos_chip_text, theme)
@@ -2517,7 +2544,7 @@ class MainActivity : Activity() {
         }
         refreshBell()
 
-        view.findViewById<Button>(R.id.btn_menu).setOnClickListener { anchor ->
+        view.findViewById<ImageButton>(R.id.btn_menu).setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
             for ((index, item) in CashierMenu.items.withIndex()) {
                 popup.menu.add(0, index, 0, item.label)
@@ -2763,6 +2790,10 @@ class MainActivity : Activity() {
             val paymentDialog = Dialog(this)
             paymentDialog.setContentView(modalView)
             paymentDialog.setCancelable(true)
+            // v0.14.1: transparent window background — the modal root
+            // (card_bg) draws its own shape; the default dialog
+            // background would double-round it.
+            paymentDialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             modalView.findViewById<Button>(R.id.btn_confirm_pay).setOnClickListener {
                 val tendered = if (modalMethod.isCash) {
                     Money.parseRupiah(tenderedInput.text.toString())
@@ -2885,9 +2916,6 @@ class MainActivity : Activity() {
         // Phone portrait only: the cart bar opens the cart sheet.
         view.findViewById<View>(R.id.cart_bar)?.setOnClickListener { openCartSheet() }
         cartBarPayButton?.setOnClickListener { openCartSheet() }
-        cartSheetView?.findViewById<Button>(R.id.btn_close_cart)?.setOnClickListener {
-            cartDialog?.dismiss()
-        }
         refreshCartView()
         refreshPendingView()
         refreshCustomerView()
@@ -2942,7 +2970,10 @@ class MainActivity : Activity() {
         val selections = mutableMapOf<Long, Long>()
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 16, 48, 8)
+            // v0.14.1: dp, not raw pixels — setPadding takes px,
+            // so 48/16/48/8 used to render differently on every
+            // screen density.
+            setPadding(dp(24), dp(16), dp(24), dp(8))
         }
         // v0.14.0 (Figma match card): the matched-variant line sits
         // on a white radius-16 card, 17sp semibold — e.g. "M,
@@ -3047,10 +3078,15 @@ class MainActivity : Activity() {
             }
             for (value in group.values) {
                 // v0.14.0 (Figma chips): 15sp text, 36dp high.
+                // v0.14.1: 16dp horizontal padding + minimumWidth 0
+                // (see chipFor — same defects: cramped text, 88dp
+                // forced width, ALL CAPS from the old default).
                 val button = Button(this).apply {
                     text = value.name
                     textSize = 15f
                     minimumHeight = dp(36)
+                    minimumWidth = 0
+                    setPadding(dp(16), 0, dp(16), 0)
                 }
                 button.setOnClickListener {
                     if (selections[group.attributeId] == value.ptavId) {
@@ -3074,7 +3110,7 @@ class MainActivity : Activity() {
         val addParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = 24 }
+        ).apply { topMargin = dp(24) }
         addButton.layoutParams = addParams
         layout.addView(addButton)
 
@@ -3331,9 +3367,10 @@ class MainActivity : Activity() {
                 if (inGroup.isEmpty()) continue
                 val header = TextView(this).apply {
                     text = "${WebOrders.groupLabel(group)} (${inGroup.size})"
-                    textSize = 14f
+                    textSize = 15f
                     setTypeface(null, android.graphics.Typeface.BOLD)
-                    setPadding(4, if (firstGroup) 0 else 24, 4, 8)
+                    // v0.14.1: dp, not raw pixels.
+                    setPadding(dp(4), if (firstGroup) 0 else dp(24), dp(4), dp(8))
                 }
                 webList.addView(header)
                 firstGroup = false
@@ -3360,7 +3397,7 @@ class MainActivity : Activity() {
                     val params = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { setMargins(0, 0, 0, 8) }
+                    ).apply { setMargins(0, 0, 0, dp(8)) }
                     webList.addView(rowView, params)
                 }
             }

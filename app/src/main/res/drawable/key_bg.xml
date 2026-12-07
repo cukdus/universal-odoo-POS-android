@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Numeric keypad key: white, radius 12dp, thin Grey4 stroke. -->
+<!-- Numeric keypad key: white, radius 16dp, thin Grey4 stroke. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="@color/pos_surface" />

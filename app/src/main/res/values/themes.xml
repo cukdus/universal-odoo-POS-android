@@ -4,12 +4,31 @@
         <item name="android:windowBackground">@color/pos_background</item>
         <item name="android:textColor">@color/pos_text_primary</item>
         <item name="android:textColorSecondary">@color/pos_text_secondary</item>
+        <item name="android:buttonStyle">@style/PosButtonBase</item>
+    </style>
+
+    <!-- Default button style for the whole app (v0.14.1, anti-slop).
+         The framework Material button renders every label in ALL
+         CAPS (TextAppearance.Material.Button sets textAllCaps) and
+         forces minWidth 88dp + a press-lift shadow — that is why
+         every button in v0.14.0 read "MASUK", "BAYAR", "TUNAI",
+         "FASHION". One fix here covers every Button: XML layouts
+         and code-created buttons (chips, keypad, variant chips).
+         AlertDialog buttons keep the platform default (system
+         dialogs, untouched). -->
+    <style name="PosButtonBase" parent="android:Widget.Material.Button">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:stateListAnimator">@null</item>
     </style>
 
     <!-- iOS-style buttons (v0.9.0). Apply with style="..." on Button.
          v0.14.0 (Figma): primary/success buttons are 56dp high with
-         17sp semibold text (Masuk / Bayar); secondary stays 48dp. -->
-    <style name="PosButtonPrimary" parent="android:Widget.Material.Button">
+         17sp semibold text (Masuk / Bayar); secondary stays 48dp.
+         v0.14.1: all parent PosButtonBase, so labels stay sentence
+         case (no ALL CAPS) and widths do what layouts say. -->
+    <style name="PosButtonPrimary" parent="PosButtonBase">
         <item name="android:background">@drawable/btn_primary</item>
         <item name="android:textColor">@android:color/white</item>
         <item name="android:textSize">17sp</item>
@@ -17,7 +36,7 @@
         <item name="android:minHeight">56dp</item>
     </style>
 
-    <style name="PosButtonSuccess" parent="android:Widget.Material.Button">
+    <style name="PosButtonSuccess" parent="PosButtonBase">
         <item name="android:background">@drawable/btn_success</item>
         <item name="android:textColor">@android:color/white</item>
         <item name="android:textSize">17sp</item>
@@ -25,14 +44,14 @@
         <item name="android:minHeight">56dp</item>
     </style>
 
-    <style name="PosButtonSecondary" parent="android:Widget.Material.Button">
+    <style name="PosButtonSecondary" parent="PosButtonBase">
         <item name="android:background">@drawable/btn_secondary</item>
         <item name="android:textColor">@color/pos_text_primary</item>
         <item name="android:textSize">15sp</item>
         <item name="android:minHeight">48dp</item>
     </style>
 
-    <style name="PosButtonDanger" parent="android:Widget.Material.Button">
+    <style name="PosButtonDanger" parent="PosButtonBase">
         <item name="android:background">@drawable/btn_danger</item>
         <item name="android:textColor">@android:color/white</item>
         <item name="android:textSize">15sp</item>
@@ -41,7 +60,7 @@
 
     <!-- Small secondary button (header rows, nav row). v0.14.0:
          13sp text to match the Figma small-button sizes. -->
-    <style name="PosButtonSmall" parent="android:Widget.Material.Button">
+    <style name="PosButtonSmall" parent="PosButtonBase">
         <item name="android:background">@drawable/btn_secondary</item>
         <item name="android:textColor">@color/pos_text_primary</item>
         <item name="android:textSize">13sp</item>

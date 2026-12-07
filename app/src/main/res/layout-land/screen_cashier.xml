@@ -1,290 +1,298 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cashier, landscape (v0.10.0, desain Penpot "02 — Kasir
-     (Landscape)" + "HP — Kasir (Landscape)"): grid produk di kiri,
-     panel keranjang di kanan. ID view sama persis dengan
-     layout/screen_cashier.xml (portrait) dan
-     layout-sw600dp-land/screen_cashier.xml (tablet landscape).
-     v0.10.0 (revisi 2 + 3): header hanya teks sesi + tombol ☰ —
-     Pesanan / Tutup Sesi / Muat Ulang / Absensi / Pendapatan /
-     Settings / Ganti Kasir pindah ke menu hamburger; tombol
-     Cetak Ulang pindah ke halaman Pesanan (per baris pesanan).
-     Panel keranjang hanya Bayar + Bersihkan Keranjang.
-     v0.10.0 (revisi 6): offline_text banner saat kasir jalan
-     dari cache lokal. -->
+<!-- Cashier, phone landscape (v0.14.1, edge-to-edge + fixed header):
+     FIXED header row spanning the full width on top (logo + session +
+     bell + ☰, full header kept per owner decision); below it the
+     product column scrolls as one page (status, customer, search,
+     switch, category chips, ExpandableGridView) while the cart panel
+     stays fixed on the right. Same view IDs as every other cashier
+     variant, so showCashier binds one panel either way. No page
+     margin: content reaches the screen edges (owner decision). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:background="@color/pos_background"
-    android:padding="12dp">
+    android:orientation="vertical"
+    android:background="@color/pos_background">
 
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1.6"
-        android:orientation="vertical">
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <!-- v0.12.0 (revisi 5): the app logo sits on the SAME
-                 line as the session text, bell and ☰ menu — the
-                 activity header is hidden on the cashier screen,
-                 so the product column is full height and not
-                 split by a menu row. -->
-            <ImageView
-                android:id="@+id/header_logo"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginEnd="8dp"
-                android:contentDescription="Logo aplikasi"
-                android:src="@mipmap/ic_launcher" />
-
-            <TextView
-                android:id="@+id/session_text"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Sesi: —"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <!-- v0.11.0: web-order notification bell (vector,
-                 NOT emoji) + red count badge. Tapping opens the
-                 Pesanan page on the "Pesanan Web" tab. -->
-            <FrameLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp">
-                <ImageButton
-                    android:id="@+id/btn_bell"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="Pesanan web"
-                    android:padding="8dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_bell"
-                    android:tint="@color/pos_text_primary" />
-                <TextView
-                    android:id="@+id/bell_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="top|end"
-                    android:background="@drawable/badge_bg"
-                    android:gravity="center"
-                    android:minHeight="18dp"
-                    android:minWidth="18dp"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
-                    android:text=""
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-            </FrameLayout>
-
-
-            <!-- v0.14.0 (Figma): plain ☰ icon, no grey button
-                 background. -->
-            <Button
-                android:id="@+id/btn_menu"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@android:color/transparent"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:text="☰"
-                android:textColor="@color/pos_text_primary"
-                android:textSize="20sp" />
-
-        </LinearLayout>
+        <!-- v0.12.0 (revisi 5): the app logo sits on the SAME
+             line as the session text, bell and ☰ menu — the
+             activity header is hidden on the cashier screen,
+             so the product column is full height and not
+             split by a menu row. -->
+        <ImageView
+            android:id="@+id/header_logo"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="Logo aplikasi"
+            android:src="@mipmap/ic_launcher" />
 
         <TextView
-            android:id="@+id/offline_text"
-            android:layout_width="match_parent"
+            android:id="@+id/session_text"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:background="@color/ios_yellow"
-            android:padding="6dp"
-            android:text=""
-            android:textColor="@color/pos_text_primary"
-            android:textSize="13sp"
-            android:visibility="gone" />
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Sesi: —"
+            android:textSize="17sp"
+            android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/status_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Memuat…"
-            android:textColor="@color/pos_text_secondary"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/pending_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text=""
-            android:textColor="@color/pos_warning"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/btn_retry"
-            style="@style/PosButtonSecondary"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Kirim Ulang Pesanan Tertunda"
-            android:visibility="gone" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/customer_text"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Pelanggan: Umum"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btn_customer"
-                style="@style/PosButtonSmall"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Pilih Pelanggan" />
-
-        </LinearLayout>
-
+        <!-- v0.11.0: web-order notification bell (vector,
+             NOT emoji) + red count badge. Tapping opens the
+             Pesanan page on the "Pesanan Web" tab. -->
         <FrameLayout
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp">
-
-            <!-- v0.14.0 (Figma search field, HP landscape): Grey6
-                 fill, no stroke, radius 12, height 40dp, with a
-                 magnifier icon. -->
-            <EditText
-                android:id="@+id/search_box"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:background="@drawable/search_bg"
-                android:drawableStart="@drawable/ic_search"
-                android:drawableTint="@color/ios_grey1"
-                android:drawablePadding="8dp"
-                android:gravity="center_vertical"
-                android:hint="Cari produk / barcode… (Enter untuk barcode)"
-                android:inputType="text"
-                android:imeOptions="actionSearch"
-                android:paddingStart="12dp"
-                android:paddingEnd="44dp" />
-
-            <!-- v0.12.0 (revisi 9): × clears the search text
-                 (and restores the full list); visible only
-                 while there is search text. -->
+            android:layout_marginEnd="8dp">
             <ImageButton
-                android:id="@+id/btn_clear_search"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_gravity="end|center_vertical"
-                android:layout_marginEnd="4dp"
+                android:id="@+id/btn_bell"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:background="@android:color/transparent"
-                android:contentDescription="Hapus pencarian"
-                android:padding="6dp"
+                android:contentDescription="Pesanan web"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_close"
-                android:tint="@color/pos_text_secondary"
+                android:src="@drawable/ic_bell"
+                android:tint="@color/pos_text_primary" />
+            <TextView
+                android:id="@+id/bell_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:background="@drawable/badge_bg"
+                android:gravity="center"
+                android:minHeight="18dp"
+                android:minWidth="18dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text=""
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
-
         </FrameLayout>
 
-        <!-- v0.12.0 (revisi 3): switch "Tampilkan barang habis"
-             — OFF hides products whose total stock is 0 in every
-             variant; ON (default) shows them with the "Habis"
-             badge. State kept in Prefs. -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Tampilkan barang habis"
-                android:textSize="15sp" />
-
-            <!-- v0.14.0 (Figma toggle 51x31): green when ON,
-                 Grey5 when OFF, white knob. -->
-            <Switch
-                android:id="@+id/switch_show_out_of_stock"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:checked="true"
-                android:thumbTint="@android:color/white"
-                android:trackTint="@color/toggle_track" />
-
-        </LinearLayout>
-
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/category_bar"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-
-        </HorizontalScrollView>
-
-        <!-- Sub-categories of the selected parent category (v0.4.1);
-             hidden when "Semua" is selected or the parent has no children. -->
-        <HorizontalScrollView
-            android:id="@+id/subcategory_scroll"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:scrollbars="none"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:id="@+id/subcategory_bar"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-
-        </HorizontalScrollView>
-
-        <GridView
-            android:id="@+id/grid_products"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginTop="8dp"
-            android:numColumns="auto_fit"
-            android:columnWidth="140dp"
-            android:stretchMode="columnWidth"
-            android:horizontalSpacing="8dp"
-            android:verticalSpacing="8dp" />
+        <!-- v0.14.1 (anti-slop): vector menu icon, not the "☰"
+             text glyph. -->
+        <ImageButton
+            android:id="@+id/btn_menu"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Menu"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_menu"
+            android:tint="@color/pos_text_primary" />
 
     </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <ScrollView
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.6">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+
+    <TextView
+        android:id="@+id/offline_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="@color/ios_yellow"
+        android:padding="6dp"
+        android:text=""
+        android:textColor="@color/pos_text_primary"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/status_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Memuat…"
+        android:textColor="@color/pos_text_secondary"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/pending_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text=""
+        android:textColor="@color/pos_warning"
+        android:textSize="13sp" />
+
+    <Button
+        android:id="@+id/btn_retry"
+        style="@style/PosButtonSecondary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Kirim Ulang Pesanan Tertunda"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/customer_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Pelanggan: Umum"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btn_customer"
+            style="@style/PosButtonSmall"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Pilih Pelanggan" />
+
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp">
+
+        <!-- v0.14.0 (Figma search field, HP landscape): Grey6
+             fill, no stroke, radius 12, height 40dp, with a
+             magnifier icon. -->
+        <EditText
+            android:id="@+id/search_box"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:background="@drawable/search_bg"
+            android:drawableStart="@drawable/ic_search"
+            android:drawableTint="@color/ios_grey1"
+            android:drawablePadding="8dp"
+            android:gravity="center_vertical"
+            android:hint="Cari produk / barcode… (Enter untuk barcode)"
+            android:inputType="text"
+            android:imeOptions="actionSearch"
+            android:paddingStart="12dp"
+            android:paddingEnd="44dp" />
+
+        <!-- v0.12.0 (revisi 9): × clears the search text
+             (and restores the full list); visible only
+             while there is search text. -->
+        <ImageButton
+            android:id="@+id/btn_clear_search"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="4dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Hapus pencarian"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close"
+            android:tint="@color/pos_text_secondary"
+            android:visibility="gone" />
+
+    </FrameLayout>
+
+    <!-- v0.12.0 (revisi 3): switch "Tampilkan barang habis"
+         — OFF hides products whose total stock is 0 in every
+         variant; ON (default) shows them with the "Habis"
+         badge. State kept in Prefs. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Tampilkan barang habis"
+            android:textSize="15sp" />
+
+        <!-- v0.14.0 (Figma toggle 51x31): green when ON,
+             Grey5 when OFF, white knob. -->
+        <Switch
+            android:id="@+id/switch_show_out_of_stock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:thumbTint="@android:color/white"
+            android:trackTint="@color/toggle_track" />
+
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/category_bar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+
+    </HorizontalScrollView>
+
+    <!-- Sub-categories of the selected parent category (v0.4.1);
+         hidden when "Semua" is selected or the parent has no children. -->
+    <HorizontalScrollView
+        android:id="@+id/subcategory_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/subcategory_bar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+
+    </HorizontalScrollView>
+
+    <!-- v0.14.1: ExpandableGridView measures its full content
+         height — the left column scrolls as one page in the
+         ScrollView, search + chips included. -->
+    <id.distrosaja.pos.ExpandableGridView
+        android:id="@+id/grid_products"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:numColumns="auto_fit"
+        android:columnWidth="140dp"
+        android:stretchMode="columnWidth"
+        android:horizontalSpacing="8dp"
+        android:verticalSpacing="8dp" />
+            </LinearLayout>
+        </ScrollView>
 
     <!-- v0.12.0 (revisi 2): the cart column does NOT scroll as a
          whole — only the cart-lines list scrolls. Fixed title,
@@ -298,7 +306,6 @@
         android:layout_weight="1"
         android:layout_marginStart="12dp"
         android:background="@drawable/card_bg"
-        android:elevation="2dp"
         android:orientation="vertical"
         android:padding="12dp">
 
@@ -363,6 +370,8 @@
                 android:tint="@color/pos_danger" />
 
         </LinearLayout>
+    </LinearLayout>
+
     </LinearLayout>
 
 </LinearLayout>

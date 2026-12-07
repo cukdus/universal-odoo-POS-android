@@ -18,7 +18,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="0dp">
 
         <TextView
             android:layout_width="80dp"
@@ -27,7 +27,7 @@
             android:background="@drawable/logo_bg_hp"
             android:gravity="center"
             android:text="SAJA"
-            android:textColor="#FFFFFF"
+            android:textColor="@android:color/white"
             android:textSize="22sp"
             android:textStyle="bold" />
 

@@ -2066,3 +2066,107 @@ ImageButton + AlertDialog konfirmasi.
   tidak punya frame Figma — hanya gaya tombol/input global baru;
   (3) menu hamburger tetap PopupMenu sistem; (4) semua rendering
   di perangkat hanya bisa diverifikasi pemilik (tablet/HP).
+
+## v0.14.1 — perbaikan slop UI + edge-to-edge + header tetap (7 Des 2026)
+
+- Perintah pemilik (~11:49 WIB): "design UI apk masih banyak
+  yang slop" (tanpa menyebut layar tertentu). Tugas: audit slop
+  sendiri di semua layout/d drawable + view yang dibangun runtime,
+  lalu perbaiki sebagai v0.14.1. Standar: skill
+  `design-taste-frontend` (milik pemilik) diadaptasi ke XML
+  Android — satu sistem, tanpa violet/gradien, gambar produk asli,
+  tanpa teks palsu, tepi rata, ikon asli.
+- Koreksi pemilik 11:53 WIB (menggantikan guardrail awal):
+  (1) edge-to-edge — tanpa margin halaman di tiap tepi;
+  (2) search + kategori HARUS bisa di-scroll (ikut naik bersama
+  produk); (3) header tetap di APK — penundaan 11:11 WIB
+  ("Figma saja dulu") DIBATALKAN; (4) isi header TETAP SEMUA —
+  logo, sesi, lonceng, menu (jawaban pemilik ~11:53:58 WIB).
+- Audit ditulis dulu di `SLOP_AUDIT_0.14.1.md` (12 temuan).
+  Temuan utama: SEMUA tombol tampil ALL CAPS — penyebabnya
+  `TextAppearance.Material.Button` AOSP (`textAllCaps=true`),
+  aplikasi tidak pernah meng-override (grep 0 hit). Lainnya:
+  glif teks ☰/✓/⌫; chip cramped (tanpa padding horizontal,
+  minWidth 88dp warisan Material); warna hardcoded (#FFFFFF 12×,
+  #D70015, #C7C7CC); elevasi 2dp di cart panel landscape
+  (satu-satunya di aplikasi); latar ganda dialog (cart sheet +
+  modal bayar); padding pixel mentah (dialog varian 48/16/48/8,
+  addButton topMargin 24, header/baris pesanan web); ukuran
+  −/+ 16sp vs jumlah 14sp; placeholder tile 40sp bold terlalu
+  keras; input pencarian pelanggan tanpa background; komentar
+  radius key_bg salah (12 vs 16); margin ganda
+  (activity 24dp + layar 12–16dp). Dicek dan BUKAN slop:
+  tanpa gradien/violet (ios_indigo/ios_purple tidak dipakai);
+  banner offline kuning fungsional; ukuran teks 14/16sp sesuai
+  Figma; PopupMenu hamburger komponen native; tombol
+  AlertDialog tetap all-caps platform; gambar image_128 memang
+  diambil dan tampil saat online (cache disk sengaja tanpa
+  gambar sejak v0.10.0).
+- Figma: probe `get_metadata` ditolak limit Starter (~11:13
+  WIB) — tidak ada frame dibaca ulang; spesifikasi dari
+  frames-inventory.md + tokens.json + figma-fixed-header/README
+  + CHANGELOG. File Figma tidak disentuh.
+- Perbaikan: (a) tema `PosButtonBase` (textAllCaps=false,
+  minWidth 0, minHeight 48, tanpa stateListAnimator) sebagai
+  buttonStyle aplikasi; (b) vektor baru ic_menu/ic_check/
+  ic_backspace (Material) + cast ImageButton/ImageView di
+  MainActivity/CashierSpinnerAdapter/keypad; (c) chip kategori +
+  varian padding dp(16) + minimumWidth 0; (d) warna hardcoded
+  diganti token (ios_red_dark #D70015 baru); (e) elevasi cart
+  landscape dihapus; (f) jendela dialog transparan +
+  sheet_bg (radius atas 16dp saja) + hapus tombol "Tutup"
+  di cart sheet (binding btn_close_cart ikut dihapus);
+  (g) semua padding/margin mentah → dp(); (h) cart line
+  15sp + pembatas 1dp ios_grey5; (i) placeholder tile 24sp/
+  16sp Grey2 tanpa bold; (j) dialog_customer input_bg +
+  12dp + 15sp; (k) komentar key_bg diperbaiki.
+- Struktur kasir (koreksi pemilik): 4 layout kasir
+  direstrukturisasi — header DI LUAR ScrollView (tetap) di
+  semua orientasi; search + chip kategori + grid DI DALAM
+  ScrollView; `GridView` 340dp diganti `ExpandableGridView`
+  baru (GridView yang mengukur tinggi penuh konten; trade-off:
+  tanpa daur ulang view untuk baris di luar layar — aman
+  untuk puluhan tile sederhana); landscape: header tetap di
+  atas, baris horizontal [ScrollView kiri | panel keranjang
+  tetap kanan]. Padding halaman 0dp di activity_main, 4
+  layout kasir, 4 layout PIN login, screen_session_orders,
+  screen_printer.
+- Guardrail dipatuhi: visual saja — PIN, stok, lonceng,
+  pesanan web, modal bayar, cache offline, struk cetak,
+  absensi, pendapatan tidak berubah; tidak ada file logika
+  murni yang berubah.
+- Versi: versionCode 19, versionName 0.14.1 — di
+  `app/build.gradle.kts` DAN `manual-build/build.sh`
+  (keduanya diubah; build pertama v0.14.1 langsung benar).
+- TDD: LogicTests.kt 447 assert, SEMUA LOLOS, 0 gagal
+  (tidak ada file logika murni yang berubah; tes dijalankan
+  setelah semua perubahan; file tes tidak disentuh).
+- Verifikasi: badging package id.distrosaja.pos versionCode 19
+  versionName 0.14.1 sdkVersion 26 targetSdkVersion 34;
+  apksigner verify lolos; resources: ic_menu/ic_check/
+  ic_backspace/sheet_bg ada (8 hit), screen_cashier 4 varian;
+  xmltree APK hasil compile: portrait header (baris 22)
+  DI ATAS ScrollView (baris 104) yang berisi search (185),
+  chip (249/265), ExpandableGridView (284); landscape header
+  (16) di atas baris horizontal (97) + ScrollView (103);
+  dex: ExpandableGridView ada, btn_close_cart 0,
+  pos.receipt.design 0; tidak ada `<GridView` tersisa di
+  layout kasir; tidak ada glif ☰/✓/⌫ di atribut view
+  (hanya di komentar XML). Jejak R8 ("Should never be called")
+  muncul lagi di log d8 — non-fatal, sudah ada di build
+  sebelumnya. APK: app-debug.apk, 4.075.147 byte, SHA-256
+  75552d49751035594e980434e09ef524ecaf7bd39729079fec8532da3f95da1d.
+- TIDAK push GitHub, TIDAK kirim WhatsApp (distribusi oleh parent
+  agent setelah verifikasi independen).
+- Tersisa / catatan jujur: (1) rendering di perangkat hanya bisa
+  dinilai pemilik (tablet/HP) — bandingkan semua layar kasir,
+  PIN login, Pesanan, Absensi, Pendapatan, Settings dengan
+  Figma; (2) Figma MCP Starter masih terblokir saat build —
+  tidak ada perbandingan langsung dengan frame; (3) tile
+  landscape tablet tetap horizontal (seperti frame HP landscape
+  Figma; orientasi tile tablet-landscape di Figma belum
+  terverifikasi live); (4) layar Onboarding/Login/Company/
+  Printer + dialog pelanggan tidak punya frame Figma — hanya
+  gaya tombol/input global baru; (5) menu hamburger tetap
+  PopupMenu sistem; (6) PIN yang sedang diketik tetap hilang
+  saat rotasi (perilaku lama v0.10.0, bukan regresi).

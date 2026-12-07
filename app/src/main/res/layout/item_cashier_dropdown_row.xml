@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One row of the open cashier dropdown (v0.14.0, Figma
      "01 — PIN Login (Dropdown Terbuka)"): 64dp row — avatar 32dp
-     + name 17sp semibold + role 13sp Grey1 + blue check "✓" when
-     selected. Rows without a PIN are dimmed (alpha 0.5, set in
-     code) and cannot be chosen. -->
+     + name 17sp semibold + role 13sp Grey1 + blue check icon when
+     selected (v0.14.1: vector ic_check, not the "✓" text glyph).
+     Rows without a PIN are dimmed (alpha 0.5, set in code) and
+     cannot be chosen. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="64dp"
@@ -52,15 +53,13 @@
 
     </LinearLayout>
 
-    <TextView
+    <ImageView
         android:id="@+id/cashier_check"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
         android:layout_marginStart="8dp"
-        android:text="✓"
-        android:textColor="@color/ios_blue"
-        android:textSize="17sp"
-        android:textStyle="bold"
+        android:contentDescription="Terpilih"
+        android:src="@drawable/ic_check"
         android:visibility="gone" />
 
 </LinearLayout>
