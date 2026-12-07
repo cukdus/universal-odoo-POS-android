@@ -2338,3 +2338,96 @@ ImageButton + AlertDialog konfirmasi.
   grid nama/harga panjang, search, baris bawah keranjang, tombol
   "Pelanggan", login portrait, sudut foto tile, margin tepi,
   keranjang landscape menempel header.
+
+## 2026-12-07 — v0.15.2: 6 cacat UI dari tes pemilik atas v0.15.1 (plan, Superpowers)
+
+Brainstorm (foto pemilik, 6 foto beranotasi ~20:13 WIB; Figma MCP
+masih terblokir limit Starter — probe `get_metadata` ~20:15 WIB
+ditolak, tanpa retry; spesifikasi dari foto + layout + CHANGELOG):
+
+1. **Baris keranjang** — Disc + trash duduk di tengah baris setelah
+   +, dan "Disc 0%" sempit kiri-kanan. Penyebab: satu baris datar
+   [− qty + Disc trash]; PosButtonSmall tidak menetapkan padding
+   horizontal. Opsi: (a) spacer weight-1 di baris datar — Disc +
+   trash ke kanan, tapi tetap satu grup dengan kuantitas; (b) dua
+   grup bersarang + spacer — kuantitas kiri, Disc + trash kanan,
+   pemisah tegas. Dipilih (b): grup kiri (−/qty/+), spacer
+   weight-1, grup kanan (Disc + trash); Disc paddingStart/End 16dp
+   eksplisit. Satu layout (item_cart_line.xml) dipakai sheet
+   portrait + jendela landscape.
+2. **Tile landscape horizontal** — Figma/frame Penpot lama (gambar
+   kiri, teks kanan); portrait sudah vertikal sejak v0.9.0. Opsi:
+   (a) vertikal dengan register kecil landscape (13sp/36dp) —
+   tetap dua desain; (b) salin persis tile portrait (15sp/40dp,
+   gambar 100dp, tile_bg/tile_image_bg) — satu desain, dua
+   orientasi. Dipilih (b); drawable khusus landscape
+   (tile_bg_land, tile_image_bg_land) dihapus.
+3. **"Cetak Ulang" terpotong** — pill teks wrap_content mengukur
+   lebih lebar di baris pertama daripada baris lain (foto 3), dan
+   pill "Bank" di Pendapatan terpotong di tepi kanan (foto 6).
+   Opsi: (a) tambah margin kanan saja — pill tetap bervariasi;
+   (b) ganti ikon printer 48dp tetap + samakan padding sisi semua
+   baris pesanan (16dp). Dipilih (b): `ic_print.xml` baru (vektor
+   Material, biru), cast Button → ImageButton; session/web/revenue
+   rows semua paddingStart/End 16dp di dalam margin halaman 16dp.
+4. **Margin + header tidak seragam** — Absensi, Pendapatan,
+   Company, Settings, Detail Pesanan, Login password, Onboarding,
+   Desain Struk TIDAK punya padding halaman (konten menempel tepi);
+   Pesanan + Printer sudah 16dp. Akar masalah header Pesanan yang
+   hilang (foto 3): lonceng + item "Pesanan" di menu ☰ memanggil
+   `showSessionOrders()` langsung, melewati `showScreen` — header
+   tetap GONE dari kasir. Perbaikan: semua layar dalam padding
+   16dp; kedua pemanggil lewat `showScreen(Routes.SESSION_ORDERS)`;
+   tab web dari lonceng dibawa flag `pendingSessionOrdersWebTab`.
+5. **Login: bar header + logo tidak tengah** — `app_header`
+   (logo kecil + "Login Kasir") tampil di atas logo SAJA besar.
+   Perbaikan: kondisi sembunyi di `showScreen` jadi
+   `CASHIER || LOGIN` (satu tempat, semua varian login); logo
+   `layout_gravity="center_horizontal"` di kolom kiri landscape
+   (portrait sudah tengah). Header layar lain tidak tersentuh.
+6. **Tombol bawah bertumpuk** — Muat Ulang + Kembali full-width
+   bertumpuk di Absensi + Pendapatan. Perbaikan: satu
+   LinearLayout horizontal, masing-masing weight 1, gap 8dp.
+   Satu layout per layar dipakai portrait + landscape.
+
+Plan: TDD dulu — LayoutTests 49 → 101 checks (52 baru, ditulis
+dulu, 43 gagal sebelum perbaikan: 9 lolos lebih dulu karena
+sudah benar di v0.15.1 — mis. register tile yang sudah sama,
+"share one row" yang lolos vakum karena kedua tombol memang
+satu parent root). Satu tes sempat salah arah: cek "tidak ada
+teks Cetak Ulang" ikut menangkap contentDescription ikon baru —
+diperbaiki jadi cek `android:text="Cetak Ulang"` saja. Baru
+implementasi, lalu tes + build + badging.
+
+### Hasil build v0.15.2
+- TDD: **LayoutTests 101 checks lolos, 0 gagal** (49 lama + 52
+  baru); **LogicTests 489 assert lolos** (tidak ada file logika
+  murni yang berubah); **ViewCastTests 173 checks, 0 gagal**;
+  `audit_casts.py` OK (cast reprint Button → ImageButton
+  terverifikasi terhadap tag XML baru).
+- Build manual berhasil: APK `app-debug.apk`, **4.100.015 byte**,
+  SHA-256
+  f2b069bbdceb94a0f3848457edc30738e6277566cccc36b881275f8829fde7ca,
+  versionName 0.15.2 / versionCode 23, sdkVersion:'26',
+  targetSdkVersion:'34', `apksigner verify` lolos. aapt2 dump
+  resources: item_product_tile default + land (land vertikal,
+  gambar 100dp, clipToOutline), item_session_order ImageButton
+  48dp + ic_print, ic_print ada, tile_bg_land /
+  tile_image_bg_land TIDAK ada, screen_dashboard padding 16dp,
+  logo login land layout_gravity 0x01 (center_horizontal), baris
+  keranjang (spacer weight-1 + Disc padding 16dp).
+- TIDAK dilakukan: tidak ada push GitHub, tidak ada kirim
+  WhatsApp (distribusi oleh parent agent setelah verifikasi
+  independen). Figma tidak disentuh. Tidak ada perilaku/logika
+  yang berubah (PIN SHA-1, stok, lonceng + pesanan web, modal
+  bayar, cache offline, struk, absensi, pendapatan, header tetap
+  kasir, sheet expandable, baris bawah keranjang).
+- Observasi dari foto 2 yang TIDAK masuk 6 perbaikan: tombol
+  "Pelanggan" di kasir landscape tampil sebagai pill abu-abu yang
+  hampir menyatu dengan latar — tidak diubah (bukan bagian dari
+  daftar pemilik); tercatat di CHANGELOG v0.15.2 untuk ditanyakan.
+- Belum bisa diverifikasi dari VM: tampilan keenam perbaikan di
+  layar nyata (Disc/trash kanan + padding lega, tile landscape
+  vertikal, ikon cetak + margin kanan, header + margin seragam,
+  login tanpa bar header dan logo tengah, tombol satu baris) —
+  baru bisa dipastikan lewat uji pemilik di perangkat.

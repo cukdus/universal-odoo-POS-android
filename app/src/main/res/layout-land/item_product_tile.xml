@@ -1,28 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Product tile, landscape (v0.9.0, desain Penpot "HP — Kasir
-     (Landscape)"): horizontal tile — image on the left, name +
-     price on the right. Same view IDs as
-     layout/item_product_tile.xml.
-     v0.15.1 (owner photo): EVERY text register has a FIXED height —
-     name 36dp (2 lines x 13sp), price 36dp (2 lines for ranges
-     like "Rp150.000 – Rp170.000"), variants 18dp (1 line), badge
-     20dp — so every tile measures exactly the same height and no
-     tile can ever overlap the next (R-03). -->
+<!-- Product tile, landscape (v0.15.2, owner photo 2): the SAME
+     vertical card as portrait — image on top, name + price +
+     variants + stock below. The old horizontal tile (image left,
+     text right, from the Penpot "HP — Kasir (Landscape)" frame)
+     is gone; only the grid's column count differs between
+     orientations now (landscape has more columns), never the
+     tile's internal design. Same view IDs, same fixed registers
+     (name 40dp, price 40dp, variants 18dp, badge 20dp — INVISIBLE
+     never GONE in the adapter), same 15sp typography, same
+     tile_bg / tile_image_bg drawables as portrait. The old
+     landscape-only drawables (tile_bg_land, tile_image_bg_land)
+     are deleted with this change. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:background="@drawable/tile_bg_land"
+    android:orientation="vertical"
+    android:background="@drawable/tile_bg"
     android:padding="6dp">
 
-    <!-- v0.14.0 (Figma horizontal tile 160x86): image 48x48 on a
-         Grey6 radius-8 area. v0.15.1: its own 6dp background
-         (concentric with the 12dp card) + clipToOutline=true, so
-         the photo follows the card's curve. -->
+    <!-- v0.14.0 (Figma tile 180x190): image 164x100 on a Grey6
+         radius-8 area. v0.15.1: clipToOutline=true clips the photo
+         to the background's top curve (10dp), so the photo sits
+         inside the card's curve instead of a square photo on a
+         round card. -->
     <FrameLayout
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="@drawable/tile_image_bg_land"
+        android:layout_width="match_parent"
+        android:layout_height="100dp"
+        android:background="@drawable/tile_image_bg"
         android:clipToOutline="true">
 
         <ImageView
@@ -32,8 +36,10 @@
             android:scaleType="centerCrop"
             android:contentDescription="@string/tile_image_desc" />
 
-        <!-- v0.14.1 (anti-slop): quiet placeholder initial — 16sp,
-             Grey2, not bold (was 20sp bold Grey1). -->
+        <!-- v0.14.1 (anti-slop): quiet placeholder initial — 24sp,
+             Grey2, not bold (was 40sp bold Grey1, the loudest thing
+             on the tile). Real product photos from Odoo show here
+             whenever the server returns one. -->
         <TextView
             android:id="@+id/tile_initial"
             android:layout_width="match_parent"
@@ -41,44 +47,7 @@
             android:gravity="center"
             android:text="?"
             android:textColor="@color/ios_grey2"
-            android:textSize="16sp" />
-
-    </FrameLayout>
-
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="8dp"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/tile_name"
-            android:layout_width="match_parent"
-            android:layout_height="36dp"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tile_price"
-            android:layout_width="match_parent"
-            android:layout_height="36dp"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textColor="@color/ios_blue"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/tile_variants"
-            android:layout_width="match_parent"
-            android:layout_height="18dp"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:textColor="@color/pos_text_secondary"
-            android:textSize="13sp"
-            android:visibility="gone" />
+            android:textSize="24sp" />
 
         <!-- Stock badge (v0.10.0, revisi 1): total inventory of the
              template ("Stok 12" green, "Habis" red); hidden when
@@ -89,7 +58,8 @@
             android:id="@+id/tile_stock"
             android:layout_width="wrap_content"
             android:layout_height="20dp"
-            android:layout_marginTop="2dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="4dp"
             android:background="@drawable/stock_badge"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
@@ -100,6 +70,35 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
-    </LinearLayout>
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tile_name"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="4dp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tile_price"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:textColor="@color/ios_blue"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/tile_variants"
+        android:layout_width="match_parent"
+        android:layout_height="18dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="@color/pos_text_secondary"
+        android:textSize="13sp"
+        android:visibility="gone" />
 
 </LinearLayout>

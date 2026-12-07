@@ -2,14 +2,20 @@
 <!-- One web order row on the Pesanan Web tab (v0.11.0): order
      info on the left, a status pill on the right. Cancelled rows
      are dimmed (alpha 0.5, set in code). Tapping opens the detail
-     dialog with customer info + a packing-slip print action. -->
+     dialog with customer info + a packing-slip print action.
+     v0.15.2: 16dp side padding like every other order row, inside
+     the same 16dp page margin, so the status pill can never be
+     clipped at the screen's right edge (owner photo 6). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:background="@drawable/card_bg"
     android:gravity="center_vertical"
-    android:padding="12dp">
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp">
 
     <LinearLayout
         android:layout_width="0dp"

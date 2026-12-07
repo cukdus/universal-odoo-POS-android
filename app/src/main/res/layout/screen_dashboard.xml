@@ -7,12 +7,18 @@
      pill). The revenue_text view is now only the session/status
      line; the numbers live in the cards (bound in showDashboard).
      ListView dividers are transparent with 8dp gaps so the cards
-     read as separate Figma cards. -->
+     read as separate Figma cards.
+     v0.15.2 (owner photo 6): the same 16dp page margin as every
+     other inner screen (the root had NO padding, so the cards and
+     the Bank pill touched / were clipped at the screen edges) and
+     Muat Ulang + Kembali side by side in ONE row, equal width
+     with an 8dp gap — one layout serves portrait and landscape. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:background="@color/pos_background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:padding="16dp">
 
     <TextView
         android:id="@+id/revenue_text"
@@ -180,20 +186,31 @@
         android:divider="@android:color/transparent"
         android:dividerHeight="8dp" />
 
-    <Button
-        style="@style/PosButtonSecondary"
-        android:id="@+id/btn_refresh"
+    <!-- v0.15.2: one row, equal width, 8dp gap (was two stacked
+         full-width buttons — owner photo 6). -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+    <Button
+        style="@style/PosButtonSecondary"
+        android:id="@+id/btn_refresh"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
         android:text="Muat Ulang" />
 
     <Button
         style="@style/PosButtonSecondary"
         android:id="@+id/btn_back"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
         android:text="Kembali" />
+
+    </LinearLayout>
 
 </LinearLayout>

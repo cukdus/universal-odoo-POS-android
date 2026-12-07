@@ -94,12 +94,22 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.15.1** (7 Des 2026) — perbaikan 9 cacat UI dari tes
-pemilik atas v0.15.0 di tablet + keranjang landscape penuh tanpa
-jarak dengan header: modal Pembayaran lebar eksplisit (90% layar,
-maks 560dp, sama di portrait + landscape); tile produk bertinggi
-tetap (nama/harga/varian/badge) sehingga tidak ada yang tumpang
-tindih dan badge tidak terpotong; search putih + border Grey4;
+ditulis: **v0.15.2** (7 Des 2026) — perbaikan 6 cacat UI dari tes
+pemilik atas v0.15.1 di tablet: baris keranjang di-regroup (kuantitas
+kiri, Disc + trash kanan, pill Disc padding 16dp); tile produk
+landscape kini kartu vertikal yang sama dengan portrait; "Cetak Ulang"
+jadi ikon printer 48dp + semua baris pesanan padding sisi 16dp yang
+sama; margin halaman 16dp + satu header yang sama di semua layar
+dalam (Pesanan kini dapat headernya kembali — lonceng/menu dulu
+melewati `showScreen`); login tanpa bar header dan logo SAJA di
+tengah di semua varian; tombol Muat Ulang + Kembali sebaris di
+Pendapatan dan Absensi. Versi sebelumnya **v0.15.1** (7 Des 2026) —
+perbaikan 9 cacat UI dari tes pemilik atas v0.15.0 di tablet +
+keranjang landscape penuh tanpa jarak dengan header: modal
+Pembayaran lebar eksplisit (90% layar, maks 560dp, sama di portrait
++ landscape); tile produk bertinggi tetap (nama/harga/varian/badge)
+sehingga tidak ada yang tumpang tindih dan badge tidak terpotong;
+search putih + border Grey4;
 tombol Bayar pindah ke baris bawah di samping trash; tombol
 "Pelanggan"; login portrait rapi (padding 16dp, tombol disabled
 biru/hijau muda, hint PIN tanpa letter-spacing); sudut atas foto
@@ -230,7 +240,7 @@ app/src/main/java/id/distrosaja/pos/
 manual-build/           # skrip build manual + pom Maven untuk dependensi
   tests/LogicTests.kt   # tes logika JVM (489 assert di v0.15.1)
   tests/ViewCastTests.kt # tes regresi cast view (173 checks, v0.15.1)
-  tests/LayoutTests.kt  # tes regresi layout statis (49 checks, v0.15.1)
+  tests/LayoutTests.kt  # tes regresi layout statis (101 checks, v0.15.2)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

@@ -3,6 +3,117 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.15.2 — 7 Desember 2026
+
+**Perbaikan 6 cacat UI dari tes pemilik atas v0.15.1 di tablet
+(6 foto beranotasi, ~20:13 WIB). Skill UIUX: antislop (R-03/R-05/
+R-11/R-25, satu sistem) + design-taste-frontend. Hanya visual/layout
+— logika (PIN SHA-1, stok, lonceng + pesanan web, modal bayar, cache
+offline, struk, absensi, pendapatan, header tetap kasir, sheet
+expandable, baris bawah keranjang) tidak berubah.**
+
+1. **Baris keranjang: "Disc 0%" sempit + Disc/trash di tengah
+   baris** (foto: jendela keranjang landscape, "A Way Days, L,
+   − 1 + Disc 0% + trash" dilingkari panah ke kanan) — baris
+   kedua kini DUA grup dengan spacer weight-1 di antaranya:
+   kuantitas (− / jumlah / +) di KIRI, Disc + trash di KANAN.
+   Pill Disc dapat padding horizontal eksplisit 16dp kiri-kanan
+   (dulu teks menempel ke tepi pill — PosButtonSmall tidak
+   menetapkan padding horizontal). Satu layout
+   (`item_cart_line.xml`) dipakai sheet portrait + jendela
+   landscape, jadi satu perbaikan menutup keduanya. Baris bawah
+   (trash kiri + Bayar kanan, v0.15.1) TIDAK berubah.
+2. **Tile produk landscape masih horizontal** (foto: kasir
+   landscape, gambar kiri + teks kanan) — tile landscape kini
+   kartu VERTIKAL yang SAMA dengan portrait: gambar di atas
+   (100dp, sudut atas melengkung 10dp), nama 15sp/40dp + harga
+   15sp/40dp + varian 18dp + badge 20dp di bawah. Struktur,
+   spacing, dan tipografi identik (tes parity per register);
+   yang berbeda hanya jumlah kolom grid (landscape tetap lebih
+   banyak kolom). Drawable khusus landscape (`tile_bg_land`,
+   `tile_image_bg_land`) dihapus — tidak lagi dirujuk. Tinggi
+   tile seragam v0.15.1 dipertahankan (register tetap + INVISIBLE
+   bukan GONE untuk slot kosong).
+3. **"Cetak Ulang" terpotong di tepi kanan** (foto: Pesanan
+   Kasir, pill baris pertama terpotong di tepi layar) — pill
+   teks diganti tombol IKON printer (`ic_print.xml`, vektor
+   Material baru, biru #007AFF seperti ikon lain, 48dp persegi
+   sehingga tap target ≥ 44px dan lebar baris tidak lagi
+   bervariasi seperti pill wrap_content). Cast di MainActivity
+   diubah Button → ImageButton (audit cast tetap hijau).
+   Penyebab yang sama menimpa pill "Bank" di Pendapatan (foto 6):
+   SEMUA baris pesanan kini punya padding sisi 16dp yang sama
+   (session + web + revenue) di dalam margin halaman 16dp yang
+   sama — tidak ada pill/ikon yang bisa terpotong di tepi kanan.
+4. **Margin + header tidak seragam antar halaman dalam** —
+   Absensi dan Pendapatan (dan Company, Settings, Detail Pesanan,
+   Login password, Onboarding, Desain Struk) TIDAK punya padding
+   halaman sama sekali (konten menempel ke tepi layar, foto 4 +
+   6), sementara Pesanan + Printer sudah 16dp. Kini SEMUA layar
+   non-kasir memakai margin halaman 16dp yang sama + SATU header
+   yang sama (logo 48dp + judul 28sp bold di `activity_main`,
+   dengan margin atas kontainer 12dp). Akar masalah Pesanan tanpa
+   header: lonceng + item "Pesanan" di menu ☰ memanggil
+   `showSessionOrders()` langsung, melewati `showScreen` — header
+   tetap GONE dari kasir. Keduanya kini lewat
+   `showScreen(Routes.SESSION_ORDERS)`; tab Pesanan Web dari
+   lonceng dibawa lewat flag `pendingSessionOrdersWebTab` yang
+   dikonsumsi `showSessionOrders()`.
+5. **Login: ada bar header + logo tidak di tengah** (foto:
+   login landscape, "Login Kasir" dicoret merah, logo SAJA hijau
+   di kiri atas kolom kiri) — bar header (`app_header`) kini
+   disembunyikan untuk rute LOGIN juga (sebelumnya hanya kasir),
+   di semua varian portrait + landscape, HP + tablet. Logo SAJA
+   kini `center_horizontal` di kolom kiri landscape (portrait
+   sudah di tengah — dipertahankan). Judul "Masuk sebagai kasir",
+   subtitle, dropdown, field PIN, tombol Masuk, keypad, dan link
+   bawah TIDAK berubah. Header layar lain tidak tersentuh
+   (sembunyi hanya lewat kondisi rute di `showScreen`).
+6. **Tombol bawah Pendapatan + Absensi bertumpuk** (foto 4 + 6:
+   "Muat Ulang" dan "Kembali" full-width bertumpuk, ruang kosong
+   besar di atasnya) — keduanya kini SEBARIS dalam satu
+   `LinearLayout` horizontal (masing-masing weight 1, gap 8dp)
+   di Pendapatan DAN Absensi. Satu layout per layar dipakai
+   portrait + landscape, jadi satu baris memperbaiki kedua
+   orientasi sekaligus.
+
+**TDD:** `LayoutTests.kt` 49 → **101 checks** (52 baru: parity
+tile portrait/landscape per register, regroup baris keranjang +
+padding Disc, ikon cetak 48dp + tidak ada lagi pill "Cetak Ulang",
+margin kanan baris pesanan, margin 16dp semua layar dalam,
+header lewat showScreen + flag tab web, header login hilang +
+logo tengah 4 varian, baris tombol satu-baris); ditulis dulu —
+43/52 gagal sebelum perbaikan, lalu hijau. `LogicTests.kt` tetap
+**489 assert lolos** (tidak ada file logika murni yang berubah);
+`ViewCastTests.kt` **173 checks, 0 gagal**; `audit_casts.py` OK.
+Figma: probe `get_metadata` ~20:15 WIB ditolak limit Starter —
+tanpa retry; file Figma tidak disentuh.
+
+- APK: `app-debug.apk`, 4.100.015 byte, SHA-256
+  f2b069bbdceb94a0f3848457edc30738e6277566cccc36b881275f8829fde7ca.
+- Verifikasi: badging `id.distrosaja.pos` versionCode 23
+  versionName 0.15.2 sdkVersion 26 targetSdkVersion 34; apksigner
+  verify lolos (1 signer); aapt2 dump resources: item_product_tile
+  default + land (land: orientation vertikal, gambar 100dp,
+  clipToOutline), item_session_order (ImageButton 48dp +
+  ic_print), ic_print ada di APK, tile_bg_land /
+  tile_image_bg_land TIDAK ada, screen_dashboard padding 16dp,
+  logo login land layout_gravity center_horizontal, baris keranjang
+  (spacer weight-1 + Disc padding 16dp).
+- TIDAK push GitHub, TIDAK kirim WhatsApp (distribusi oleh parent
+  agent setelah verifikasi independen).
+- Catatan jujur: tampilan di layar nyata (Disc/trash di kanan
+  dengan padding lega, tile landscape vertikal seperti portrait,
+  ikon cetak di baris pesanan, header + margin seragam, login
+  tanpa bar header dan logo tengah, tombol satu baris) TIDAK bisa
+  diverifikasi di VM (tanpa emulator/perangkat) — bukti yang ada
+  adalah tes statis + tes logika + build lolos. Pemilik
+  memverifikasi di perangkat. Satu observasi dari foto 2 yang
+  TIDAK masuk 6 perbaikan: tombol "Pelanggan" di kasir landscape
+  tampil sebagai pill abu-abu yang hampir menyatu dengan latar —
+  tidak diubah karena bukan bagian dari daftar pemilik; tanyakan
+  bila mau diperbaiki.
+
 ## v0.15.1 — 7 Desember 2026
 
 **Perbaikan 9 cacat UI dari tes pemilik atas v0.15.0 di tablet

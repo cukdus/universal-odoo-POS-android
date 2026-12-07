@@ -129,6 +129,16 @@ class MainActivity : Activity() {
      */
     private var forcePasswordLogin: Boolean = false
 
+    /**
+     * True when the Pesanan page must open on the "Pesanan Web" tab
+     * (v0.15.2): the bell sets this, then routes through
+     * showScreen(Routes.SESSION_ORDERS) so the shared app header is
+     * restored — showSessionOrders() consumes the flag as its
+     * default argument and resets it. The hamburger "Pesanan" item
+     * leaves it false (Kasir tab).
+     */
+    private var pendingSessionOrdersWebTab: Boolean = false
+
     /** Pre-built ESC * bit-image bytes of the company logo (v0.7.0); null when no logo file exists. */
     private var receiptLogoRaster: ByteArray? = null
 
@@ -435,9 +445,11 @@ class MainActivity : Activity() {
         // header (logo + title) is hidden — the logo + session
         // text + bell + ☰ menu sit on ONE line inside the cashier
         // layout, so the product column is full height and not
-        // split by a menu row. Every other screen keeps the header.
+        // split by a menu row. v0.15.2 (owner photo 5): the LOGIN
+        // screens hide it too — no "Login Kasir" bar above the big
+        // SAJA logo. Every other screen keeps the header.
         findViewById<View>(R.id.app_header)?.visibility =
-            if (route == Routes.CASHIER) View.GONE else View.VISIBLE
+            if (route == Routes.CASHIER || route == Routes.LOGIN) View.GONE else View.VISIBLE
         // The bell badge belongs to the cashier screen being left.
         bellBadgeView = null
         // v0.15.0: the cashier's back handler (collapse the sheet)
@@ -2704,7 +2716,13 @@ class MainActivity : Activity() {
             if (openSessionId <= 0) {
                 status.text = "Tidak ada sesi POS yang terbuka — buka dulu sesinya di POS web Odoo."
             } else {
-                showSessionOrders()
+                // v0.15.2: route through showScreen, not
+                // showSessionOrders() directly — showScreen restores
+                // the shared app header (it stays GONE from the
+                // cashier otherwise, so Pesanan had no header at
+                // all in the owner's photo). Kasir tab: flag false.
+                pendingSessionOrdersWebTab = false
+                showScreen(Routes.SESSION_ORDERS)
             }
         }
 
@@ -2740,7 +2758,10 @@ class MainActivity : Activity() {
         // opened. The badge refreshes on every cashier load.
         bellBadgeView = view.findViewById(R.id.bell_badge)
         view.findViewById<ImageButton>(R.id.btn_bell).setOnClickListener {
-            showSessionOrders(showWebTab = true)
+            // v0.15.2: route through showScreen (see openOrders) —
+            // the web tab travels in pendingSessionOrdersWebTab.
+            pendingSessionOrdersWebTab = true
+            showScreen(Routes.SESSION_ORDERS)
         }
         refreshBell()
 
@@ -3517,7 +3538,10 @@ class MainActivity : Activity() {
      * page straight on the Web tab (showWebTab = true); web
      * orders need no open POS session.
      */
-    private fun showSessionOrders(showWebTab: Boolean = false) {
+    private fun showSessionOrders(showWebTab: Boolean = pendingSessionOrdersWebTab) {
+        // v0.15.2: consume the bell's pending web-tab flag (see the
+        // field's comment) so a later visit opens on the Kasir tab.
+        pendingSessionOrdersWebTab = false
         titleView.text = "Pesanan"
         val view = inflater.inflate(R.layout.screen_session_orders, container, false)
         val status = view.findViewById<TextView>(R.id.status_text)
@@ -3557,7 +3581,9 @@ class MainActivity : Activity() {
                     val partner = if (order.partnerName.isEmpty()) "" else " — ${order.partnerName}"
                     rowView.findViewById<TextView>(R.id.order_text).text =
                         "${order.ref} — ${Money.formatRupiah(order.total)} (${order.state})$partner"
-                    rowView.findViewById<Button>(R.id.btn_reprint_order).setOnClickListener {
+                    // v0.15.2: the reprint control is an ImageButton
+                    // (print icon) now, not a text Button.
+                    rowView.findViewById<ImageButton>(R.id.btn_reprint_order).setOnClickListener {
                         reprintOrder(order, status)
                     }
                     return rowView

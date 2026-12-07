@@ -1,14 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One session order row (v0.10.0, revisi 2): order info + a
-     "Cetak Ulang" button that reprints THAT order's receipt
-     (the old "Cetak Ulang Struk Terakhir" cart button is gone). -->
+     reprint action for THAT order's receipt (the old "Cetak Ulang
+     Struk Terakhir" cart button is gone).
+     v0.15.2 (owner photo 3): the "Cetak Ulang" text pill is a print
+     ICON button now — a fixed 48dp square (tap target >= 44px,
+     R-03), blue like the other icon buttons. The wrap_content text
+     pill measured wider on the first row than on its siblings, so
+     it touched (and the owner read it as clipped at) the screen's
+     right edge; a fixed-size icon cannot do that. Row padding is
+     16dp on both sides, the same as every other order row, inside
+     the same 16dp page margin. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:background="@drawable/card_bg"
     android:gravity="center_vertical"
-    android:padding="12dp">
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp">
 
     <TextView
         android:id="@+id/order_text"
@@ -17,14 +28,18 @@
         android:layout_weight="1"
         android:textSize="16sp" />
 
-    <Button
+    <ImageButton
         android:id="@+id/btn_reprint_order"
-        style="@style/PosButtonSmall"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:layout_marginStart="8dp"
+        android:background="@android:color/transparent"
+        android:contentDescription="Cetak Ulang"
         android:focusable="false"
         android:focusableInTouchMode="false"
-        android:text="Cetak Ulang" />
+        android:padding="12dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_print"
+        android:tint="@color/ios_blue" />
 
 </LinearLayout>

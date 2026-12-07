@@ -25,9 +25,12 @@
             android:orientation="vertical"
             android:paddingEnd="12dp">
 
+            <!-- v0.15.2 (owner photo 5): centered in its column —
+                 the logo sat at the top-left of the left column. -->
             <TextView
                 android:layout_width="64dp"
                 android:layout_height="64dp"
+                android:layout_gravity="center_horizontal"
                 android:background="@drawable/logo_bg_land"
                 android:gravity="center"
                 android:text="SAJA"

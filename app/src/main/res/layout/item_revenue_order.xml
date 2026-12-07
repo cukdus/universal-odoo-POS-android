@@ -4,7 +4,10 @@
      stroke, 60dp high — order ref 17sp semibold + total 17sp
      semibold on the left, payment-method pill 90x32dp on the
      right (Tunai green / Bank blue / other grey, "Belum dibayar"
-     for drafts). Bound by the adapter in showDashboard. -->
+     for drafts). Bound by the adapter in showDashboard.
+     v0.15.2: 16dp side padding like every other order row, inside
+     the same 16dp page margin, so the method pill can never be
+     clipped at the screen's right edge (owner photo 6). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="60dp"

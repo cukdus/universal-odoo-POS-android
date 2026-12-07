@@ -42,11 +42,24 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
+    <!-- v0.15.2 (owner photo 1): TWO groups with a weight-1 spacer
+         between them — quantity (− / qty / +) on the LEFT, discount +
+         delete on the RIGHT. The old flat row put Disc + trash right
+         after +, so they sat mid-row; the photo's arrow pushes them
+         to the right edge. One layout serves the portrait sheet and
+         the landscape window, so this regroup covers both. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
         <!-- v0.14.1 (anti-slop): −/+ and qty share one 15sp size
              (were 16sp/14sp). The −/+ glyphs are standard symbols,
@@ -76,12 +89,32 @@
             android:text="+"
             android:textSize="15sp" />
 
+        </LinearLayout>
+
+        <!-- Spacer: everything after this is pushed to the right edge. -->
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+        <!-- v0.15.2: the Disc pill gets 16dp of horizontal padding so
+             the text never touches the pill edges (the photo shows
+             "Disc 0%" cramped left/right). PosButtonSmall sets no
+             horizontal padding of its own, so it is pinned here. -->
         <Button
         style="@style/PosButtonSmall"
             android:id="@+id/btn_discount"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:layout_marginStart="8dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:text="Disc 0%"
             android:textSize="13sp" />
 
@@ -98,6 +131,8 @@
             android:scaleType="fitCenter"
             android:src="@drawable/ic_trash"
             android:tint="@color/pos_danger" />
+
+        </LinearLayout>
 
     </LinearLayout>
 
