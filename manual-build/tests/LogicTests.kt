@@ -30,6 +30,7 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/ShopDataStore.kt \
  *     app/src/main/java/id/distrosaja/pos/ProductFilter.kt \
  *     app/src/main/java/id/distrosaja/pos/PaymentValidation.kt \
+ *     app/src/main/java/id/distrosaja/pos/CartSheet.kt \
  *     manual-build/tests/LogicTests.kt
  *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
  *     id.distrosaja.pos.LogicTestsKt
@@ -1359,6 +1360,77 @@ fun main() {
     check("pay cash missing tendered", PaymentValidation.validate(true, null, 135000.0) != null)
     check("pay cash under total", PaymentValidation.validate(true, 100000.0, 135000.0) != null)
     check("pay cash change math", Money.change(200000.0, 135000.0) == 65000.0)
+
+    // ---- v0.15.0: expandable cart sheet (CartSheet) ----
+    // Badge jumlah barang (landscape FAB) — sama seperti badge
+    // lonceng: tersembunyi bila 0, "99+" di atas 99.
+    check("cart badge empty", CartSheet.badgeText(0) == "")
+    check("cart badge one", CartSheet.badgeText(1) == "1")
+    check("cart badge 99", CartSheet.badgeText(99) == "99")
+    check("cart badge 100 is 99+", CartSheet.badgeText(100) == "99+")
+    check("cart badge 250 is 99+", CartSheet.badgeText(250) == "99+")
+    check("cart badge negative", CartSheet.badgeText(-1) == "")
+    // Snap saat lepas drag: ke keadaan terdekat, seri -> EXPANDED.
+    check(
+        "sheet snap collapsed at bottom",
+        CartSheet.snapState(104, 104, 700) == CartSheet.State.COLLAPSED
+    )
+    check(
+        "sheet snap collapsed below midpoint",
+        CartSheet.snapState(399, 104, 700) == CartSheet.State.COLLAPSED
+    )
+    check(
+        "sheet snap expanded at midpoint",
+        CartSheet.snapState(402, 104, 700) == CartSheet.State.EXPANDED
+    )
+    check(
+        "sheet snap expanded at top",
+        CartSheet.snapState(700, 104, 700) == CartSheet.State.EXPANDED
+    )
+    check(
+        "sheet snap expanded above max",
+        CartSheet.snapState(900, 104, 700) == CartSheet.State.EXPANDED
+    )
+    check(
+        "sheet snap collapsed below min",
+        CartSheet.snapState(50, 104, 700) == CartSheet.State.COLLAPSED
+    )
+    // Tinggi sheet: collapsed tetap (handle + baris ringkasan),
+    // expanded = tinggi jendela - header - celah, jadi header
+    // tetap kelihatan di atas sheet.
+    check("sheet collapsed height @2x", CartSheet.collapsedHeightPx(2.0f) == 208)
+    check("sheet collapsed height @3x", CartSheet.collapsedHeightPx(3.0f) == 312)
+    check(
+        "sheet expanded max leaves header visible",
+        CartSheet.expandedMaxHeightPx(1600, 80, 2.0f) == 1488
+    )
+    check(
+        "sheet expanded max @1x",
+        CartSheet.expandedMaxHeightPx(1000, 40, 1.0f) == 944
+    )
+    check(
+        "sheet expanded max never below collapsed",
+        CartSheet.expandedMaxHeightPx(300, 200, 1.0f) == CartSheet.collapsedHeightPx(1.0f)
+    )
+    // Progres drag 0 (collapsed) .. 1 (expanded) + alpha dim.
+    check("sheet drag progress collapsed", CartSheet.dragProgress(104, 104, 700) == 0.0f)
+    check("sheet drag progress midpoint", CartSheet.dragProgress(402, 104, 700) == 0.5f)
+    check("sheet drag progress expanded", CartSheet.dragProgress(700, 104, 700) == 1.0f)
+    check("sheet drag progress clamped high", CartSheet.dragProgress(900, 104, 700) == 1.0f)
+    check("sheet drag progress clamped low", CartSheet.dragProgress(50, 104, 700) == 0.0f)
+    check("sheet dim alpha collapsed", CartSheet.dimAlpha(0.0f) == 0.0f)
+    check("sheet dim alpha midpoint", CartSheet.dimAlpha(0.5f) == 0.2f)
+    check("sheet dim alpha expanded", CartSheet.dimAlpha(1.0f) == 0.4f)
+    check("sheet dim alpha clamped", CartSheet.dimAlpha(2.0f) == 0.4f)
+    // Kolom grid: portrait tetap (2 HP, 3 tablet — yang bertambah
+    // adalah BARIS, karena sheet menutup grid); landscape auto_fit
+    // 140dp — makin lebar makin banyak kolom.
+    check("grid portrait phone 2 cols", GridColumns.columns(false, false, 390) == 2)
+    check("grid portrait tablet 3 cols", GridColumns.columns(false, true, 800) == 3)
+    check("grid landscape phone full width 5 cols", GridColumns.columns(true, false, 844) == 5)
+    check("grid landscape tablet full width 8 cols", GridColumns.columns(true, true, 1280) == 8)
+    check("grid landscape old panel width 3 cols", GridColumns.columns(true, false, 520) == 3)
+    check("grid landscape minimum 2 cols", GridColumns.columns(true, false, 200) == 2)
 
     println()
     if (failures == 0) {

@@ -1,23 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cart bottom sheet (v0.9.0, phone/tablet portrait): opened from
-     the cart bar at the bottom of the cashier screen. Same view IDs
-     as the inline cart section of the landscape/tablet layout, so
-     showCashier binds one panel either way.
-     v0.10.0 (revisi 2): "Cetak Ulang Struk Terakhir" DIHAPUS dari
-     sini — cetak ulang pindah ke halaman Pesanan (per baris
-     pesanan). Panel hanya Bayar + Bersihkan Keranjang.
+<!-- Cart window (v0.15.0, expandable — same view IDs as before, so
+     showCashier binds one panel either way):
+     - PORTRAIT: inflated into the in-layout bottom sheet
+       (cart_sheet_container). The SUMMARY ROW on top is always
+       visible: item count + total + the Pay button + a chevron that
+       toggles collapsed/expanded. The BODY below (cart lines,
+       discount, total, clear-trash) is only visible when expanded —
+       collapsed, the sheet shows just the handle + summary row, like
+       the blu video's peek state. Root background sheet_bg: only the
+       TOP corners rounded, full-bleed left-right (edge-to-edge).
+     - LANDSCAPE: inflated into a floating Dialog (the floating cart
+       icon opens it). The body is always visible there, the chevron
+       becomes a close (×) button, and the code swaps the root
+       background to card_bg (all corners rounded) for the floating
+       panel. Same IDs, so the list/total/pay/clear bindings are
+     shared.
      v0.12.0 (revisi 2): same structure as the landscape panel —
      fixed title, scrollable lines only (weight 1), fixed
-     discount/total, fixed bottom row [Bayar | trash icon].
+     discount/total, fixed bottom row.
      v0.12.0 (revisi 4): payment method + tendered amount moved to
      the payment modal (dialog_payment.xml) — no spinner/input here.
-     v0.12.0 (revisi 8): drag handle on top — the sheet is draggable
-     up to 2/3 of the screen (see MainActivity.openCartSheet); the
-     root fills the dialog window so the list scrolls inside it.
-     v0.14.1: root uses sheet_bg (top corners rounded only — the
-     sheet sits flush at the screen bottom) with a transparent
-     dialog window background; the "Tutup" button is gone (not in
-     Figma — the sheet closes by drag handle, outside tap, or back). -->
+     v0.14.1: root uses sheet_bg with a transparent dialog window
+     background; no "Tutup" button (the sheet closes by drag handle,
+     outside tap, or back). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -33,65 +38,110 @@
         android:layout_gravity="center_horizontal"
         android:background="@drawable/sheet_handle" />
 
-    <TextView
+    <!-- v0.15.0: summary row — ALWAYS visible, top of the sheet.
+         Collapsed (portrait) this is the whole sheet: "Keranjang ·
+         N barang — Total RpX" + chevron + Bayar. Tapping the text
+         or the chevron toggles collapsed/expanded; Bayar opens the
+         payment modal directly (pay from the collapsed bar). -->
+    <LinearLayout
+        android:id="@+id/cart_sheet_summary_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Keranjang"
-        android:textSize="20sp"
-        android:textStyle="bold" />
-
-    <ListView
-        android:id="@+id/list_cart"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginTop="8dp" />
-
-    <TextView
-        android:id="@+id/discount_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text=""
-        android:textColor="@color/pos_danger"
-        android:textSize="13sp" />
-
-    <TextView
-        android:id="@+id/total_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Total: Rp0"
-        android:textSize="20sp"
-        android:textStyle="bold" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
         android:orientation="horizontal"
         android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/cart_bar_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="Keranjang · 0 barang — Total Rp0"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/cart_sheet_chevron"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Buka/tutup keranjang"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_chevron_up" />
 
         <Button
             android:id="@+id/btn_pay"
             style="@style/PosButtonSuccess"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
             android:text="Bayar" />
 
-        <ImageButton
-            android:id="@+id/btn_clear"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/btn_secondary"
-            android:contentDescription="Bersihkan keranjang"
-            android:padding="12dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_trash"
-            android:tint="@color/pos_danger" />
+    </LinearLayout>
+
+    <!-- v0.15.0: body — visible only when the sheet is expanded
+         (portrait) or in the floating panel (landscape). -->
+    <LinearLayout
+        android:id="@+id/cart_sheet_body"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <ListView
+            android:id="@+id/list_cart"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="8dp" />
+
+        <TextView
+            android:id="@+id/discount_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text=""
+            android:textColor="@color/pos_danger"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/total_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Total: Rp0"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <!-- v0.12.0 (revisi 2): clear-cart is an icon-only trash
+             button — the Pay button already sits in the summary row
+             above, so the bottom row keeps only the trash. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/btn_clear"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/btn_secondary"
+                android:contentDescription="Bersihkan keranjang"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_trash"
+                android:tint="@color/pos_danger" />
+
+        </LinearLayout>
 
     </LinearLayout>
 

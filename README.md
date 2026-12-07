@@ -94,7 +94,16 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.14.2** (7 Des 2026) — HOTFIX force close saat
+ditulis: **v0.15.0** (7 Des 2026) — keranjang jadi expandable:
+portrait = bottom sheet in-layout mirip video referensi (collapsed
+hanya handle + baris ringkasan jumlah barang + total + Bayar,
+expanded naik sampai di bawah header tetap dengan latar meredup,
+drag + snap ke keadaan terdekat, full kiri-kanan); landscape =
+panel kanan tetap dihapus, grid full-width (HP 3 → 5 kolom, tablet
+5 → 8 kolom), keranjang jadi floating icon biru + badge merah jumlah
+barang di kanan bawah — ketuk membuka jendela melayang (baris
+keranjang + ringkasan + Bayar). Bayar bisa dari baris ringkasan
+tanpa expand dulu. Sebelumnya v0.14.2: HOTFIX force close saat
 aplikasi dibuka ulang (cold start): tiga link teks layar login
 PIN (`btn_pin_retry`, `btn_password_login`, `btn_back`) masih
 di-cast ke `Button` padahal sudah `<TextView>` sejak v0.14.0 —
@@ -205,8 +214,8 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (447 assert di v0.14.1)
-  tests/ViewCastTests.kt # tes regresi cast view (164 checks, v0.14.2)
+  tests/LogicTests.kt   # tes logika JVM (479 assert di v0.15.0)
+  tests/ViewCastTests.kt # tes regresi cast view (172 checks, v0.15.0)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

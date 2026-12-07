@@ -3,6 +3,97 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.15.0 — 7 Desember 2026
+
+**Keranjang jadi expandable (perintah pemilik ~18:00 WIB + 2 koreksi,
+video referensi blu 6,6 detik).** Bukan panel kanan yang bisa
+di-collapse (brief awal poin 4 diganti pemilik): landscape memakai
+floating icon, portrait memakai bottom sheet mirip video.
+
+**Portrait — bottom sheet in-layout (bukan Dialog lagi).** Keempat
+layout kasir portrait (`layout/`, `layout-sw600dp-port/`) kini root
+`FrameLayout`: kolom konten + overlay dim (`cart_dim`) + sheet
+container (`cart_sheet_container`, full-bleed kiri-kanan, sudut atas
+membulat saja). Sheet (`dialog_cart.xml`) punya DUA keadaan seperti
+video: COLLAPSED = hanya handle + satu baris ringkasan ("Keranjang ·
+N barang — Total RpX" + chevron + tombol Bayar hijau); EXPANDED =
+sheet naik menampilkan baris-baris keranjang + ringkasan + Bayar,
+dengan header tetap aplikasi (logo + sesi + lonceng + menu) TETAP
+kelihatan di atasnya — sheet tidak pernah menutupi header atau
+seluruh layar. Saat expanded, latar di belakang sheet meredup
+(dim 0,4, seperti video). Drag di baris ringkasan (handle ada di
+dalamnya) mulus; lepas drag → snap ke keadaan terdekat (seri →
+expanded). Tap baris ringkasan / chevron = toggle; tap latar redup
+= collapse; back = collapse dulu; setelah bayar sukses sheet
+collapse. Tinggi collapsed 104dp (handle 5dp + baris ringkasan 48dp
++ padding 16dp + jarak); expanded max = tinggi layar − tinggi header
+(diukur setelah layout; sebelum itu estimasi 56dp, lalu dihitung
+ulang sekali lewat `view.post`) − 16dp. Body sheet (baris keranjang,
+diskon, total, trash) hanya terlihat saat expanded/drag — collapsed
+hanya ringkasan. Grid portrait: kolom TETAP (2 HP / 3 tablet), yang
+bertambah adalah BARIS produk karena hanya baris ringkasan tipis
+yang tersisa di bawah (padding bawah konten 112dp supaya baris
+terakhir bisa di-scroll penuh di atas sheet).
+
+**Landscape — floating icon + jendela melayang.** Panel kanan tetap
+DIHAPUS dari kedua layout landscape (`layout-land/`,
+`layout-sw600dp-land/`); grid produk memakai SELURUH lebar layar
+(auto_fit 140dp): HP landscape 3 → **5 kolom**, tablet landscape
+5 → **8 kolom**. Yang terlihat hanya floating icon keranjang (FAB
+56dp biru #007AFF, sudut kanan bawah, margin 16dp, di atas konten,
+tidak menutupi header tetap) dengan BADGE merah jumlah barang
+(sembunyi bila keranjang kosong, "99+" di atas 99 — sama seperti
+badge lonceng). Ketuk FAB → jendela keranjang TERBUKA sebagai panel
+melayang (Dialog, bawah-kanan, lebar 90% layar max 480dp, tinggi
+80% layar, dim ringan 0.2, grid tetap kelihatan di samping/
+belakangnya): baris-baris keranjang + ringkasan (jumlah barang +
+total yang harus dibayar) + tombol Bayar (modal pembayaran yang
+sama). Tutup: ketuk FAB lagi / tombol × (chevron jadi `ic_close`)
+/ tap di luar / back. Total TIDAK ada di ikon — badge hanya angka
+jumlah barang. Padding bawah konten 72dp supaya baris terakhir
+tidak tertutup FAB.
+
+**Bayar dari baris ringkasan (collapsed) langsung membuka modal
+bayar** — tidak perlu expand dulu. Setelah bayar sukses (atau
+offline masuk antrean), sheet collapse / jendela landscape tertutup
+(`closeCartAfterPayment()`). Keadaan expanded tersimpan saat rotasi
+(`onSaveInstanceState`); grid tidak reload dari server
+(ShopDataStore tetap, v0.12.0).
+
+**TDD:** file logika murni baru `CartSheet.kt` (State
+COLLAPSED/EXPANDED, `badgeText`, `snapState`, `collapsedHeightPx`,
+`expandedMaxHeightPx`, `dragProgress`, `dimAlpha`) + `GridColumns`
+(`columns` per orientasi + lebar tersedia) — 32 assert baru di
+LogicTests.kt: **479 assert lolos, 0 gagal** (447 lama + 32 baru).
+ViewCastTests **172 checks, 0 gagal** (164 lama + 8 id baru:
+`header_row`, `cart_sheet_container`, `cart_dim`,
+`cart_sheet_summary_row`, `cart_sheet_body`, `cart_sheet_chevron`,
+`btn_cart_fab`, `cart_fab_badge`); `manual-build/audit_casts.py`
+OK, no cast mismatches.
+
+**Teknis:** `MainActivity` adalah plain `android.app.Activity`
+tanpa androidx — back di-handle lewat `override onBackPressed()`
+(bukan `OnBackPressedDispatcher`, yang butuh androidx; percobaan
+pertama gagal build karena `androidx.activity` tidak ada di
+classpath manual-build). Override diberi `@Deprecated` sesuai
+permintaan compiler kotlinc (override dari member deprecated harus
+ditandai deprecated) + `@Suppress("DEPRECATION")` untuk pemanggilan
+`super`. `cart_bar` / `cart_bar_pay` + `openCartSheet()` (Dialog)
+dihapus — tidak ada referensi sisa (grep). `btn_pay` / `btn_clear`
+tetap di-bind lewat `cartPanel` yang sama di kedua mode.
+
+**Tidak berubah:** modal bayar, PIN login, badge/aturan stok,
+lonceng + pesanan web, cache offline + banner, cetak struk, absensi,
+pendapatan, header tetap, edge-to-edge, search/kategori ikut scroll.
+
+**Figma:** limit MCP Starter masih terblokir saat pengerjaan
+(probe `get_metadata` ditolak ~18:02 WIB, tanpa retry) — fitur ini
+baru, didefinisikan dari kata pemilik + video, bukan frame Figma;
+file Figma tidak disentuh.
+
+- APK: `app-debug.apk`, 4.095.842 byte, SHA-256
+  7131c9e7c92f380bdf9fe0018dcd5b4edf651ea58d0668ddc453ac69ba812d00.
+
 ## v0.14.2 — 7 Desember 2026
 
 **HOTFIX force close saat aplikasi dibuka ulang (cold start).**

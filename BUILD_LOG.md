@@ -2226,3 +2226,64 @@ ImageButton + AlertDialog konfirmasi.
   perangkat: buka aplikasi, pindah ke aplikasi lain, kembali
   (tidak boleh crash); ulangi setelah aplikasi dimatikan paksa
   dari Recent Apps.
+
+## v0.15.0 — keranjang expandable (7 Des 2026)
+
+- Perintah pemilik ~18:00 WIB + koreksi 18:01 (landscape = floating
+  icon, bukan panel collapse) + koreksi 18:02 (portrait mirip video +
+  full kiri-kanan). Video referensi blu dipelajari dari frame ffmpeg
+  (/tmp/vidframes f01/f05/f09/f13 + /tmp/sheet-frames f_001/f_004):
+  collapsed = handle + baris ringkasan saja, konten atas terlihat
+  penuh; expanded = sheet naik dekat atas, bar atas tetap kelihatan,
+  latar meredup; lepas drag snap ke keadaan terdekat.
+- TDD: 32 assert baru CartSheet/GridColumns di LogicTests.kt (badge,
+  snap, tinggi collapsed/expanded, drag progress, dim, kolom grid) —
+  MERAH dulu (CartSheet.kt belum ada), lalu HIJAU: 479 assert lolos,
+  0 gagal. ViewCastTests 172 checks, 0 gagal (8 id baru).
+- File baru: app/.../CartSheet.kt (logika murni), drawable ic_cart,
+  ic_chevron_up, fab_bg. dialog_cart.xml ditulis ulang (baris
+  ringkasan di atas + body di bawah, id cart_sheet_summary_row /
+  cart_sheet_body / cart_sheet_chevron). 4 layout kasir ditulis
+  ulang: portrait root FrameLayout (konten + cart_dim + container
+  sheet, padding bawah 112dp); landscape panel kanan dihapus,
+  ScrollView full-width + FAB + badge (padding bawah 72dp);
+  header_row dapat id di keempatnya (untuk ukur tinggi header).
+- MainActivity.showCashier ditulis ulang bagian keranjang:
+  portraitSheetMode / landscapeFabMode, applySheetState /
+  setSheetHeightPx / recomputeSheetMax, drag+tap di summary row,
+  chevron toggle, dim tap collapse, back handler (collapse dulu /
+  tutup jendela), openCartWindow (Dialog BOTTOM|END, 90% max 480dp
+  x 80%), closeCartAfterPayment, badge FAB di refreshCartView,
+  cartSheetExpanded di-simpan saat rotasi. cart_bar/cart_bar_pay +
+  openCartSheet (Dialog) dihapus; grep memastikan tidak ada sisa.
+- Insiden build: percobaan pertama back handler memakai
+  OnBackPressedDispatcher + androidx.activity — GAGAL (androidx
+  tidak ada di classpath manual-build; proyek ini plain
+  android.app.Activity tanpa androidx). Diganti override
+  onBackPressed() + @Deprecated pada override (permintaan compiler)
+  + @Suppress("DEPRECATION") untuk super — warning hilang.
+  Jejak R8 ("Should never be called", metadata Kotlin) muncul lagi
+  di log d8 — non-fatal, sudah ada di build sebelumnya.
+- Versi: build.gradle.kts + manual-build/build.sh 20/0.14.2 ->
+  21/0.15.0 (periksa hardcode build.sh seperti insiden v0.14.0).
+- Verifikasi: badging package id.distrosaja.pos versionCode 21
+  versionName 0.15.0 sdkVersion 26 targetSdkVersion 34;
+  apksigner verify lolos (1 signer); aapt2 dump resources: 4 varian
+  screen_cashier (default/land/sw600dp-port/sw600dp-land) +
+  dialog_cart + drawable baru + semua id baru ada; dex memuat
+  CartSheet/GridColumns (53 referensi); audit_casts.py OK.
+  APK: app-debug.apk, 4.095.842 byte, SHA-256
+  7131c9e7c92f380bdf9fe0018dcd5b4edf651ea58d0668ddc453ac69ba812d00.
+- Figma: probe get_metadata ~18:02 WIB ditolak limit Starter —
+  tanpa retry; fitur ini didefinisikan dari kata pemilik + video,
+  file Figma tidak disentuh.
+- TIDAK push GitHub, TIDAK kirim WhatsApp (distribusi oleh parent
+  agent setelah verifikasi independen).
+- Catatan jujur: perilaku drag/snap/dim, posisi FAB, dan jumlah
+  kolom di layar nyata TIDAK bisa diverifikasi di VM (tanpa
+  emulator/perangkat) — bukti yang ada adalah tes logika (479
+  assert) + verifikasi statis layout/resource/dex + build lolos.
+  Pemilik memverifikasi di perangkat: collapse/expand di portrait
+  dan landscape, rotasi saat sheet terbuka dan tertutup, tambah
+  barang dan lihat grid melebar/menyempit, bayar dari baris
+  ringkasan yang collapsed.

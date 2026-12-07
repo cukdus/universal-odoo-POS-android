@@ -1,19 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cashier, tablet landscape (v0.14.1, edge-to-edge + fixed header):
-     FIXED header row spanning the full width on top (logo + session +
-     bell + ☰, full header kept per owner decision); below it the
-     product column scrolls as one page (status, customer, search,
-     switch, category chips, ExpandableGridView) while the cart panel
-     stays fixed on the right. Same view IDs as every other cashier
+<!-- Cashier, tablet landscape (v0.15.0, floating cart):
+     FrameLayout root — FIXED header row spanning the full width on
+     top (logo + session + bell + ☰, full header kept per owner
+     decision); below it the product column scrolls as one page
+     (status, customer, search, switch, category chips,
+     ExpandableGridView) taking the FULL width — the cart is no
+     longer a fixed right panel, so auto_fit adds columns (tablet
+     landscape ~5 -> ~8). The cart is a FLOATING icon at the
+     bottom-right (blue circle + red count badge); tapping it opens
+     the cart as a floating window (dialog_cart.xml) that never
+     covers the whole screen. Same view IDs as every other cashier
      variant, so showCashier binds one panel either way. No page
      margin: content reaches the screen edges (owner decision). -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="@color/pos_background">
 
     <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/header_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
@@ -94,21 +104,19 @@
 
     </LinearLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="horizontal">
-
         <ScrollView
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1.6">
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
+            <!-- v0.15.0: bottom padding so the last product row can
+                 scroll fully above the floating cart button (56dp +
+                 16dp margin) instead of hiding behind it. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:paddingBottom="72dp">
 
 
     <TextView
@@ -293,85 +301,49 @@
         android:verticalSpacing="8dp" />
             </LinearLayout>
         </ScrollView>
+    </LinearLayout>
 
-    <!-- v0.12.0 (revisi 2): the cart column does NOT scroll as a
-         whole — only the cart-lines list scrolls. Fixed title,
-         scrollable lines (weight 1), fixed discount/total, fixed
-         bottom row [Bayar | trash icon]. v0.12.0 (revisi 4): the
-         payment method + tendered amount moved to the payment
-         modal (dialog_payment.xml) — no spinner/input here. -->
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:layout_marginStart="12dp"
-        android:background="@drawable/card_bg"
-        android:orientation="vertical"
-        android:padding="12dp">
+    <!-- v0.15.0: floating cart button (landscape) — the cart is no
+         longer a fixed right panel. The grid takes the FULL width
+         (auto_fit adds columns); tapping the icon opens the cart
+         as a floating window. The red badge shows the item count
+         (hidden when empty, "99+" above 99, like the bell badge).
+         Bottom-right, above the content, never covering the fixed
+         header. -->
+    <FrameLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="16dp">
 
-        <!-- v0.14.0 (Figma): cart title 20sp bold. -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Keranjang"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-
-        <ListView
-            android:id="@+id/list_cart"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginTop="4dp" />
+        <ImageButton
+            android:id="@+id/btn_cart_fab"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/fab_bg"
+            android:contentDescription="Keranjang"
+            android:padding="14dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_cart" />
 
         <TextView
-            android:id="@+id/discount_text"
-            android:layout_width="match_parent"
+            android:id="@+id/cart_fab_badge"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_gravity="top|end"
+            android:background="@drawable/badge_bg"
+            android:gravity="center"
+            android:minHeight="18dp"
+            android:minWidth="18dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text=""
-            android:textColor="@color/pos_danger"
-            android:textSize="13sp" />
+            android:textColor="@android:color/white"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/total_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Total: Rp0"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+    </FrameLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <Button
-                android:id="@+id/btn_pay"
-                style="@style/PosButtonSuccess"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Bayar" />
-
-            <ImageButton
-                android:id="@+id/btn_clear"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/btn_secondary"
-                android:contentDescription="Bersihkan keranjang"
-                android:padding="12dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_trash"
-                android:tint="@color/pos_danger" />
-
-        </LinearLayout>
-    </LinearLayout>
-
-    </LinearLayout>
-
-</LinearLayout>
+</FrameLayout>

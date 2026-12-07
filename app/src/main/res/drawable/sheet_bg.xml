@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cart bottom-sheet background (v0.14.1): white card with ONLY the
-     top corners rounded (16dp) — the sheet sits flush against the
-     bottom of the screen, so the bottom corners are square. Used with
-     a transparent dialog window background (see openCartSheet), so
-     there is no double rounding from the default dialog background. -->
+<!-- Cart bottom-sheet background (v0.14.1, kept in v0.15.0): white
+     card with ONLY the top corners rounded (16dp) — the sheet sits
+     flush against the bottom of the screen and full-bleed
+     left-right, so the bottom corners are square. The portrait
+     sheet is in-layout now (no Dialog); the landscape floating
+     window uses card_bg instead (all corners rounded). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="@color/pos_surface" />

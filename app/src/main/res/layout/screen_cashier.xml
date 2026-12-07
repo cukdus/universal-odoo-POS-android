@@ -1,25 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cashier, phone portrait (v0.14.1, edge-to-edge + fixed header):
-     single column — FIXED header row on top (logo + session + bell +
-     ☰, full header kept per owner decision), then a ScrollView with
-     everything else (status, customer, search, switch, category
-     chips, product grid) so the search + chips scroll up with the
-     products like the cards do. The grid is an ExpandableGridView:
-     it measures its full content height and never scrolls on its
-     own — the outer ScrollView does all the scrolling (a fixed
-     340dp GridView used to scroll internally, so the search and
-     chips never moved). Fixed CART BAR at the bottom opens the cart
-     bottom sheet (dialog_cart.xml). No page margin: content reaches
-     the screen edges (owner decision); gaps between blocks stay 8dp.
+<!-- Cashier, phone portrait (v0.15.0, expandable cart sheet):
+     FrameLayout root so the cart sheet can OVERLAY the product
+     column like the blu video's sheet — content column below, dim
+     overlay, and the sheet container anchored at the bottom
+     (full-bleed left-right). FIXED header row on top (logo +
+     session + bell + ☰, full header kept per owner decision), then
+     a ScrollView with everything else (status, customer, search,
+     switch, category chips, product grid) so the search + chips
+     scroll up with the products like the cards do. The grid is an
+     ExpandableGridView: it measures its full content height and
+     never scrolls on its own — the outer ScrollView does all the
+     scrolling. The sheet (dialog_cart.xml, inflated into
+     cart_sheet_container) has two states: COLLAPSED shows only the
+     handle + summary row (item count + total + Bayar) and the grid
+     gains more ROWS; EXPANDED rises to just below the fixed header
+     and the background dims. No page margin: content reaches the
+     screen edges (owner decision); gaps between blocks stay 8dp.
      Same view IDs as every other cashier variant, so showCashier
      binds one panel either way. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="@color/pos_background">
 
     <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/header_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
@@ -106,10 +116,14 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
+        <!-- v0.15.0: bottom padding so the last product row can
+             scroll fully above the collapsed sheet (104dp) instead
+             of hiding behind it. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingBottom="112dp">
 
             <TextView
                 android:id="@+id/offline_text"
@@ -293,40 +307,28 @@
 
         </LinearLayout>
     </ScrollView>
-
-    <!-- Cart bar (v0.14.0, Figma): flat white bar with a Grey5 1px
-         top divider, no card elevation. Tapping it opens the cart
-         bottom sheet (dialog_cart.xml). -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/ios_grey5" />
-
-    <LinearLayout
-        android:id="@+id/cart_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:background="@color/pos_surface"
-        android:gravity="center_vertical"
-        android:padding="12dp">
-
-        <TextView
-            android:id="@+id/cart_bar_text"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Keranjang · 0 barang — Total Rp0"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <Button
-            android:id="@+id/cart_bar_pay"
-            style="@style/PosButtonSuccess"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:text="Bayar" />
-
     </LinearLayout>
 
-</LinearLayout>
+    <!-- v0.15.0: dim behind the expanded sheet (tapping it
+         collapses the sheet). Full-screen so the background dims
+         like the video; the header stays visible above the sheet
+         because the sheet's max height stops below it. The alpha
+         is set in code (0 collapsed .. 0.4 expanded). -->
+    <View
+        android:id="@+id/cart_dim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:visibility="gone" />
+
+    <!-- v0.15.0: the expandable cart sheet lives here (dialog_cart
+         inflated into it). Full-bleed left-right, bottom-anchored;
+         its height is set in code (collapsed 104dp .. expanded max).
+         Collapsed it shows only the handle + summary row. -->
+    <FrameLayout
+        android:id="@+id/cart_sheet_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom" />
+
+</FrameLayout>

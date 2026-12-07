@@ -137,6 +137,15 @@ class MainActivity : Activity() {
 
     /** Cashier state, kept while the app is open. */
     private val cart = Cart()
+    // v0.15.0: the portrait sheet's expanded state survives rotation
+    // (saved in onSaveInstanceState) — the cart itself is restored
+    // the same way (KEY_SAVED_CART).
+    private var cartSheetExpanded = false
+
+    // v0.15.0: back first collapses the expanded portrait cart
+    // sheet (set in showCashier, cleared in showScreen). Returning
+    // true means "handled, do not finish the activity".
+    private var cashierBackHandler: (() -> Boolean)? = null
     private var products: List<CartProduct> = emptyList()
     private var categories: List<PosCategory> = emptyList()
     private var selectedCategoryId: Long? = null
@@ -247,6 +256,8 @@ class MainActivity : Activity() {
         // asks for the PIN as before.
         val restoredRoute = if (rotating && savedInstanceState != null) {
             cart.restore(Cart.decode(savedInstanceState.getString(KEY_SAVED_CART, "")))
+            // v0.15.0: restore the portrait sheet's expanded state too.
+            cartSheetExpanded = savedInstanceState.getBoolean(KEY_SAVED_CART_SHEET_EXPANDED, false)
             selectedPartnerId = savedInstanceState.getLong(KEY_SAVED_PARTNER_ID, -1L)
             selectedPartnerName = savedInstanceState.getString(KEY_SAVED_PARTNER_NAME, "") ?: ""
             selectedPartnerPhone = savedInstanceState.getString(KEY_SAVED_PARTNER_PHONE, "") ?: ""
@@ -285,9 +296,28 @@ class MainActivity : Activity() {
         }
     }
 
+    // v0.15.0: the back button first collapses the expanded
+    // portrait cart sheet (or closes the landscape floating cart
+    // window); only when nothing handles it does the activity
+    // finish (as before). This is a plain android.app.Activity
+    // with no androidx dependency, so onBackPressed() is
+    // overridden directly instead of using a dispatcher.
+    // @Deprecated on the override itself is what the compiler asks
+    // for here (an override of a deprecated member must itself be
+    // marked deprecated or suppressed); the framework still calls
+    // it, nothing in our code calls it directly.
+    @Deprecated("Back handling lives in cashierBackHandler; this override only dispatches to it.")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (cashierBackHandler?.invoke() == true) return
+        super.onBackPressed()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_SAVED_CART, cart.encode())
+        // v0.15.0: the portrait sheet's expanded state.
+        outState.putBoolean(KEY_SAVED_CART_SHEET_EXPANDED, cartSheetExpanded)
         outState.putString(KEY_SAVED_ROUTE, currentRoute)
         outState.putLong(KEY_SAVED_PARTNER_ID, selectedPartnerId)
         outState.putString(KEY_SAVED_PARTNER_NAME, selectedPartnerName)
@@ -346,6 +376,8 @@ class MainActivity : Activity() {
 
         /** Instance-state keys for the rotation restore (v0.10.0). */
         private const val KEY_SAVED_CART = "saved_cart_json"
+        // v0.15.0: the portrait cart sheet's expanded state.
+        private const val KEY_SAVED_CART_SHEET_EXPANDED = "cart_sheet_expanded"
         private const val KEY_SAVED_ROUTE = "saved_route"
         private const val KEY_SAVED_PARTNER_ID = "saved_partner_id"
         private const val KEY_SAVED_PARTNER_NAME = "saved_partner_name"
@@ -406,6 +438,9 @@ class MainActivity : Activity() {
             if (route == Routes.CASHIER) View.GONE else View.VISIBLE
         // The bell badge belongs to the cashier screen being left.
         bellBadgeView = null
+        // v0.15.0: the cashier's back handler (collapse the sheet)
+        // belongs to the cashier screen being left, too.
+        cashierBackHandler = null
         container.removeAllViews()
         when (route) {
             Routes.ONBOARDING -> showOnboarding()
@@ -1548,18 +1583,34 @@ class MainActivity : Activity() {
         val subcategoryScroll = view.findViewById<View>(R.id.subcategory_scroll)
         val subcategoryBar = view.findViewById<LinearLayout>(R.id.subcategory_bar)
         val gridView = view.findViewById<GridView>(R.id.grid_products)
-        // v0.9.0: the cart/payment panel lives in different places
-        // per layout — inline in the main view (landscape + tablet),
-        // or in a bottom sheet on phone portrait (layout/ has the
-        // cart bar). One panel reference keeps a single cashier
-        // logic for all three layouts.
-        val cartSheetMode = view.findViewById<View>(R.id.cart_bar) != null
-        val cartSheetView = if (cartSheetMode) {
-            inflater.inflate(R.layout.dialog_cart, null)
+        // v0.15.0: the cart lives in different places per layout,
+        // but one panel reference keeps a single cashier logic for
+        // all four layouts. PORTRAIT (layout/ + layout-sw600dp-port/)
+        // has an in-layout bottom sheet: dialog_cart is inflated
+        // into cart_sheet_container (full-bleed, bottom-anchored)
+        // and expands/collapses in place — no Dialog any more.
+        // LANDSCAPE (layout-land/ + layout-sw600dp-land/) has a
+        // floating cart button (btn_cart_fab): dialog_cart is
+        // inflated once and shown as a floating window on tap.
+        val portraitSheetMode = view.findViewById<View>(R.id.cart_sheet_container) != null
+        val landscapeFabMode = view.findViewById<View>(R.id.btn_cart_fab) != null
+        val cartSheetView: View? = if (portraitSheetMode) {
+            val sheet = inflater.inflate(R.layout.dialog_cart, null)
+            view.findViewById<FrameLayout>(R.id.cart_sheet_container)?.addView(sheet)
+            sheet
         } else {
             null
         }
-        val cartPanel: View = cartSheetView ?: view
+        val cartSheetViewLand: View? = if (landscapeFabMode) {
+            // Floating window: all corners rounded (card_bg), unlike
+            // the portrait sheet whose bottom corners are square.
+            inflater.inflate(R.layout.dialog_cart, null).also {
+                it.setBackgroundResource(R.drawable.card_bg)
+            }
+        } else {
+            null
+        }
+        val cartPanel: View = cartSheetView ?: cartSheetViewLand ?: view
         val cartListView = cartPanel.findViewById<ListView>(R.id.list_cart)
         val discountText = cartPanel.findViewById<TextView>(R.id.discount_text)
         val totalText = cartPanel.findViewById<TextView>(R.id.total_text)
@@ -1573,89 +1624,196 @@ class MainActivity : Activity() {
         val clearSearchButton = view.findViewById<ImageButton>(R.id.btn_clear_search)
         // v0.12.0 (revisi 3): the "show out of stock" switch.
         val outOfStockSwitch = view.findViewById<Switch>(R.id.switch_show_out_of_stock)
-        // Phone portrait only: the cart bar at the bottom of the screen.
-        val cartBarTextView = view.findViewById<TextView>(R.id.cart_bar_text)
-        val cartBarPayButton = view.findViewById<Button>(R.id.cart_bar_pay)
+        // v0.15.0: the summary row (item count + total + Bayar)
+        // lives at the top of the sheet in both modes; the Pay
+        // button is bound below (btn_pay, in cartPanel).
+        val cartBarTextView = cartPanel.findViewById<TextView>(R.id.cart_bar_text)
+        // v0.15.0: landscape floating button + its count badge.
+        val cartFab = view.findViewById<ImageButton>(R.id.btn_cart_fab)
+        val cartFabBadge = view.findViewById<TextView>(R.id.cart_fab_badge)
 
         var shopProducts: List<ShopProduct> = emptyList()
         var filteredProducts: List<ShopProduct> = emptyList()
         var selectedMethod: PaymentMethod? = null
 
-        // The bottom-sheet dialog (phone/tablet portrait only),
-        // created on first open so the sheet view keeps its state
-        // between opens. v0.12.0 (revisi 8): the sheet is draggable
-        // — the drag handle (cart_sheet_handle) slides it between
-        // a compact peek height and 2/3 of the screen height, and
-        // it never covers the full screen. Tapping the handle
-        // toggles peek / expanded.
-        var cartDialog: Dialog? = null
-        val sheetMetrics = resources.displayMetrics
-        val sheetPeekPx = (360 * sheetMetrics.density).toInt()
-        val sheetMaxPx = sheetMetrics.heightPixels * 2 / 3
-        var sheetHeightPx = sheetPeekPx
-        fun openCartSheet() {
+        // v0.15.0: the expandable cart — portrait sheet (in-layout)
+        // and landscape floating window (Dialog). The portrait sheet
+        // has two states, like the blu reference video: COLLAPSED
+        // shows only the handle + summary row (item count + total +
+        // Bayar); EXPANDED rises to just below the fixed header and
+        // the background dims. Drag snaps to the nearest state;
+        // tapping the summary row or the chevron toggles. The sheet
+        // never covers the header or the whole screen.
+        val density = resources.displayMetrics.density
+        var sheetHeightPx = CartSheet.collapsedHeightPx(density)
+        var sheetExpandedMaxPx = CartSheet.expandedMaxHeightPx(
+            resources.displayMetrics.heightPixels, dp(56), density
+        )
+        var sheetMaxReposted = false
+        val cartDim = view.findViewById<View>(R.id.cart_dim)
+        val cartSheetBody = cartSheetView?.findViewById<View>(R.id.cart_sheet_body)
+        val cartSheetSummary = cartSheetView?.findViewById<View>(R.id.cart_sheet_summary_row)
+        val cartSheetChevron = cartSheetView?.findViewById<ImageButton>(R.id.cart_sheet_chevron)
+
+        fun recomputeSheetMax() {
+            // The header height is only known after layout; until
+            // then the 56dp estimate (40dp logo + padding) stands.
+            val headerPx = view.findViewById<View>(R.id.header_row)?.height
+                ?.takeIf { it > 0 } ?: dp(56)
+            sheetExpandedMaxPx = CartSheet.expandedMaxHeightPx(
+                resources.displayMetrics.heightPixels, headerPx, density
+            )
+        }
+
+        fun setSheetHeightPx(heightPx: Int) {
             val sheet = cartSheetView ?: return
+            sheetHeightPx = heightPx
+            sheet.layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, heightPx
+            )
+            val collapsedPx = CartSheet.collapsedHeightPx(density)
+            val progress = CartSheet.dragProgress(heightPx, collapsedPx, sheetExpandedMaxPx)
+            cartDim?.alpha = CartSheet.dimAlpha(progress)
+            cartDim?.visibility = if (progress > 0f) View.VISIBLE else View.GONE
+            // The cart lines only appear once the sheet leaves its
+            // collapsed height — collapsed it is summary only.
+            cartSheetBody?.visibility = if (heightPx > collapsedPx) View.VISIBLE else View.GONE
+        }
+
+        fun applySheetState() {
+            if (cartSheetView == null) return
+            recomputeSheetMax()
+            val collapsedPx = CartSheet.collapsedHeightPx(density)
+            val targetPx = if (cartSheetExpanded) sheetExpandedMaxPx else collapsedPx
+            setSheetHeightPx(targetPx)
+            cartSheetChevron?.setImageResource(
+                if (cartSheetExpanded) R.drawable.ic_chevron_down else R.drawable.ic_chevron_up
+            )
+            // If the header wasn't measured yet (first layout pass),
+            // re-apply once after layout so the max height is exact.
+            if (!sheetMaxReposted &&
+                (view.findViewById<View>(R.id.header_row)?.height ?: 0) == 0
+            ) {
+                sheetMaxReposted = true
+                view.post { applySheetState() }
+            }
+        }
+
+        // Portrait drag + tap on the summary row (the handle is
+        // inside it, so dragging the handle works the same way).
+        // The Pay button and chevron are children — their own taps
+        // still reach them, only the bare row drags/toggles.
+        if (portraitSheetMode) {
+            var dragStartY = 0f
+            var dragStartH = 0
+            var dragging = false
+            cartSheetSummary?.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        dragStartY = event.rawY
+                        dragStartH = sheetHeightPx
+                        dragging = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dy = (dragStartY - event.rawY).toInt()
+                        if (kotlin.math.abs(dy) > 8) dragging = true
+                        if (dragging) {
+                            val collapsedPx = CartSheet.collapsedHeightPx(density)
+                            setSheetHeightPx(
+                                (dragStartH + dy).coerceIn(collapsedPx, sheetExpandedMaxPx)
+                            )
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (dragging) {
+                            // Snap to the nearer state (ties expand).
+                            val collapsedPx = CartSheet.collapsedHeightPx(density)
+                            cartSheetExpanded = CartSheet.snapState(
+                                sheetHeightPx, collapsedPx, sheetExpandedMaxPx
+                            ) == CartSheet.State.EXPANDED
+                        } else {
+                            // Tap the summary row: toggle collapsed / expanded.
+                            cartSheetExpanded = !cartSheetExpanded
+                        }
+                        applySheetState()
+                        true
+                    }
+                    else -> false
+                }
+            }
+            cartSheetChevron?.setOnClickListener {
+                cartSheetExpanded = !cartSheetExpanded
+                applySheetState()
+            }
+            // Tapping the dimmed background collapses the sheet.
+            cartDim?.setOnClickListener {
+                cartSheetExpanded = false
+                applySheetState()
+            }
+            // Back first collapses the expanded sheet.
+            cashierBackHandler = {
+                if (cartSheetExpanded) {
+                    cartSheetExpanded = false
+                    applySheetState()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        // Landscape: the floating cart window (Dialog, bottom-right,
+        // 90% width capped at 480dp, 80% height — the product grid
+        // stays visible beside/behind it). The chevron is a close
+        // button here; the window closes on tap outside / back too
+        // (setCancelable). The FAB toggles it open/closed.
+        var cartDialog: Dialog? = null
+        fun openCartWindow() {
+            val sheet = cartSheetViewLand ?: return
             if (cartDialog == null) {
                 cartDialog = Dialog(this).apply {
                     setContentView(sheet)
                     setCancelable(true)
-                    // v0.14.1: transparent window background — the
-                    // sheet root (sheet_bg) draws its own top-rounded
-                    // shape; the default dialog background would
-                    // double-round it and leave side gaps.
                     window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                    window?.setGravity(Gravity.BOTTOM)
+                    window?.setGravity(Gravity.BOTTOM or Gravity.END)
                 }
-                val handle = sheet.findViewById<View>(R.id.cart_sheet_handle)
-                var dragStartY = 0f
-                var dragStartH = 0
-                var dragging = false
-                handle?.setOnTouchListener { _, event ->
-                    when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> {
-                            dragStartY = event.rawY
-                            dragStartH = sheetHeightPx
-                            dragging = false
-                            true
-                        }
-                        MotionEvent.ACTION_MOVE -> {
-                            val dy = (dragStartY - event.rawY).toInt()
-                            if (kotlin.math.abs(dy) > 8) dragging = true
-                            if (dragging) {
-                                sheetHeightPx = (dragStartH + dy)
-                                    .coerceIn(sheetPeekPx, sheetMaxPx)
-                                cartDialog?.window?.setLayout(
-                                    ViewGroup.LayoutParams.MATCH_PARENT, sheetHeightPx
-                                )
-                            }
-                            true
-                        }
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            if (dragging) {
-                                // Snap to the nearer end.
-                                sheetHeightPx =
-                                    if (sheetHeightPx > (sheetPeekPx + sheetMaxPx) / 2) sheetMaxPx
-                                    else sheetPeekPx
-                            } else {
-                                // Tap the handle: toggle peek / expanded.
-                                sheetHeightPx =
-                                    if (sheetHeightPx >= sheetMaxPx) sheetPeekPx else sheetMaxPx
-                            }
-                            cartDialog?.window?.setLayout(
-                                ViewGroup.LayoutParams.MATCH_PARENT, sheetHeightPx
-                            )
-                            true
-                        }
-                        else -> false
+                cartSheetViewLand.findViewById<ImageButton>(R.id.cart_sheet_chevron)
+                    ?.let { chevron ->
+                        chevron.setImageResource(R.drawable.ic_close)
+                        chevron.setOnClickListener { cartDialog?.dismiss() }
                     }
+            }
+            val widthPx = (resources.displayMetrics.widthPixels * 0.9f).toInt()
+                .coerceAtMost(dp(480))
+            val heightPx = (resources.displayMetrics.heightPixels * 0.8f).toInt()
+            cartDialog?.window?.setLayout(widthPx, heightPx)
+            cartDialog?.show()
+        }
+        if (landscapeFabMode) {
+            cartFab?.setOnClickListener {
+                if (cartDialog?.isShowing == true) cartDialog?.dismiss() else openCartWindow()
+            }
+            cashierBackHandler = {
+                if (cartDialog?.isShowing == true) {
+                    cartDialog?.dismiss()
+                    true
+                } else {
+                    false
                 }
             }
-            // A fresh open always starts at the compact peek height.
-            sheetHeightPx = sheetPeekPx
-            cartDialog?.window?.setLayout(
-                ViewGroup.LayoutParams.MATCH_PARENT, sheetHeightPx
-            )
-            cartDialog?.show()
+        }
+
+        // After a successful payment the cart UI closes: portrait
+        // collapses the sheet, landscape dismisses the window.
+        fun closeCartAfterPayment() {
+            if (portraitSheetMode) {
+                cartSheetExpanded = false
+                applySheetState()
+            } else {
+                cartDialog?.dismiss()
+            }
         }
 
         // Adapters are created after the local refresh functions below,
@@ -1675,9 +1833,18 @@ class MainActivity : Activity() {
                 ""
             }
             totalText.text = "Total: ${Money.formatRupiah(cart.total())}"
-            // Phone portrait: the cart bar mirrors count + total.
+            // v0.15.0: the sheet's summary row mirrors count + total
+            // in both modes ("Keranjang · N barang — Total RpX");
+            // the Pay button next to it just says "Bayar".
             cartBarTextView?.text = Cart.cartBarText(cart)
-            cartBarPayButton?.text = Cart.cartBarPayLabel(cart)
+            // v0.15.0: landscape FAB badge — item count, hidden when
+            // empty, "99+" above 99 (same rule as the bell badge).
+            val fabBadge = CartSheet.badgeText(cart.itemCount().toInt())
+            cartFabBadge?.text = fabBadge
+            cartFabBadge?.visibility = if (fabBadge.isEmpty()) View.GONE else View.VISIBLE
+            // Keep the portrait sheet's height in step with its state
+            // (e.g. after a rotation restore with cartSheetExpanded).
+            applySheetState()
         }
 
         fun refreshPendingView() {
@@ -2656,7 +2823,7 @@ class MainActivity : Activity() {
                     val queued = PendingOrders.decode(prefs.pendingOrdersJson) + pending
                     prefs.pendingOrdersJson = PendingOrders.encode(queued)
                     runOnUiThread {
-                        cartDialog?.dismiss()
+                        closeCartAfterPayment()
                         cart.clear()
                         selectedPartnerId = -1
                         selectedPartnerName = ""
@@ -2684,7 +2851,7 @@ class MainActivity : Activity() {
                     tryPrint(mac, receiptBytes)
                 }
                 runOnUiThread {
-                    cartDialog?.dismiss()
+                    closeCartAfterPayment()
                     cart.clear()
                     selectedPartnerId = -1
                     selectedPartnerName = ""
@@ -2917,9 +3084,9 @@ class MainActivity : Activity() {
                 .show()
         }
 
-        // Phone portrait only: the cart bar opens the cart sheet.
-        view.findViewById<View>(R.id.cart_bar)?.setOnClickListener { openCartSheet() }
-        cartBarPayButton?.setOnClickListener { openCartSheet() }
+        // v0.15.0: no cart bar any more — the sheet's own summary
+        // row (tap/drag/chevron) and the landscape FAB open/close
+        // the cart; the Pay button is bound in the sheet itself.
         refreshCartView()
         refreshPendingView()
         refreshCustomerView()

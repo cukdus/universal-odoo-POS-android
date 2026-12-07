@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floating cart button background (v0.15.0, landscape): a flat
+     iOS-blue circle — no elevation, like the rest of the app
+     (v0.14.1 removed the only elevation). The white cart icon sits
+     on it; the red count badge floats on its top-end corner. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/pos_accent" />
+</shape>
