@@ -503,6 +503,151 @@ fun main() {
         )
     }
 
+    // ---- v0.15.3: one pill system (Pelanggan + category chips) ----
+    // Owner (7 Dec 2026 ~20:39 WIB): the "Pelanggan" button is a
+    // low-contrast grey pill that blends into the Grey6 page
+    // background (v0.15.2 CHANGELOG already flagged it), its text
+    // sits too close to the pill border, and the category chips
+    // ("Semua", "Accessories", ...) must be the SAME size as the
+    // Pelanggan pill. One pill system: 44dp min height (R-03 tap
+    // target), 15sp text, 16dp horizontal / 8dp vertical padding,
+    // 18dp radius — used by the Pelanggan button, the category
+    // chips, and the variant chips alike.
+    val themesDoc = parseXml(File(res, "values/themes.xml"))
+    var posPill: Element? = null
+    run {
+        val nodes = themesDoc.getElementsByTagName("style")
+        for (i in 0 until nodes.length) {
+            val el = nodes.item(i) as Element
+            if (el.getAttribute("name") == "PosPill") posPill = el
+        }
+    }
+    fun pillItem(el: Element?, name: String): String {
+        if (el == null) return ""
+        val nodes = el.getElementsByTagName("item")
+        for (i in 0 until nodes.length) {
+            val item = nodes.item(i) as Element
+            if (item.getAttribute("name") == name) return item.textContent.trim()
+        }
+        return ""
+    }
+    check("PosPill style exists", posPill != null)
+    check("PosPill height 44dp", pillItem(posPill, "android:minHeight") == "44dp")
+    check("PosPill text 15sp", pillItem(posPill, "android:textSize") == "15sp")
+    check(
+        "PosPill uses white-grey pill background",
+        pillItem(posPill, "android:background") == "@drawable/pill_secondary"
+    )
+    check("PosPill padding start 16dp", pillItem(posPill, "android:paddingStart") == "16dp")
+    check("PosPill padding end 16dp", pillItem(posPill, "android:paddingEnd") == "16dp")
+    val pillSecondary = File(res, "drawable/pill_secondary.xml")
+    check("pill_secondary drawable exists", pillSecondary.exists())
+    if (pillSecondary.exists()) {
+        val pillText = readText(pillSecondary)
+        check("pill_secondary white fill", pillText.contains("@color/pos_surface"))
+        check("pill_secondary visible Grey4 stroke", pillText.contains("@color/ios_grey4"))
+        check("pill_secondary 18dp radius", pillText.contains("18dp"))
+        check("pill_secondary pressed state kept", pillText.contains("state_pressed"))
+    }
+    // The Pelanggan button uses PosPill in ALL FOUR cashier layouts.
+    for (dir in listOf("layout", "layout-land", "layout-sw600dp-port", "layout-sw600dp-land")) {
+        val f = layoutFile(root, dir, "screen_cashier")
+        val btn = elementsWithId(f, "btn_customer").single()
+        check(
+            "Pelanggan button uses PosPill ($dir)",
+            btn.getAttribute("style") == "@style/PosPill"
+        )
+    }
+    // Category chips (chipFor) + variant chips share the pill spec
+    // in code: 44dp min height, 16dp/8dp padding, 15sp text. Both
+    // call sites must carry the new numbers (count >= 2).
+    val pillHeights = mainActivity2.split("minimumHeight = dp(44)").size - 1
+    check("chipFor + variant chips 44dp high (2 call sites)", pillHeights >= 2)
+    val pillPaddings = mainActivity2.split("setPadding(dp(16), dp(8), dp(16), dp(8))").size - 1
+    check("chipFor + variant chips 16dp/8dp padding (2 call sites)", pillPaddings >= 2)
+    // Guardrail: PosButtonSmall (13sp/36dp) is NOT changed — the
+    // cart-line − / + / Disc buttons keep using it (item_cart_line).
+    val discBtn2 = elementsWithId(layoutFile(root, "layout", "item_cart_line"), "btn_discount").single()
+    check(
+        "cart-line Disc still uses PosButtonSmall, not PosPill",
+        discBtn2.getAttribute("style") == "@style/PosButtonSmall"
+    )
+
+    // ---- v0.15.3 item 2: variant chips WRAP (FlowLayout) ----
+    // Root cause of the owner photos: each attribute group's chips
+    // sat in a single horizontal LinearLayout row — portrait cut
+    // the row off at the right edge (4 of 6 visible), landscape
+    // squeezed the last chip so narrow its text wrapped vertically
+    // ("Britne y Fanta sy —"). No Flexbox library is available to
+    // the manual build (deps are only OkHttp/okio/JSON), so the
+    // wrapping container is a small custom ViewGroup (FlowLayout)
+    // driven by the pure FlowRows logic (tested in LogicTests).
+    val flowLayoutFile = File(root, "app/src/main/java/id/distrosaja/pos/FlowLayout.kt")
+    check("FlowLayout.kt exists", flowLayoutFile.exists())
+    if (flowLayoutFile.exists()) {
+        val flowText = readText(flowLayoutFile)
+        check("FlowLayout is a ViewGroup", flowText.contains("ViewGroup"))
+        check("FlowLayout wraps via FlowRows", flowText.contains("FlowRows.rows"))
+        check("FlowLayout honours child margins", flowText.contains("MarginLayoutParams"))
+        check("FlowLayout measures children AT_MOST", flowText.contains("AT_MOST"))
+    }
+    check(
+        "FlowRows.kt pure logic exists",
+        File(root, "app/src/main/java/id/distrosaja/pos/FlowRows.kt").exists()
+    )
+    check(
+        "variant dialog builds its chip row with FlowLayout",
+        mainActivity2.contains("FlowLayout(this, dp(12), dp(8))")
+    )
+    check(
+        "variant dialog no longer uses a single horizontal row",
+        !mainActivity2.contains("val row = LinearLayout(this)")
+    )
+    check(
+        "zero-stock variants stay greyed + unselectable",
+        mainActivity2.contains("button.isEnabled = !outOfStock")
+    )
+
+    // ---- v0.15.3 item 3: cart total row on a darker band ----
+    // "Total: RpX" must stand out from the white cart surface in
+    // BOTH cart surfaces. dialog_cart.xml is the single layout
+    // inflated for the portrait sheet AND the landscape window, so
+    // one band fixes both. Grey5 #E5E5EA: one step darker than the
+    // white surface, per the owner's brief.
+    val totalBand = File(res, "drawable/total_band_bg.xml")
+    check("total_band_bg drawable exists", totalBand.exists())
+    if (totalBand.exists()) {
+        val bandText = readText(totalBand)
+        check("total band is Grey5", bandText.contains("@color/ios_grey5"))
+        check("total band radius 8dp", bandText.contains("8dp"))
+    }
+    val cartDoc3 = parseXml(layoutFile(root, "layout", "dialog_cart"))
+    val totalEl = elementByIdIn(cartDoc3, "total_text")
+    val totalParent = totalEl.parentNode as? Element
+    check(
+        "total row sits on the darker band",
+        totalParent?.getAttribute("android:background") == "@drawable/total_band_bg"
+    )
+    check(
+        "total band has 12dp horizontal padding",
+        totalParent?.getAttribute("android:paddingStart") == "12dp" &&
+            totalParent?.getAttribute("android:paddingEnd") == "12dp"
+    )
+    check(
+        "total band has 8dp vertical padding",
+        totalParent?.getAttribute("android:paddingTop") == "8dp" &&
+            totalParent?.getAttribute("android:paddingBottom") == "8dp"
+    )
+    // Guardrail: the bottom row (trash left + Bayar right, v0.15.1)
+    // is untouched — same parent, same order, same labels.
+    val payBtn3 = elementByIdIn(cartDoc3, "btn_pay")
+    val clearBtn3 = elementByIdIn(cartDoc3, "btn_clear")
+    check(
+        "cart bottom row trash + Bayar share one parent",
+        payBtn3.parentNode != null && payBtn3.parentNode === clearBtn3.parentNode
+    )
+    check("cart Bayar label unchanged", payBtn3.getAttribute("android:text") == "Bayar")
+
     println()
     if (failures == 0) {
         println("LAYOUT TESTS PASSED ($checks checks)")

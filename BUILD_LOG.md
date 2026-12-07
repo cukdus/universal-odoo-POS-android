@@ -2431,3 +2431,85 @@ implementasi, lalu tes + build + badging.
   vertikal, ikon cetak + margin kanan, header + margin seragam,
   login tanpa bar header dan logo tengah, tombol satu baris) —
   baru bisa dipastikan lewat uji pemilik di perangkat.
+
+## 2026-12-07 — v0.15.3: 3 cacat UI dari tes pemilik atas v0.15.2 (plan, Superpowers)
+
+Brainstorm (2 foto modal varian + perintah pemilik ~20:39 WIB;
+Figma MCP masih terblokir limit Starter — probe `get_metadata`
+~20:45 WIB ditolak, tanpa retry; spesifikasi dari foto + layout +
+CHANGELOG):
+
+1. **Tombol "Pelanggan" putih-abu + satu sistem pill** — pill lama
+   (PosButtonSmall + `btn_secondary`: isi Grey5 tanpa stroke,
+   radius 12dp, 13sp/36dp) hampir menyatu dengan latar Grey6;
+   teks terlalu dekat dengan border; chip kategori harus sama
+   besar dengan pill Pelanggan. Opsi: (a) ubah `PosButtonSmall`
+   itu sendiri — menolak: dipakai juga tombol − / + / Disc di
+   baris keranjang (v0.15.2), ikut berubah; (b) style baru
+   `PosPill` + drawable baru `pill_secondary.xml` (isi putih +
+   stroke Grey4 1dp, radius 18dp) hanya untuk Pelanggan, dan
+   samakan angka di `chipFor` + chip varian. Dipilih (b). Satu
+   spec: tinggi min 44dp (R-03 tap target), teks 15sp, padding
+   16dp horizontal / 8dp vertikal, radius 18dp — Pelanggan (4
+   varian layout kasir), chip kategori, chip varian. Pill status
+   non-interaktif (status pesanan web, status absensi) bukan
+   bagian sistem ini — label status, bukan tombol.
+2. **Modal varian terpotong/terjepit** — tiap grup atribut memakai
+   satu baris `LinearLayout` horizontal: portrait memotong baris
+   di tepi kanan (4 dari 6 chip terlihat), landscape menjepit chip
+   terakhir sampai teks membungkus vertikal. Opsi: (a) buat baris
+   bisa di-scroll horizontal — menolak: pemilik minta semua
+   varian terlihat, scroll menyembunyikan; (b) Flexbox Google —
+   menolak: tidak ada di classpath build manual (hanya
+   OkHttp/okio/JSON), menambah library berisiko merusak build
+   demi satu container; (c) ViewGroup pembungkus buatan sendiri
+   dengan logika baris murni yang bisa dites JVM. Dipilih (c):
+   `FlowLayout.kt` + `FlowRows.kt` (12dp antar chip, 8dp antar
+   baris; anak diukur AT_MOST selebar baris; margin kanan 12dp
+   per chip dihapus karena gap FlowLayout sudah 12dp). Aturan
+   stok nol (abu-abu + tidak bisa dipilih) tidak berubah.
+3. **Total keranjang kurang menonjol** — "Total: RpX" di atas
+   permukaan putih yang sama dengan isi keranjang. Opsi: (a) teks
+   lebih besar/tebal saja — menolak: sudah 20sp bold; (b) band
+   latar Grey5 #E5E5EA (satu tingkat lebih gelap dari putih,
+   radius 8dp, padding 12dp/8dp) di sekeliling baris total.
+   Dipilih (b); `dialog_cart.xml` satu layout untuk sheet
+   portrait + jendela landscape, jadi satu band menutup keduanya.
+   Baris bawah (trash + Bayar) tidak disentuh.
+
+Plan: TDD dulu — LayoutTests 101 → 136 checks (35 baru) +
+LogicTests +9 assert FlowRows, ditulis dulu (merah: 21 FAIL
+layout + `FlowRows` unresolved). Satu tabrakan nama saat menulis
+tes: `cartDoc`/`payBtn`/`clearBtn` sudah dipakai di `main()` yang
+sama — diganti `cartDoc3`/`payBtn3`/`clearBtn3`. Baru
+implementasi, lalu tes + build + badging.
+
+### Hasil build v0.15.3
+- TDD: **LayoutTests 136 checks lolos, 0 gagal** (101 lama + 35
+  baru); **LogicTests 497 assert lolos** (488 lama + 9 baru
+  FlowRows); **ViewCastTests 173 checks, 0 gagal**;
+  `audit_casts.py` OK (tidak ada id/tipe view yang berubah).
+- Build manual berhasil: APK `app-debug.apk`, **4.108.360 byte**,
+  SHA-256
+  622cf0c2811e5f737f5db300329f143b1262bd39449221909506859b08960f79,
+  versionName 0.15.3 / versionCode 24, sdkVersion:'26',
+  targetSdkVersion:'34', `apksigner verify` lolos. aapt2 dump
+  resources: `pill_secondary` + `total_band_bg` ada, style
+  `PosPill` ada, keempat varian `screen_cashier` ada; aapt2 dump
+  xmltree: band total (`@0x7f02002f`) teracu di `dialog_cart.xml`
+  terkompilasi; `FlowLayout` + `FlowRows` ada di `classes.dex`.
+  (Catatan: d8 mencetak satu jejak stack internal R8 di tengah
+  log, tapi build berlanjut sampai DONE dengan exit 0 dan semua
+  verifikasi di atas lolos — bukan kegagalan.)
+- TIDAK dilakukan: tidak ada push GitHub, tidak ada kirim
+  WhatsApp (distribusi oleh parent agent setelah verifikasi
+  independen). Figma tidak disentuh. Tidak ada perilaku/logika
+  yang berubah (PIN SHA-1, stok, lonceng + pesanan web, modal
+  bayar, cache offline, struk, absensi, pendapatan, header tetap
+  kasir, sheet expandable, baris bawah keranjang, seleksi varian
+  + stok nol).
+- Belum bisa diverifikasi dari VM: tampilan ketiga perbaikan di
+  layar nyata (pill Pelanggan putih-abu + padding lega + chip
+  kategori sama besar; modal varian 6 chip membungkus rapi di
+  portrait + landscape; band total Grey5 di sheet + jendela) —
+  baru bisa dipastikan lewat uji pemilik di perangkat.

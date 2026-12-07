@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cart total band (v0.15.3, owner order): Grey5 #E5E5EA, one step
+     darker than the white cart surface, radius 8dp — the "Total:
+     RpX" row stands out in the portrait sheet and the landscape
+     window alike (one layout, dialog_cart.xml, serves both). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/ios_grey5" />
+    <corners android:radius="8dp" />
+</shape>

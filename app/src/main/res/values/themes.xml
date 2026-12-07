@@ -67,6 +67,26 @@
         <item name="android:minHeight">36dp</item>
     </style>
 
+    <!-- One pill system (v0.15.3, owner order): the "Pelanggan"
+         button + category chips + variant chips share ONE spec —
+         44dp min height (R-03 tap target), 15sp text, 16dp
+         horizontal / 8dp vertical padding, 18dp radius, white-grey
+         fill with a visible Grey4 stroke (pill_secondary). The old
+         Pelanggan pill (PosButtonSmall + Grey5 btn_secondary, no
+         stroke) blended into the Grey6 page background. PosButtonSmall
+         itself is NOT changed — the cart-line − / + / Disc buttons
+         keep using it. -->
+    <style name="PosPill" parent="PosButtonBase">
+        <item name="android:background">@drawable/pill_secondary</item>
+        <item name="android:textColor">@color/pos_text_primary</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+
     <style name="PosTitle">
         <item name="android:textSize">28sp</item>
         <item name="android:textStyle">bold</item>

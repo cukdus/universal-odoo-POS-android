@@ -94,7 +94,15 @@ Harga jual varian yang benar adalah **`lst_price`**.
 ## Status versi
 
 Lihat [CHANGELOG.md](CHANGELOG.md). Versi terakhir saat README ini
-ditulis: **v0.15.2** (7 Des 2026) — perbaikan 6 cacat UI dari tes
+ditulis: **v0.15.3** (7 Des 2026) — perbaikan 3 cacat UI dari tes
+pemilik atas v0.15.2 di tablet: tombol "Pelanggan" jadi putih-abu
+(putih + stroke Grey4, satu sistem pill 44dp/15sp/16dp dengan chip
+kategori dan chip varian); chip varian di modal kini membungkus ke
+beberapa baris (FlowLayout buatan sendiri — Flexbox tidak tersedia
+di build manual) sehingga semua varian terbaca, tidak ada yang
+terpotong atau terjepit; baris "Total: RpX" di keranjang kini di atas
+band Grey5 yang sedikit lebih gelap (sheet portrait + jendela
+landscape, satu layout). Versi sebelumnya **v0.15.2** (7 Des 2026) — perbaikan 6 cacat UI dari tes
 pemilik atas v0.15.1 di tablet: baris keranjang di-regroup (kuantitas
 kiri, Disc + trash kanan, pill Disc padding 16dp); tile produk
 landscape kini kartu vertikal yang sama dengan portrait; "Cetak Ulang"
@@ -227,6 +235,8 @@ app/src/main/java/id/distrosaja/pos/
   ReceiptDesignSettings.kt  # desain struk milik aplikasi: toggle + teks + JSON
   BitImage.kt           # logo perusahaan -> bit-image ESC * (alpha dihormati)
   PinLogin.kt           # login PIN kasir: SHA-256, mode login, cache offline
+  FlowRows.kt           # logika murni pemecah baris FlowLayout (v0.15.3)
+  FlowLayout.kt         # ViewGroup pembungkus baris chip varian (v0.15.3)
   Attendance.kt         # logika absensi (UTC Odoo <-> WIB, status hari ini)
   Revenue.kt            # agregasi pendapatan per metode bayar
   WebOrder.kt           # pesanan web (sale.order): badge, grouping, status pill, alamat pelanggan (v0.11.0)
@@ -238,9 +248,9 @@ app/src/main/java/id/distrosaja/pos/
   Prefs.kt              # penyimpanan preferensi (SharedPreferences)
   SecureStore.kt        # penyimpanan kredensial (Keystore)
 manual-build/           # skrip build manual + pom Maven untuk dependensi
-  tests/LogicTests.kt   # tes logika JVM (489 assert di v0.15.1)
+  tests/LogicTests.kt   # tes logika JVM (497 assert di v0.15.3)
   tests/ViewCastTests.kt # tes regresi cast view (173 checks, v0.15.1)
-  tests/LayoutTests.kt  # tes regresi layout statis (101 checks, v0.15.2)
+  tests/LayoutTests.kt  # tes regresi layout statis (136 checks, v0.15.3)
 BUILD_ENV.md            # toolchain & environment build
 BUILD_LOG.md            # log pembangunan per tanggal
 CHANGELOG.md            # riwayat versi + APK

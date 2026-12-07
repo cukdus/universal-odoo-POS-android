@@ -32,6 +32,7 @@ import org.json.JSONObject
  *     app/src/main/java/id/distrosaja/pos/PaymentValidation.kt \
  *     app/src/main/java/id/distrosaja/pos/CartSheet.kt \
  *     app/src/main/java/id/distrosaja/pos/DialogGeometry.kt \
+ *     app/src/main/java/id/distrosaja/pos/FlowRows.kt \
  *     manual-build/tests/LogicTests.kt
  *   java -cp /tmp/pos-tests:manual-build/deps/json-20240303.jar:/home/hatch/.local/kotlinc/lib/kotlin-stdlib.jar \
  *     id.distrosaja.pos.LogicTestsKt
@@ -1458,6 +1459,45 @@ fun main() {
     check("cart panel height below header", DialogGeometry.cartPanelHeightPx(1600, 112) == 1488)
     check("cart panel height header taller than screen", DialogGeometry.cartPanelHeightPx(300, 400) == 0)
     check("cart panel height no header", DialogGeometry.cartPanelHeightPx(1600, 0) == 1600)
+
+    // ---- v0.15.3: FlowRows — the wrapping math behind FlowLayout ----
+    // The variant picker (item 2) must wrap chips onto multiple rows
+    // instead of squeezing them into one cut-off row (owner photos:
+    // "Britney Fantasy" crushed vertical in landscape, only 4 of 6
+    // chips visible in portrait). The row-breaking itself is pure
+    // logic, so it is tested here on the JVM; FlowLayout (Android
+    // ViewGroup) just applies it.
+    check("flowrows empty", FlowRows.rows(emptyList(), 400, 12) == emptyList<List<Int>>())
+    check("flowrows single", FlowRows.rows(listOf(100), 400, 12) == listOf(listOf(0)))
+    check(
+        "flowrows all fit one row",
+        FlowRows.rows(listOf(100, 100, 100), 400, 12) == listOf(listOf(0, 1, 2))
+    )
+    check(
+        "flowrows wraps at width",
+        FlowRows.rows(listOf(100, 100, 100), 220, 12) == listOf(listOf(0, 1), listOf(2))
+    )
+    check(
+        "flowrows exact fit stays one row",
+        FlowRows.rows(listOf(100, 100), 212, 12) == listOf(listOf(0, 1))
+    )
+    check(
+        "flowrows one over wraps",
+        FlowRows.rows(listOf(100, 100), 211, 12) == listOf(listOf(0), listOf(1))
+    )
+    check(
+        "flowrows too-wide chip keeps its own row, never split",
+        FlowRows.rows(listOf(500, 100, 100), 220, 12) == listOf(listOf(0), listOf(1, 2))
+    )
+    check(
+        "flowrows zero gap",
+        FlowRows.rows(listOf(100, 100, 100), 200, 0) == listOf(listOf(0, 1), listOf(2))
+    )
+    check(
+        "flowrows Athena six chips wrap to three readable rows",
+        FlowRows.rows(listOf(150, 130, 110, 160, 140, 180), 400, 12) ==
+            listOf(listOf(0, 1), listOf(2, 3), listOf(4, 5))
+    )
 
     println()
     if (failures == 0) {

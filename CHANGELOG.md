@@ -3,6 +3,93 @@
 Format: versi, tanggal, isi, dan APK hasil build (nama file, ukuran,
 SHA-256) supaya setiap versi terdokumentasi dengan jelas.
 
+## v0.15.3 — 7 Desember 2026
+
+**Perbaikan 3 cacat UI dari tes pemilik atas v0.15.2 di tablet
+(2 foto modal varian + perintah ~20:39 WIB). Skill UIUX: antislop
+(R-03/R-05/R-11/R-25, satu sistem) + design-taste-frontend. Hanya
+visual/layout — logika (PIN SHA-1, stok, lonceng + pesanan web,
+modal bayar, cache offline, struk, absensi, pendapatan, header
+tetap kasir, sheet expandable, baris bawah keranjang, seleksi
+varian) tidak berubah. Figma masih terblokir limit MCP Starter
+(probe `get_metadata` ~20:45 WIB ditolak) — dikerjakan dari foto
+pemilik + spek tertulis, tanpa retry.**
+
+1. **Tombol "Pelanggan": putih-abu, padding lega, satu sistem pill
+   dengan chip kategori** (perintah pemilik: "YES, restyle ke putih
+   abu2", jarak border-ke-teks terlalu mepet, ukuran pill kategori
+   harus sama dengan pill Pelanggan) — pill lama
+   (PosButtonSmall + `btn_secondary`: isi Grey5 #E5E5EA tanpa
+   stroke, radius 12dp, 13sp/36dp) hampir menyatu dengan latar
+   Grey6 #F2F2F7; CHANGELOG v0.15.2 sudah mencatatnya sebagai
+   observasi. Kini SATU sistem pill: tinggi min 44dp (R-03 tap
+   target), teks 15sp, padding 16dp horizontal / 8dp vertikal,
+   radius 18dp — dipakai tombol Pelanggan (style baru `PosPill` +
+   drawable baru `pill_secondary.xml`: isi putih + stroke Grey4
+   1dp, pressed Grey5), chip kategori (`chipFor` di MainActivity),
+   dan chip varian. Tombol Pelanggan diubah di KEEMPAT varian
+   layout kasir (portrait/landscape, HP/tablet). Guardrail:
+   `PosButtonSmall` TIDAK diubah — tombol − / + / Disc di baris
+   keranjang tetap memakainya.
+2. **Modal varian: chip kini membungkus ke beberapa baris**
+   (foto: modal "Athena Perfume", 6 varian) — portrait: hanya 4
+   dari 6 chip terlihat, sisanya terpotong di tepi kanan dengan
+   area kosong besar di bawah; landscape: chip terakhir terjepit
+   sampai teksnya membungkus vertikal ("Britne y Fanta sy —").
+   Akar masalah: tiap grup atribut memakai satu baris
+   `LinearLayout` horizontal yang tidak bisa membungkus. Kini
+   `FlowLayout` — ViewGroup pembungkus buatan sendiri
+   (`FlowLayout.kt`, logika pemecah baris murni di `FlowRows.kt`)
+   dengan jarak 12dp antar chip dan 8dp antar baris; anak diukur
+   AT_MOST selebar baris, jadi chip yang sangat panjang pun
+   mendapat barisnya sendiri, tidak pernah terjepit. Alasan tidak
+   pakai Flexbox Google: build manual tidak punya resolusi
+   dependensi (classpath hanya OkHttp/okio/JSON) — Flexbox tidak
+   tersedia di sana, dan menambah library tidak layak demi satu
+   container. Margin kanan 12dp per chip dihapus (diganti gap
+   FlowLayout — kalau dipertahankan, jarak jadi 24dp). Chip varian
+   ikut sistem pill (44dp, padding 16dp/8dp). Aturan stok nol tetap:
+   varian habis abu-abu + tidak bisa dipilih; judul modal, kotak
+   info "N varian cocok — pilih Varian.", tombol "Tambah ke
+   Keranjang", dan "Batal" tidak berubah.
+3. **Baris total keranjang: latar sedikit lebih gelap** (perintah
+   pemilik) — "Total: RpX" kini di atas band Grey5 #E5E5EA
+   (drawable baru `total_band_bg.xml`, radius 8dp, padding
+   12dp/8dp), satu tingkat lebih gelap dari permukaan keranjang
+   yang putih. `dialog_cart.xml` adalah satu layout yang dipakai
+   sheet portrait DAN jendela landscape, jadi satu band menutup
+   keduanya. Baris bawah (trash kiri + Bayar kanan, v0.15.1)
+   TIDAK berubah.
+
+**TDD:** `LayoutTests.kt` 101 → **136 checks** (35 baru: sistem
+pill, FlowLayout, band total, plus guardrail PosButtonSmall +
+baris bawah keranjang); `LogicTests.kt` 488 → **497 assert**
+(9 baru: `FlowRows` — kosong, satu chip, muat satu baris,
+bungkus di batas, pas-pasan, satu lebih, chip terlalu lebar
+dapat baris sendiri, gap nol, kasus Athena 6 chip jadi 3 baris);
+`ViewCastTests.kt` **173 checks, 0 gagal** (tidak ada id/tipe
+view yang berubah); `audit_casts.py` OK. Tes ditulis DULU
+(merah: 21 FAIL layout + `FlowRows` unresolved), lalu
+implementasi, lalu hijau + build.
+
+**Hasil build:** APK `app-debug.apk`, **4.108.360 byte**, SHA-256
+622cf0c2811e5f737f5db300329f143b1262bd39449221909506859b08960f79,
+versionName 0.15.3 / versionCode 24, sdkVersion:'26',
+targetSdkVersion:'34', `apksigner verify` lolos. `aapt2 dump
+resources`: `pill_secondary` + `total_band_bg` ada, style
+`PosPill` ada, keempat varian `screen_cashier` ada;
+`aapt2 dump xmltree`: band total teracu di `dialog_cart.xml`
+terkompilasi; `FlowLayout` + `FlowRows` ada di `classes.dex`.
+- TIDAK dilakukan: tidak ada push GitHub, tidak ada kirim
+  WhatsApp (distribusi oleh parent agent setelah verifikasi
+  independen). Figma tidak disentuh. Tidak ada perilaku/logika
+  yang berubah.
+- Belum bisa diverifikasi dari VM: tampilan ketiga perbaikan di
+  layar nyata (pill Pelanggan putih-abu + padding lega + chip
+  kategori sama besar; modal varian 6 chip membungkus rapi di
+  portrait + landscape; band total Grey5 di sheet + jendela) —
+  baru bisa dipastikan lewat uji pemilik di perangkat.
+
 ## v0.15.2 — 7 Desember 2026
 
 **Perbaikan 6 cacat UI dari tes pemilik atas v0.15.1 di tablet

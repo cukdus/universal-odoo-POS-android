@@ -1924,14 +1924,19 @@ class MainActivity : Activity() {
          * horizontal padding so the text never touches the pill
          * edge, minimumWidth 0 (the Material default forced every
          * chip to at least 88dp wide). Sentence case comes from
-         * the theme's PosButtonBase (no ALL CAPS). */
+         * the theme's PosButtonBase (no ALL CAPS).
+         * v0.15.3 (one pill system, owner order): 44dp high with
+         * 16dp horizontal / 8dp vertical padding — the SAME size
+         * as the "Pelanggan" pill (PosPill) and the variant chips,
+         * so the text sits a comfortable distance from the pill
+         * border everywhere (R-03 tap target). */
         fun chipFor(name: String, selected: Boolean, onClick: () -> Unit): Button {
             return Button(this).apply {
                 text = name
                 textSize = 15f
-                minimumHeight = dp(36)
+                minimumHeight = dp(44)
                 minimumWidth = 0
-                setPadding(dp(16), 0, dp(16), 0)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
                 setTextColor(
                     if (selected) android.graphics.Color.WHITE
                     else resources.getColor(R.color.pos_chip_text, theme)
@@ -3305,20 +3310,29 @@ class MainActivity : Activity() {
                 setPadding(0, dp(16), 0, dp(4))
             }
             layout.addView(label)
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
+            // v0.15.3 (owner photos): the chips WRAP onto multiple
+            // rows (FlowLayout) — the old single horizontal row cut
+            // chips off at the right edge in portrait (4 of 6
+            // visible) and squeezed the last chip in landscape so
+            // its text wrapped vertically. 12dp between chips, 8dp
+            // between rows. No Flexbox library is available to the
+            // manual build, so FlowLayout is a small custom
+            // ViewGroup (see FlowLayout.kt / FlowRows.kt).
+            val row = FlowLayout(this, dp(12), dp(8))
             for (value in group.values) {
                 // v0.14.0 (Figma chips): 15sp text, 36dp high.
                 // v0.14.1: 16dp horizontal padding + minimumWidth 0
                 // (see chipFor — same defects: cramped text, 88dp
                 // forced width, ALL CAPS from the old default).
+                // v0.15.3 (one pill system): 44dp high, 16dp/8dp
+                // padding — same size as the category chips and
+                // the "Pelanggan" pill.
                 val button = Button(this).apply {
                     text = value.name
                     textSize = 15f
-                    minimumHeight = dp(36)
+                    minimumHeight = dp(44)
                     minimumWidth = 0
-                    setPadding(dp(16), 0, dp(16), 0)
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
                 }
                 button.setOnClickListener {
                     if (selections[group.attributeId] == value.ptavId) {
@@ -3330,11 +3344,11 @@ class MainActivity : Activity() {
                 }
                 valueButtons[value.ptavId] = button
                 buttonValues[value.ptavId] = Pair(group.attributeId, value)
-                val params = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, 0, dp(12), 0) }
-                button.layoutParams = params
+                // v0.15.3: NO per-chip right margin any more — the
+                // old 12dp margin belonged to the single-row layout;
+                // FlowLayout's own 12dp gap is the spacing now (a
+                // margin here would double it to 24dp). Default
+                // WRAP_CONTENT params come from FlowLayout.
                 row.addView(button)
             }
             layout.addView(row)

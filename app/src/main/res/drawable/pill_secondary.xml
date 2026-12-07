@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-pill-system secondary (v0.15.3, owner order): white-grey —
+     white fill + Grey4 1dp stroke, radius 18dp — so the "Pelanggan"
+     pill reads as a button against the Grey6 page background instead
+     of blending into it like the old Grey5 btn_secondary slab (no
+     stroke, radius 12dp). Pressed state: Grey5 fill. Same
+     radius/padding/height spec as the category + variant chips
+     (PosPill, 44dp / 15sp / 16dp). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/ios_grey5" />
+            <stroke android:width="1dp" android:color="@color/ios_grey4" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/pos_surface" />
+            <stroke android:width="1dp" android:color="@color/ios_grey4" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+</selector>
